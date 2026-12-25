@@ -1,0 +1,1 @@
+Run `node pretend-system/system.mjs` and `node pretend-system/bell.mjs --id shelly1g4-aabbccddeeff --port 8801`. Add `--lan` to either command to listen on the local network. The system and bell use plain HTTP. The iPad app requires HTTPS for a system, so real iPad tests need a tunnel or a local certificate. This is for testing on your own network only.

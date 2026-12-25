@@ -1,0 +1,5 @@
+import http from 'node:http';
+import {createSystem,page} from './core.mjs';
+const lan=process.argv.includes('--lan'), host=lan?'0.0.0.0':'127.0.0.1', system=createSystem();
+console.log(`Pretend system for testing on your own network only: http://${host}:8787`);
+http.createServer(async(req,res)=>{res.setHeader('Cache-Control','no-store');let data='';for await(const chunk of req)data+=chunk;if(data.length>65536){res.writeHead(413).end();return;}let body={};try{body=req.headers['content-type']?.includes('application/json')?JSON.parse(data):Object.fromEntries(new URLSearchParams(data));}catch{res.writeHead(400).end();return;}if(req.url==='/') {if(req.method==='GET'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(page(system));return;} if(body.action==='approve')system.approve(body.code);const [status,out]=system.handle(req.method,'/',body,req.headers);res.writeHead(status,out.location?{Location:out.location}:{}).end();return;}const [status,out,extra={}]=system.handle(req.method,req.url,body,req.headers);res.writeHead(status,{'Content-Type':'application/json',...extra}).end(status===204||status===304?'':JSON.stringify(out));}).listen(8787,host);
