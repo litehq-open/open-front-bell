@@ -1,7 +1,7 @@
 import Foundation
 
 /// What the iPad stores after a successful connection.
-public struct DeviceLinkRecord: Codable, Equatable, Sendable {
+public struct DeviceLinkRecord: Codable, Equatable, Sendable, CustomStringConvertible {
     public var address: String
     public var doorName: String
     public var key: String
@@ -11,6 +11,8 @@ public struct DeviceLinkRecord: Codable, Equatable, Sendable {
         self.doorName = doorName
         self.key = key
     }
+
+    public var description: String { "DeviceLinkRecord(address: \(address), doorName: \(doorName))" }
 }
 
 public enum ConnectOutcome: Equatable, Sendable {

@@ -53,6 +53,7 @@ private let connectDoneJSON = #"{"device_key":"\#(deviceKey)","door_name":"Front
     let record = try await link.stored()
     #expect(record == DeviceLinkRecord(address: "system.example", doorName: "Front door", key: deviceKey))
     #expect(!String(describing: outcome).contains(deviceKey))
+    #expect(!String(describing: record).contains(deviceKey))
 }
 
 @Test func connectExpiresWhenTheCodeRunsOut() async throws {
