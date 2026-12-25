@@ -28,6 +28,7 @@ public actor DeviceLink {
     private let time: any TimeSource
     private let transport: any HTTPTransport
     private var cancelled = false
+    private var generation = 0
 
     public init(
         keyStorage: any KeyStorage,
@@ -50,11 +51,13 @@ public actor DeviceLink {
     }
 
     public func forget() throws {
+        generation += 1
         try keyStorage.delete(.deviceLink)
     }
 
     public func cancel() {
         cancelled = true
+        generation += 1
     }
 
     public func connect(
@@ -63,10 +66,12 @@ public actor DeviceLink {
     ) async throws -> ConnectOutcome {
         let client = try SystemClient(address: address, transport: transport)
         cancelled = false
+        generation += 1
+        let attempt = generation
         let start = try await client.startConnect()
-        if cancelled || Task.isCancelled { return .cancelled }
+        if isCancelled(attempt) { return .cancelled }
         await onCode(start)
-        if cancelled || Task.isCancelled { return .cancelled }
+        if isCancelled(attempt) { return .cancelled }
 
         let trimmedAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let deadline = time.now().addingTimeInterval(TimeInterval(start.expiresIn))
@@ -74,17 +79,18 @@ public actor DeviceLink {
         var wait = baseInterval
 
         while true {
-            if cancelled || Task.isCancelled { return .cancelled }
+            if isCancelled(attempt) { return .cancelled }
             if time.now() >= deadline { return .expired }
             do {
                 try await time.sleep(for: .milliseconds(Int64((wait * 1000).rounded())))
             } catch {
                 return .cancelled
             }
-            if cancelled || Task.isCancelled { return .cancelled }
+            if isCancelled(attempt) { return .cancelled }
             if time.now() >= deadline { return .expired }
             do {
                 if let done = try await client.claim(start.claimToken) {
+                    if isCancelled(attempt) { return .cancelled }
                     let record = DeviceLinkRecord(address: trimmedAddress, doorName: done.doorName, key: done.deviceKey)
                     let data = try JSONEncoder().encode(record)
                     try keyStorage.save(data, for: .deviceLink)
@@ -92,6 +98,7 @@ public actor DeviceLink {
                 }
                 wait = baseInterval
             } catch SystemError.gone {
+                if isCancelled(attempt) { return .cancelled }
                 return .expired
             } catch SystemError.tooMany(let retryAfter) {
                 wait = max(baseInterval, retryAfter ?? baseInterval)
@@ -99,5 +106,9 @@ public actor DeviceLink {
                 wait = baseInterval
             }
         }
+    }
+
+    private func isCancelled(_ attempt: Int) -> Bool {
+        cancelled || Task.isCancelled || generation != attempt
     }
 }

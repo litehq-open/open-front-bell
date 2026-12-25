@@ -158,6 +158,7 @@ public actor SystemClient: ConnectedSystem {
     private let onSwitchedOff: (@Sendable () async -> Void)?
     private var key: String?
     private var etag: String?
+    private var authGeneration = 0
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
@@ -245,17 +246,20 @@ public actor SystemClient: ConnectedSystem {
         } else {
             data = nil
         }
+        let callGeneration = authGeneration
         let reply: HTTPReply
         do {
             reply = try await transport.execute(HTTPRequest(url: url, method: method, headers: headers, body: data), timeout: Self.timeout)
         } catch {
             throw SystemError.unavailable
         }
+        if authGeneration != callGeneration { throw SystemError.switchedOff }
         guard reply.body.count <= Self.maxReplyBytes else { throw SystemError.unavailable }
         switch reply.status {
         case 401:
             key = nil
             etag = nil
+            authGeneration += 1
             await onSwitchedOff?()
             throw SystemError.switchedOff
         case 404, 410:
@@ -341,6 +345,7 @@ public actor SystemClient: ConnectedSystem {
     public func forgetKey() {
         key = nil
         etag = nil
+        authGeneration += 1
     }
 
     private static func valid(_ start: ConnectStart, rootHost: String) -> Bool {

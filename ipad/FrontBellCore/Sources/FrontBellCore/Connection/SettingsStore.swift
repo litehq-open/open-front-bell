@@ -6,6 +6,7 @@ public actor SettingsStore {
     private let fileURL: URL
     private var loaded = false
     private var cached: DoorSettings?
+    private var generation = 0
 
     public init(directory: URL? = nil) {
         self.fileURL = AppSupport.file(named: AppSupport.settingsFileName, directory: directory)
@@ -22,8 +23,12 @@ public actor SettingsStore {
     /// the old copy is kept.
     public func refresh(using client: SystemClient) async throws -> DoorSettings? {
         loadIfNeeded()
+        let startGeneration = generation
         do {
             guard let newSettings = try await client.settings() else {
+                return cached
+            }
+            guard generation == startGeneration else {
                 return cached
             }
             guard SettingsRules.isValid(newSettings) else {
@@ -39,6 +44,7 @@ public actor SettingsStore {
     }
 
     public func forget() {
+        generation += 1
         loaded = true
         cached = nil
         try? FileManager.default.removeItem(at: fileURL)
