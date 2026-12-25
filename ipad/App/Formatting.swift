@@ -5,26 +5,23 @@ import FrontBellCore
 enum Formatting {
     /// Companies in name order, whatever order the settings give.
     static func sortedCompanies(_ companies: [Company]) -> [Company] {
-        companies.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        DirectoryLayout.sortedByName(companies)
     }
 
-    /// True when the company's name or where-to-find contains the query. An empty query matches all.
+    /// True when the company's name contains the query, ignoring capitals, accents and spaces
+    /// at the ends. Names only, never where-to-find. An empty query matches all.
     static func matches(_ company: Company, query: String) -> Bool {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return true }
-        if company.name.localizedCaseInsensitiveContains(trimmed) { return true }
-        if let whereToFind = company.whereToFind, whereToFind.localizedCaseInsensitiveContains(trimmed) {
-            return true
-        }
-        return false
+        CompanySearch.matches(company, query: query)
     }
 
     /// What VoiceOver reads for a company card: "Ring Marlow Law, Level 1, Suite 2".
-    static func cardLabel(_ company: Company) -> String {
+    /// Closed cards do not ring, so they leave "Ring" out.
+    static func cardLabel(_ company: Company, ringing: Bool = true) -> String {
+        let name = ringing ? "Ring \(company.name)" : company.name
         if let whereToFind = company.whereToFind, !whereToFind.isEmpty {
-            return "Ring \(company.name), \(whereToFind)"
+            return "\(name), \(whereToFind)"
         }
-        return "Ring \(company.name)"
+        return name
     }
 
     /// The door's time zone, or UTC when the setting is missing or wrong.

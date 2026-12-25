@@ -1,9 +1,123 @@
 import SwiftUI
 import FrontBellCore
 
+/// One action at the bottom of Ringing, No answer or Bell problem.
+struct StateAction {
+    let title: String
+    let filled: Bool
+    let action: () -> Void
+}
+
+/// Ringing, No answer and Bell problem: the owner colour fills the screen.
+struct OwnerStateScreen: View {
+    let buildingName: String
+    let theme: Theme
+    let symbol: String
+    let title: String
+    let message: String
+    let pulses: Bool
+    let actions: [StateAction]
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Text(buildingName)
+                        .lookFont(.headerName)
+                        .foregroundStyle(theme.onOwner)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Spacer(minLength: Look.sectionSpacing)
+                    VStack(spacing: Look.sectionSpacing) {
+                        PulsingSymbol(
+                            symbol: symbol,
+                            color: theme.onOwner,
+                            pulses: pulses && !reduceMotion
+                        )
+                        VStack(spacing: Look.titleToBodySpacing) {
+                            Text(title)
+                                .lookFont(.stateTitle)
+                                .foregroundStyle(theme.onOwner)
+                                .accessibilityAddTraits(.isHeader)
+                            Text(message)
+                                .lookFont(.stateBody)
+                                .foregroundStyle(theme.onOwner)
+                        }
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: Look.stateMaxWidth)
+                    }
+                    .frame(maxWidth: .infinity)
+                    Spacer(minLength: Look.sectionSpacing)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Look.buttonSpacing) { actionButtons }
+                        VStack(spacing: Look.buttonSpacing) { actionButtons }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .center)
+                }
+                .padding(Look.screenPadding)
+                .frame(minHeight: geometry.size.height, alignment: .top)
+            }
+        }
+        .background(theme.owner.ignoresSafeArea())
+    }
+
+    @ViewBuilder
+    private var actionButtons: some View {
+        ForEach(Array(actions.enumerated()), id: \.offset) { item in
+            let action = item.element
+            if action.filled {
+                Button(action.title, action: action.action)
+                    .buttonStyle(OnOwnerFilledButtonStyle())
+            } else {
+                Button(action.title, action: action.action)
+                    .buttonStyle(OnOwnerOutlineButtonStyle(theme: theme))
+            }
+        }
+    }
+}
+
+/// The large bell symbol inside two darker circles. It pulses gently unless Reduce Motion is on.
+struct PulsingSymbol: View {
+    let symbol: String
+    let color: Color
+    let pulses: Bool
+
+    @State private var pulsing = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(Look.blackRGB.color.opacity(0.16))
+                .frame(width: Look.outerCircleSize, height: Look.outerCircleSize)
+            Circle()
+                .fill(Look.blackRGB.color.opacity(0.30))
+                .frame(width: Look.innerCircleSize, height: Look.innerCircleSize)
+            Image(systemName: symbol)
+                .font(.system(size: 76, weight: .regular))
+                .foregroundStyle(color)
+                .scaleEffect(pulses && pulsing ? 1.06 : 1)
+                .animation(
+                    pulses ? .easeInOut(duration: 1.1).repeatForever(autoreverses: true) : nil,
+                    value: pulsing
+                )
+        }
+        .frame(width: Look.outerCircleSize, height: Look.outerCircleSize)
+        .onAppear {
+            pulsing = pulses
+        }
+        .onChange(of: pulses) { _, newValue in
+            pulsing = newValue
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// Ringing: the bell is ringing in the office.
 struct RingingView: View {
     let company: Company
+    let buildingName: String
     let theme: Theme
     let onCancel: () -> Void
 
@@ -14,11 +128,14 @@ struct RingingView: View {
     }
 
     var body: some View {
-        StateScreen(
+        OwnerStateScreen(
+            buildingName: buildingName,
+            theme: theme,
+            symbol: "bell",
             title: RingingView.title(company: company),
             message: RingingView.message,
-            theme: theme,
-            buttons: [StateButton(title: "Cancel", kind: .primary, action: onCancel)]
+            pulses: true,
+            actions: [StateAction(title: "Cancel", filled: false, action: onCancel)]
         )
     }
 }
@@ -26,26 +143,70 @@ struct RingingView: View {
 /// Coming: the company answered the bell. Only ever shown from `RingSession.State.coming`.
 struct ComingView: View {
     let company: Company
+    let buildingName: String
     let theme: Theme
+    let onDone: () -> Void
 
     static let title = "Someone is on the way."
+    static let clears = "This screen clears automatically."
 
     static func message(company: Company) -> String {
         "\(company.name) saw your bell. Please wait by the door."
     }
 
     var body: some View {
-        StateScreen(
-            title: ComingView.title,
-            message: ComingView.message(company: company),
-            theme: theme
-        )
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Text(buildingName)
+                        .lookFont(.headerName)
+                        .foregroundStyle(Look.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Spacer(minLength: Look.sectionSpacing)
+                    VStack(spacing: Look.sectionSpacing) {
+                        ZStack {
+                            Circle()
+                                .fill(Look.defaultOwnerRGB.color)
+                                .frame(width: Look.checkCircleSize, height: Look.checkCircleSize)
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 40, weight: .bold))
+                                .foregroundStyle(Look.white)
+                        }
+                        .accessibilityHidden(true)
+                        VStack(spacing: Look.titleToBodySpacing) {
+                            Text(ComingView.title)
+                                .lookFont(.stateTitle)
+                                .foregroundStyle(Look.text)
+                                .accessibilityAddTraits(.isHeader)
+                            Text(ComingView.message(company: company))
+                                .lookFont(.stateBody)
+                                .foregroundStyle(Look.text)
+                        }
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: Look.stateMaxWidth)
+                        Button("Done", action: onDone)
+                            .buttonStyle(PrimaryButtonStyle(theme: theme))
+                        Text(ComingView.clears)
+                            .lookFont(.small)
+                            .foregroundStyle(Look.secondText)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    Spacer(minLength: Look.sectionSpacing)
+                }
+                .padding(Look.screenPadding)
+                .frame(minHeight: geometry.size.height, alignment: .top)
+            }
+        }
+        .background(Look.background.ignoresSafeArea())
     }
 }
 
 /// No answer: the bell rang or the wait ran out without an answer.
 struct NoAnswerView: View {
     let company: Company
+    let buildingName: String
     let theme: Theme
     let onRingAgain: () -> Void
     let onChooseAnother: () -> Void
@@ -57,13 +218,16 @@ struct NoAnswerView: View {
     }
 
     var body: some View {
-        StateScreen(
+        OwnerStateScreen(
+            buildingName: buildingName,
+            theme: theme,
+            symbol: "bell",
             title: NoAnswerView.title,
             message: NoAnswerView.message(company: company),
-            theme: theme,
-            buttons: [
-                StateButton(title: "Ring again", kind: .primary, action: onRingAgain),
-                StateButton(title: "Choose another company", kind: .secondary, action: onChooseAnother),
+            pulses: false,
+            actions: [
+                StateAction(title: "Ring again", filled: false, action: onRingAgain),
+                StateAction(title: "Choose another company", filled: true, action: onChooseAnother),
             ]
         )
     }
@@ -71,25 +235,36 @@ struct NoAnswerView: View {
 
 /// Bell problem: the bell failed and no system received the ring. Never pretends it rang.
 struct BellProblemView: View {
+    let buildingName: String
     let theme: Theme
+    let onRingAgain: () -> Void
+    let onChooseAnother: () -> Void
 
     static let title = "We couldn't ring the bell."
-    static let message = "Please call or try again."
+    static let message = "Please try again, or give them a call."
 
     var body: some View {
-        StateScreen(
+        OwnerStateScreen(
+            buildingName: buildingName,
+            theme: theme,
+            symbol: "bell.slash",
             title: BellProblemView.title,
             message: BellProblemView.message,
-            theme: theme
+            pulses: false,
+            actions: [
+                StateAction(title: "Ring again", filled: false, action: onRingAgain),
+                StateAction(title: "Choose another company", filled: true, action: onChooseAnother),
+            ]
         )
     }
 }
 
 /// Closed: the door's hours say no ringing right now. The cards are shown but do nothing.
 struct ClosedView: View {
+    let settings: DoorSettings
     let theme: Theme
+    let time: String
     let nextOpenText: String
-    let companies: [Company]
 
     static let title = "We're closed right now."
 
@@ -97,28 +272,123 @@ struct ClosedView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let columns = Look.columnCount(
-                width: geometry.size.width,
-                height: geometry.size.height,
+            let wide = geometry.size.width > geometry.size.height
+            let scrolls = dynamicTypeSize > .large
+            let layout = DirectoryLayout(
+                settings: settings,
+                wide: wide,
                 accessibility: dynamicTypeSize.isAccessibilitySize
             )
-            ScrollView {
-                VStack(alignment: .leading, spacing: Look.zero) {
-                    ScreenTitle(text: ClosedView.title)
-                    Text(nextOpenText)
-                        .lookFont(.body)
-                        .foregroundStyle(Look.text)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, Look.titleToBodySpacing)
-                    CompanyGrid(companies: companies, enabled: false, theme: theme, columns: columns, onRing: { _ in })
-                        .padding(.top, Look.sectionSpacing)
+            let header = VisitorHeader(
+                buildingName: settings.buildingName,
+                logoURL: settings.logoURL,
+                time: time,
+                theme: theme,
+                title: ClosedView.title,
+                words: nextOpenText,
+                hoursLine: nil,
+                wide: wide && !scrolls,
+                dark: true
+            )
+            if scrolls {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        header
+                        closedContent(layout: layout, scrolls: true)
+                            .padding(.horizontal, Look.cardsPadding)
+                            .padding(.top, Look.sectionSpacing)
+                            .padding(.bottom, Look.cardsPadding)
+                    }
                 }
-                .padding(Look.screenPadding)
-                .frame(maxWidth: Look.contentMaxWidth, alignment: .leading)
-                .frame(maxWidth: .infinity)
+            } else if wide {
+                HStack(alignment: .top, spacing: 0) {
+                    header
+                    GeometryReader { _ in
+                        closedContent(layout: layout, scrolls: false)
+                            .padding(Look.cardsPadding)
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                    GeometryReader { _ in
+                        closedContent(layout: layout, scrolls: false)
+                            .padding(.horizontal, Look.cardsPadding)
+                            .padding(.top, Look.sectionSpacing)
+                            .padding(.bottom, Look.cardsPadding)
+                    }
+                }
             }
         }
+        .background(Look.background.ignoresSafeArea())
+    }
+
+    @ViewBuilder
+    private func closedContent(layout: DirectoryLayout, scrolls: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Look.gridSpacing) {
+            if let notice = settings.notice, !notice.isEmpty {
+                NoticeView(text: notice)
+            }
+            if layout.kind == .fullList {
+                if scrolls {
+                    closedRows(layout.companies)
+                } else {
+                    ScrollView {
+                        closedRows(layout.companies)
+                    }
+                }
+            } else if scrolls {
+                CompanyGrid(
+                    companies: layout.companies,
+                    enabled: false,
+                    theme: theme,
+                    columns: layout.columns,
+                    nameSize: layout.nameSize,
+                    rowHeight: nil,
+                    showsAction: false,
+                    onRing: { _ in }
+                )
+            } else {
+                GeometryReader { geometry in
+                    CompanyGrid(
+                        companies: layout.companies,
+                        enabled: false,
+                        theme: theme,
+                        columns: layout.columns,
+                        nameSize: layout.nameSize,
+                        rowHeight: closedRowHeight(
+                            available: geometry.size.height,
+                            count: layout.companies.count,
+                            columns: layout.columns
+                        ),
+                        showsAction: false,
+                        onRing: { _ in }
+                    )
+                }
+            }
+        }
+    }
+
+    private func closedRows(_ companies: [Company]) -> some View {
+        LazyVStack(alignment: .leading, spacing: Look.listSpacing) {
+            ForEach(companies) { company in
+                CompanyRow(
+                    company: company,
+                    enabled: false,
+                    theme: theme,
+                    showsAction: false,
+                    onRing: { _ in }
+                )
+            }
+        }
+    }
+
+    private func closedRowHeight(available: CGFloat, count: Int, columns: Int) -> CGFloat {
+        let columnCount = max(1, columns)
+        let rows = max(1, Int(ceil(Double(max(1, count)) / Double(columnCount))))
+        let spacing = CGFloat(rows - 1) * Look.gridSpacing
+        let fit = (available - spacing) / CGFloat(rows)
+        let maximum = Look.cardMaxHeight(companyCount: settings.companies.count)
+        return min(maximum, max(Look.targetHeight, floor(fit)))
     }
 }

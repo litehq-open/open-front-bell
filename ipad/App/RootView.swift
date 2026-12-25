@@ -53,38 +53,61 @@ struct VisitorRoot: View {
     private var zone: TimeZone { model.timeZone }
 
     var body: some View {
-        VisitorScaffold(
-            buildingName: settings.buildingName,
-            time: Formatting.timeString(model.now, timeZone: zone),
-            theme: model.theme
-        ) {
+        Group {
             switch session.state {
             case .idle:
                 if model.isOpen {
-                    FirstView(settings: settings, theme: model.theme, onRing: { company in
-                        session.ring(company)
-                    })
+                    FirstView(
+                        settings: settings,
+                        theme: model.theme,
+                        time: Formatting.timeString(model.now, timeZone: zone),
+                        hoursLine: model.bellHoursLine,
+                        onRing: { company in
+                            session.ring(company)
+                        }
+                    )
                 } else {
                     ClosedView(
+                        settings: settings,
                         theme: model.theme,
-                        nextOpenText: Formatting.nextOpenText(nextOpen: model.doorHours?.nextOpen, timeZone: zone),
-                        companies: Formatting.sortedCompanies(settings.companies)
+                        time: Formatting.timeString(model.now, timeZone: zone),
+                        nextOpenText: Formatting.nextOpenText(
+                            nextOpen: model.doorHours?.nextOpen,
+                            timeZone: zone
+                        )
                     )
                 }
             case .ringing(let company):
-                RingingView(company: company, theme: model.theme, onCancel: { session.cancel() })
+                RingingView(
+                    company: company,
+                    buildingName: settings.buildingName,
+                    theme: model.theme,
+                    onCancel: { session.cancel() }
+                )
             case .coming(let company):
-                ComingView(company: company, theme: model.theme)
+                ComingView(
+                    company: company,
+                    buildingName: settings.buildingName,
+                    theme: model.theme,
+                    onDone: { session.reset() }
+                )
             case .noAnswer(let company):
                 NoAnswerView(
                     company: company,
+                    buildingName: settings.buildingName,
                     theme: model.theme,
                     onRingAgain: { session.ringAgain() },
                     onChooseAnother: { session.reset() }
                 )
             case .bellProblem:
-                BellProblemView(theme: model.theme)
+                BellProblemView(
+                    buildingName: settings.buildingName,
+                    theme: model.theme,
+                    onRingAgain: { session.ringAgain() },
+                    onChooseAnother: { session.reset() }
+                )
             }
         }
+        .background(Look.background.ignoresSafeArea())
     }
 }

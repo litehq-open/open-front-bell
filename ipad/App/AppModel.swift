@@ -55,6 +55,12 @@ final class AppModel {
         doorHours?.mayRing ?? false
     }
 
+    /// The bell hours line shown inside the owner-colour header, in the door's time zone.
+    var bellHoursLine: String? {
+        guard let settings else { return nil }
+        return BellHoursLine.text(settings: settings, at: now)
+    }
+
     /// The door's time zone, used for the header time and the next opening time.
     var timeZone: TimeZone {
         Formatting.timeZone(settings?.timeZone ?? "")

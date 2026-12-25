@@ -1,65 +1,156 @@
 import SwiftUI
 import FrontBellCore
 
-/// The header and the background every visitor screen shares.
-struct VisitorScaffold<Content: View>: View {
+/// The white logo square, 40 by 40, or the owner's own logo.
+struct LogoView: View {
+    let logoURL: URL?
     let buildingName: String
-    let time: String
-    let theme: Theme
-    @ViewBuilder var content: Content
+    let owner: Color
 
     var body: some View {
-        VStack(spacing: Look.zero) {
-            HeaderView(buildingName: buildingName, time: time, theme: theme)
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        Group {
+            if let logoURL {
+                AsyncImage(url: logoURL) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFit()
+                    } else {
+                        letterSquare
+                    }
+                }
+            } else {
+                letterSquare
+            }
         }
-        .background(Look.background.ignoresSafeArea())
+        .frame(width: Look.logoSize, height: Look.logoSize)
+        .accessibilityHidden(true)
+    }
+
+    private var letterSquare: some View {
+        ZStack {
+            Rectangle().fill(Look.card)
+            Text(initial)
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(owner)
+        }
+    }
+
+    private var initial: String {
+        let trimmed = buildingName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = trimmed.first else { return "" }
+        return String(first).uppercased()
     }
 }
 
-/// The owner colour across the top, with the building's name and the time.
-struct HeaderView: View {
+/// The owner-colour block (upright) or left panel (on its side) on First, Find and Closed.
+struct VisitorHeader: View {
     let buildingName: String
+    let logoURL: URL?
     let time: String
     let theme: Theme
+    let title: String
+    let words: String
+    let hoursLine: String?
+    let wide: Bool
+    let dark: Bool
+    var onBack: (() -> Void)? = nil
+
+    private var background: Color { dark ? Look.closed : theme.owner }
+    private var foreground: Color { dark ? Look.white : theme.onOwner }
+    private var padding: CGFloat { wide ? Look.panelPadding : Look.blockPadding }
+    private var buttonTheme: Theme { dark ? Theme(hex: "#0A0B10") : theme }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Look.headerSpacing) {
+        if wide {
+            VStack(alignment: .leading, spacing: 0) {
+                topRow
+                Spacer(minLength: Look.sectionSpacing)
+                titleAndWords
+                Spacer(minLength: Look.sectionSpacing)
+                if onBack != nil {
+                    backButton
+                }
+                if let hoursLine {
+                    hoursText(hoursLine)
+                        .padding(.top, onBack == nil ? 0 : Look.gridSpacing)
+                }
+            }
+            .padding(padding)
+            .frame(width: Look.panelWidth, alignment: .topLeading)
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+            .background(background.ignoresSafeArea())
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                topRow
+                titleAndWords
+                    .padding(.top, 28)
+                if onBack != nil {
+                    backButton
+                        .padding(.top, Look.gridSpacing)
+                }
+                if let hoursLine {
+                    hoursText(hoursLine)
+                        .padding(.top, Look.sectionSpacing)
+                }
+            }
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(background.ignoresSafeArea(edges: .top))
+        }
+    }
+
+    private var topRow: some View {
+        HStack(alignment: .center, spacing: 12) {
+            LogoView(logoURL: logoURL, buildingName: buildingName, owner: theme.owner)
             Text(buildingName)
-                .lookFont(.companyName)
-                .foregroundStyle(theme.onOwner)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: Look.headerSpacing)
+                .lookFont(.headerName)
+                .foregroundStyle(foreground)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 8)
             Text(time)
-                .lookFont(.body)
+                .lookFont(.small)
                 .monospacedDigit()
-                .foregroundStyle(theme.onOwner)
+                .foregroundStyle(foreground)
                 .fixedSize()
         }
-        .padding(.horizontal, Look.screenPadding)
-        .padding(.vertical, Look.headerPadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.owner.ignoresSafeArea(edges: .top))
     }
-}
 
-/// The big title at the top of a screen. VoiceOver treats it as a heading.
-struct ScreenTitle: View {
-    let text: String
+    private var titleAndWords: some View {
+        VStack(alignment: .leading, spacing: Look.titleToBodySpacing) {
+            Text(title)
+                .lookFont(.title)
+                .foregroundStyle(foreground)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            Text(words)
+                .lookFont(.body)
+                .foregroundStyle(foreground)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
 
-    var body: some View {
+    private var backButton: some View {
+        Button("Back") {
+            onBack?()
+        }
+        .buttonStyle(OnOwnerOutlineButtonStyle(theme: buttonTheme))
+    }
+
+    private func hoursText(_ text: String) -> some View {
         Text(text)
-            .lookFont(.title)
-            .foregroundStyle(Look.text)
+            .lookFont(.small)
+            .foregroundStyle(foreground)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// The owner's notice, a card under the title.
+/// The owner's notice: one line in a bordered box above the cards.
 struct NoticeView: View {
     let text: String
 
@@ -67,70 +158,16 @@ struct NoticeView: View {
         Text(text)
             .lookFont(.body)
             .foregroundStyle(Look.text)
+            .lineLimit(1)
             .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Look.cardPadding)
+            .padding(.horizontal, Look.cardPadding)
+            .padding(.vertical, Look.noticeVerticalPadding)
             .background(Look.card)
             .clipShape(RoundedRectangle(cornerRadius: Look.corner))
             .overlay(
                 RoundedRectangle(cornerRadius: Look.corner)
                     .strokeBorder(Look.cardBorder, lineWidth: Look.borderWidth)
             )
-    }
-}
-
-/// A button on a state screen.
-struct StateButton: Identifiable {
-    enum Kind {
-        case primary
-        case secondary
-    }
-
-    let title: String
-    let kind: Kind
-    let action: () -> Void
-
-    var id: String { title }
-}
-
-/// Title, message and optional buttons: the shape of Ringing, Coming, No answer and Bell problem.
-struct StateScreen: View {
-    let title: String
-    let message: String
-    let theme: Theme
-    var buttons: [StateButton] = []
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Look.zero) {
-                ScreenTitle(text: title)
-                Text(message)
-                    .lookFont(.body)
-                    .foregroundStyle(Look.text)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, Look.titleToBodySpacing)
-                if !buttons.isEmpty {
-                    VStack(spacing: Look.buttonSpacing) {
-                        ForEach(buttons) { button in
-                            switch button.kind {
-                            case .primary:
-                                Button(button.title, action: button.action)
-                                    .buttonStyle(PrimaryButtonStyle(theme: theme))
-                            case .secondary:
-                                Button(button.title, action: button.action)
-                                    .buttonStyle(SecondaryButtonStyle())
-                            }
-                        }
-                    }
-                    .padding(.top, Look.sectionSpacing)
-                }
-            }
-            .padding(Look.screenPadding)
-            .frame(maxWidth: Look.stateMaxWidth, alignment: .leading)
-            .frame(maxWidth: .infinity)
-        }
     }
 }
