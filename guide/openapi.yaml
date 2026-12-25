@@ -163,6 +163,8 @@ components:
             email: { $ref: "#/components/schemas/Ask" }
             message: { $ref: "#/components/schemas/Ask" }
         privacy_text: { type: string, maxLength: 4000 }
+        most_shown: { type: integer, enum: [4, 6, 8, 12], default: 12, description: "The most company cards on the first screen. With more companies than this, the first screen shows the common ones and a search." }
+        common_company_ids: { type: array, maxItems: 8, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 80 }, description: "The most visited companies, in the order to show them. An id that is not in companies is ignored." }
         companies: { type: array, maxItems: 300, items: { $ref: "#/components/schemas/Company" } }
     Ask: { type: string, enum: ["off", "optional", "required"] }
     Hours:
