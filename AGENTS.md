@@ -15,7 +15,7 @@ This repository will become public, with its full history. Write every commit as
 
 ```sh
 swift test --package-path ipad/FrontBellCore   # Swift Testing, works without Xcode
-node --test pretend-system/                    # Node 22 or later
+node --test pretend-system/*.test.mjs                    # Node 22 or later
 ipad/bin/build                                 # needs Xcode and XcodeGen
 ```
 
