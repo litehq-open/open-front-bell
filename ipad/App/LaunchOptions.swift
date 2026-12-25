@@ -5,6 +5,7 @@ import FrontBellCore
 /// Launch arguments for trying the samples and for the interface tests. Debug builds only.
 struct LaunchOptions: Sendable {
     var useSamples = false
+    var companyCount: Int?
     var bell = BellOutcome.rang
     var answer: RingAnswer?
     var waitSeconds: Int?
@@ -22,6 +23,11 @@ struct LaunchOptions: Sendable {
             switch argument {
             case "--samples":
                 options.useSamples = true
+            case "--companies":
+                if index + 1 < arguments.count, let count = Int(arguments[index + 1]), (1...30).contains(count) {
+                    options.companyCount = count
+                    index += 1
+                }
             case "--bell":
                 if index + 1 < arguments.count, let outcome = BellOutcome(rawValue: arguments[index + 1]) {
                     options.bell = outcome
@@ -82,8 +88,14 @@ struct LaunchOptions: Sendable {
             scale = 1
         }
         let time = ScaledTime(start: startTime ?? Date(), scale: scale)
+        let samples: DoorSettings
+        if let companyCount {
+            samples = Samples.settings(companyCount: companyCount)
+        } else {
+            samples = Samples.settings
+        }
         return AppConfiguration(
-            settings: Samples.settings,
+            settings: samples,
             bell: PretendBell(outcome: bell),
             system: answer.map { PretendSystem(answer: $0) },
             time: time,

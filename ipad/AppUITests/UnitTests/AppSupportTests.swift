@@ -58,14 +58,41 @@ struct AppSupportTests {
 
     @Test func launchArgumentsDriveThePretendBellAndFixedTime() {
         let options = LaunchOptions.parse([
-            "--samples", "--bell", "failed", "--answer", "cannot-come",
+            "--samples", "--companies", "30", "--bell", "failed", "--answer", "cannot-come",
             "--wait", "2", "--time", "2026-01-04T20:41:00Z",
         ])
         #expect(options.useSamples)
+        #expect(options.companyCount == 30)
         #expect(options.bell == .failed)
         #expect(options.answer == .cannotCome)
         #expect(options.waitSeconds == 2)
         #expect(options.startTime == date("2026-01-04T20:41:00Z"))
+    }
+
+    @Test func companyCountIsOnlyOneToThirty() {
+        #expect(LaunchOptions.parse(["--companies", "1"]).companyCount == 1)
+        #expect(LaunchOptions.parse(["--companies", "30"]).companyCount == 30)
+        #expect(LaunchOptions.parse(["--companies", "0"]).companyCount == nil)
+        #expect(LaunchOptions.parse(["--companies", "31"]).companyCount == nil)
+        #expect(LaunchOptions.parse(["--companies", "many"]).companyCount == nil)
+        #expect(LaunchOptions.parse(["--companies"]).companyCount == nil)
+        #expect(LaunchOptions.parse([]).companyCount == nil)
+    }
+
+    @Test func companiesArgumentChangesTheSampleSettings() {
+        let defaultSettings = LaunchOptions.parse(["--samples"]).configuration.settings
+        #expect(defaultSettings?.companies.count == 6)
+        #expect(defaultSettings?.notice == nil)
+        let one = LaunchOptions.parse(["--samples", "--companies", "1"]).configuration.settings
+        #expect(one?.companies.count == 1)
+        let thirteen = LaunchOptions.parse(["--samples", "--companies", "13"]).configuration.settings
+        #expect(thirteen?.companies.count == 13)
+        #expect(thirteen?.commonCompanies.count == 8)
+        let thirty = LaunchOptions.parse(["--samples", "--companies", "30"]).configuration.settings
+        #expect(thirty?.companies.count == 30)
+        #expect(thirty?.commonCompanies.count == 8)
+        #expect(thirty?.commonCompanies.first?.name == "Marlow Law")
+        #expect(thirty?.shownLimit == 12)
     }
 
     @Test func withoutSamplesThereIsOnlyTheStartScreen() {
