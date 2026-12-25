@@ -47,6 +47,7 @@ import Observation
         stop()
         state = .idle
         currentCompany = nil
+        lastTap = nil // After Cancel, the right company must ring at the first tap.
     }
 
     public func reset() { cancel() }

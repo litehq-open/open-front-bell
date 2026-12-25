@@ -609,3 +609,19 @@ private let kauri = Company(id: "kauri", name: "Kauri Accounting", whereToFind: 
     rang.cancel()
     failed.cancel()
 }
+
+@Test @MainActor func ringSessionRingsTheRightCompanyStraightAfterCancel() async throws {
+    let clock = FakeClock(testStart())
+    let bell = FakeBell(outcome: .rang)
+    let session = RingSession(bell: bell, system: FakeSystem(), time: clock, waitSeconds: 10)
+
+    session.ring(marlow)
+    await settle()
+    session.cancel()
+    session.ring(marlow)
+    await settle()
+
+    let calls = await bell.calls
+    #expect(calls.count == 2)
+    #expect(session.state == .ringing(marlow))
+}
