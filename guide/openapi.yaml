@@ -1,0 +1,222 @@
+openapi: 3.1.0
+info:
+  title: Open Front Bell connection guide
+  version: "1.0.0-draft.1"
+  license: { name: Apache-2.0, identifier: Apache-2.0 }
+  description: Messages between the iPad app and a connected system. The app always makes the call.
+servers:
+  - url: https://system.example/front-bell/v1
+security:
+  - deviceKey: []
+paths:
+  /connect:
+    post:
+      operationId: startConnect
+      summary: Ask for a code to show on the iPad
+      security: []
+      responses:
+        "201":
+          description: Show the code, then ask /connect/claim until it is approved
+          content: { application/json: { schema: { $ref: "#/components/schemas/ConnectStart" } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+  /connect/claim:
+    post:
+      operationId: claimConnect
+      summary: Collect the key once someone has approved the code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [claim_token]
+              properties: { claim_token: { type: string, minLength: 32 } }
+      responses:
+        "200":
+          description: Approved. The key is returned once and never again.
+          content: { application/json: { schema: { $ref: "#/components/schemas/ConnectDone" } } }
+        "202": { description: Not approved yet. Ask again after interval_seconds. }
+        "410": { description: The code ran out or was already used. Start again. }
+        "429": { $ref: "#/components/responses/TooMany" }
+  /settings:
+    get:
+      operationId: getSettings
+      summary: Everything the iPad needs to show and ring
+      parameters:
+        - { name: If-None-Match, in: header, schema: { type: string } }
+      responses:
+        "200":
+          description: Current settings
+          headers: { ETag: { schema: { type: string } } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } }
+        "304": { description: Nothing changed }
+        "401": { $ref: "#/components/responses/SwitchedOff" }
+  /rings/{ring_id}:
+    parameters: [{ $ref: "#/components/parameters/RingId" }]
+    put:
+      operationId: putRing
+      summary: Tell the system a company was rung. Safe to repeat with the same id.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Ring" } } }
+      responses:
+        "200":
+          description: Received
+          content: { application/json: { schema: { $ref: "#/components/schemas/RingState" } } }
+        "401": { $ref: "#/components/responses/SwitchedOff" }
+        "404": { description: That company is no longer listed. Fetch settings again. }
+        "422": { $ref: "#/components/responses/Invalid" }
+    get:
+      operationId: getRing
+      summary: Has anyone answered?
+      responses:
+        "200":
+          description: The answer so far
+          content: { application/json: { schema: { $ref: "#/components/schemas/RingState" } } }
+        "401": { $ref: "#/components/responses/SwitchedOff" }
+        "404": { description: Unknown ring }
+  /details/{details_id}:
+    parameters:
+      - { name: details_id, in: path, required: true, description: Made by the iPad., schema: { type: string, format: uuid } }
+    put:
+      operationId: putDetails
+      summary: Pass on what a visitor typed. Safe to repeat with the same id.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Details" } } }
+      responses:
+        "204": { description: Stored. The iPad now deletes its copy. }
+        "401": { $ref: "#/components/responses/SwitchedOff" }
+        "404": { description: That company is no longer listed. The iPad deletes its copy and asks the visitor to choose again. }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /health:
+    put:
+      operationId: putHealth
+      summary: The iPad is on, and which bells it can reach. Sent every 5 minutes.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Health" } } }
+      responses:
+        "204": { description: Received }
+        "401": { $ref: "#/components/responses/SwitchedOff" }
+components:
+  securitySchemes:
+    deviceKey: { type: http, scheme: bearer, description: One key for one iPad at one door. }
+  parameters:
+    RingId: { name: ring_id, in: path, required: true, description: Made by the iPad., schema: { type: string, format: uuid } }
+  responses:
+    SwitchedOff:
+      description: The key was switched off
+      content: { application/json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    TooMany:
+      description: Too many tries
+      headers: { Retry-After: { schema: { type: integer } } }
+      content: { application/json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    Invalid:
+      description: Something in the message is wrong
+      content: { application/json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  schemas:
+    Problem:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string, description: Plain words. Never contains visitor details. }
+    ConnectStart:
+      type: object
+      required: [code, claim_token, expires_in, interval_seconds]
+      properties:
+        code: { type: string, pattern: "^[0-9]{6}$" }
+        claim_token: { type: string, minLength: 32, description: Secret. Never shown on screen. }
+        expires_in: { type: integer, const: 600 }
+        interval_seconds: { type: integer, minimum: 2, maximum: 30 }
+        approve_url: { type: string, format: uri, description: Optional HTTPS page where someone can sign in and approve on the iPad itself. Must be on the same host. }
+    ConnectDone:
+      type: object
+      required: [device_key, door_name]
+      properties:
+        device_key: { type: string, minLength: 32 }
+        door_name: { type: string, maxLength: 80 }
+    Settings:
+      type: object
+      required: [building_name, time_zone, hours, companies]
+      properties:
+        building_name: { type: string, minLength: 1, maxLength: 80 }
+        logo_url: { type: string, format: uri, description: "HTTPS, PNG or JPEG, at most 1 MB" }
+        color: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+        welcome: { type: string, maxLength: 80, default: "Who are you visiting?" }
+        notice: { type: string, maxLength: 200, description: A short message shown above the companies }
+        time_zone: { type: string, description: "IANA name, for example Pacific/Auckland" }
+        hours:
+          type: array
+          description: When bells may ring. No entry for a day means closed. An empty list means always closed.
+          items: { $ref: "#/components/schemas/Hours" }
+        closed_dates: { type: array, maxItems: 100, items: { type: string, format: date } }
+        wait_seconds: { type: integer, minimum: 10, maximum: 120, default: 45 }
+        ask:
+          type: object
+          description: What "leave your details" asks for. Name is always asked.
+          properties:
+            enabled: { type: boolean, default: true }
+            phone: { $ref: "#/components/schemas/Ask" }
+            email: { $ref: "#/components/schemas/Ask" }
+            message: { $ref: "#/components/schemas/Ask" }
+        privacy_text: { type: string, maxLength: 4000 }
+        companies: { type: array, maxItems: 300, items: { $ref: "#/components/schemas/Company" } }
+    Ask: { type: string, enum: ["off", "optional", "required"] }
+    Hours:
+      type: object
+      required: [day, from, to]
+      properties:
+        day: { type: string, enum: [mon, tue, wed, thu, fri, sat, sun] }
+        from: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        to: { type: string, pattern: "^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$", description: "Later than from. Split hours that cross midnight into two days." }
+    Company:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 80 }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        where: { type: string, maxLength: 80, description: "For example Suite 4" }
+        bell_id: { type: string, maxLength: 80, description: The bell's own device id. Without one the company can still be alerted by the system. }
+    Ring:
+      type: object
+      required: [company_id, rang_at, bell]
+      properties:
+        company_id: { type: string }
+        rang_at: { type: string, format: date-time }
+        bell: { type: string, enum: [rang, failed, none], description: What happened to the bell in the office }
+        again: { type: boolean, default: false, description: The visitor pressed Ring again }
+    RingState:
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [waiting, coming, cannot_come] }
+    Details:
+      type: object
+      required: [company_id, name, left_at]
+      properties:
+        company_id: { type: string }
+        ring_id: { type: string, format: uuid }
+        left_at: { type: string, format: date-time }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        phone: { type: string, maxLength: 40 }
+        email: { type: string, format: email, maxLength: 254 }
+        message: { type: string, maxLength: 1000 }
+    Health:
+      type: object
+      required: [app_version, bells]
+      properties:
+        app_version: { type: string, maxLength: 40 }
+        waiting_details: { type: integer, minimum: 0, description: How many messages have not been sent yet }
+        bells:
+          type: array
+          maxItems: 300
+          items:
+            type: object
+            required: [bell_id, reachable]
+            properties:
+              bell_id: { type: string, maxLength: 80 }
+              name: { type: string, maxLength: 80 }
+              reachable: { type: boolean }
