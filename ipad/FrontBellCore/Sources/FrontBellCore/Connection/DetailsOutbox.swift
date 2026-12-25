@@ -12,6 +12,7 @@ public enum OutboxResult: Equatable, Sendable {
     case companyGone
     case invalid
     case stopped
+    case busy
 }
 
 /// Keeps visitor details until the connected system has them, then deletes them.
@@ -41,6 +42,8 @@ public actor DetailsOutbox {
     private var loaded = false
     private var entries: [Entry] = []
     private var expired = 0
+    private var generation = 0
+    private var flushing = false
 
     public init(keyStorage: any KeyStorage, directory: URL? = nil, time: any TimeSource = SystemTime()) {
         self.keyStorage = keyStorage
@@ -90,28 +93,38 @@ public actor DetailsOutbox {
 
     /// Sends waiting details oldest first. Stops when the queue is empty, when the
     /// system says a company is gone or a message is invalid, or when the wait is cancelled.
+    /// Only one flush runs at a time; a second call returns `.busy` without sending.
     public func flush(using client: SystemClient) async throws -> OutboxResult {
         loadIfNeeded()
+        guard !flushing else { return .busy }
+        flushing = true
+        defer { flushing = false }
+        let flushGeneration = generation
         if purgeOld() { try? writeToDisk() }
         var sentAny = false
         var wait = Self.firstWait
 
         while let entry = entries.first {
+            if generation != flushGeneration { return .stopped }
             do {
                 try await client.send(details: entry.details, id: entry.id)
-                entries.removeFirst()
+                if generation != flushGeneration { return .stopped }
+                removeEntry(id: entry.id)
                 try writeToDisk()
                 sentAny = true
                 wait = Self.firstWait
             } catch SystemError.gone {
-                entries.removeFirst()
+                if generation != flushGeneration { return .stopped }
+                removeEntry(id: entry.id)
                 try writeToDisk()
                 return .companyGone
             } catch SystemError.invalid {
-                entries.removeFirst()
+                if generation != flushGeneration { return .stopped }
+                removeEntry(id: entry.id)
                 try writeToDisk()
                 return .invalid
             } catch SystemError.unavailable {
+                if generation != flushGeneration { return .stopped }
                 let delay = wait
                 wait = min(wait * 2, Self.maxWait)
                 do {
@@ -119,7 +132,9 @@ public actor DetailsOutbox {
                 } catch {
                     return .stopped
                 }
+                if generation != flushGeneration { return .stopped }
             } catch SystemError.tooMany(let retryAfter) {
+                if generation != flushGeneration { return .stopped }
                 let delay = max(wait, retryAfter ?? 0)
                 wait = min(wait * 2, Self.maxWait)
                 do {
@@ -127,6 +142,7 @@ public actor DetailsOutbox {
                 } catch {
                     return .stopped
                 }
+                if generation != flushGeneration { return .stopped }
             }
         }
         return sentAny ? .sent : .empty
@@ -134,11 +150,16 @@ public actor DetailsOutbox {
 
     /// Forgets every waiting detail and the key that opens the file.
     public func clear() {
+        generation += 1
         loaded = true
         entries = []
         expired = 0
         try? FileManager.default.removeItem(at: fileURL)
         try? keyStorage.delete(.outboxKey)
+    }
+
+    private func removeEntry(id: UUID) {
+        entries.removeAll { $0.id == id }
     }
 
     private func loadIfNeeded() {
