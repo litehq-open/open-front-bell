@@ -25,7 +25,7 @@ iPad only, iPadOS 17 or later, upright and on its side. Built for people who fin
 
 ### Any number of companies
 
-First compare the number of companies with `most_shown`. More than `most_shown` always uses the last row of this table, whatever the number. Otherwise use the row for that number.
+First compare the number of companies with `most_shown`. More than `most_shown` always uses one of the last two rows, whatever the number. Otherwise use the row for that number.
 
 | Companies | Upright | On its side | Order |
 |---|---|---|---|
@@ -34,11 +34,12 @@ First compare the number of companies with `most_shown`. More than `most_shown` 
 | 4 | 1 column | 2 columns | By name |
 | 5 to 8 | 2 columns | 2 columns | By name |
 | 9 to 12 | 2 columns, smaller | 3 columns, smaller | By name |
-| More than `most_shown` | Search box, up to 8 most visited companies in 2 columns, then a button with the real total, for example "See all 30 companies" | The same | As the owner set them |
+| More than `most_shown`, most visited chosen | Search box, up to 8 most visited companies in 2 columns, then a button with the real total, for example "See all 30 companies" | The same | As the owner set them |
+| More than `most_shown`, none chosen | Search box, then the full list, one per row, no button | The same | By name |
 
 - Up to `most_shown` companies, every one is on the first screen with no scrolling at the normal text size. Larger text may scroll.
-- With more than `most_shown` and no most visited companies chosen, the first screen is the search box and the full list.
-- Fewer companies than `most_shown` means the most visited order is not used.
+- None chosen also means that no chosen id matches a company in the list.
+- With `most_shown` companies or fewer, the most visited order is not used.
 - Never show more most visited cards than `most_shown`.
 - Search looks at company names only, ignores capitals and accents, and finds any part of a name. Nothing found: **Nothing found.** Check the spelling, or clear the box to see every company.
 - People's names are never listed or searchable at the door.
