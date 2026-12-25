@@ -13,12 +13,15 @@ private func base(
     closedDates: [String]? = nil,
     waitSeconds: Int? = nil,
     privacyText: String? = nil,
+    mostShown: Int? = nil,
+    commonCompanyIDs: [String]? = nil,
     companies: [Company] = [Company(id: "1", name: "Marlow Law")]
 ) -> DoorSettings {
     DoorSettings(
         buildingName: buildingName, logoURL: logoURL, color: color, welcome: welcome, notice: notice,
         timeZone: timeZone, hours: hours, closedDates: closedDates, waitSeconds: waitSeconds,
-        privacyText: privacyText, companies: companies
+        privacyText: privacyText, mostShown: mostShown, commonCompanyIDs: commonCompanyIDs,
+        companies: companies
     )
 }
 
@@ -102,6 +105,26 @@ private func text(_ length: Int) -> String {
 @Test func privacyTextLimit() {
     #expect(valid(base(privacyText: text(4000))))
     #expect(!valid(base(privacyText: text(4001))))
+}
+
+@Test func mostShownLimit() {
+    for value in [4, 6, 8, 12] {
+        #expect(valid(base(mostShown: value)), "\(value)")
+    }
+    for value in [-1, 0, 3, 5, 7, 9, 13, 24] {
+        #expect(!valid(base(mostShown: value)), "\(value)")
+    }
+}
+
+@Test func commonCompanyIdsLimit() {
+    let eight = (1...8).map { "company-\($0)" }
+    #expect(valid(base(commonCompanyIDs: eight)))
+    #expect(!valid(base(commonCompanyIDs: eight + ["company-9"])))
+    #expect(!valid(base(commonCompanyIDs: ["a", "b", "a"])))
+    #expect(!valid(base(commonCompanyIDs: [""])))
+    #expect(!valid(base(commonCompanyIDs: [text(81)])))
+    #expect(valid(base(commonCompanyIDs: ["not-in-companies", text(80)])))
+    #expect(valid(base(commonCompanyIDs: [])))
 }
 
 @Test func companyLimits() {

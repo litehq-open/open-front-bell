@@ -21,6 +21,12 @@ enum SettingsRules {
         }
         if let wait = settings.waitSeconds, !(10...120).contains(wait) { return false }
         if let privacy = settings.privacyText, privacy.count > 4000 { return false }
+        if let mostShown = settings.mostShown, !DoorSettings.allowedMostShown.contains(mostShown) { return false }
+        if let common = settings.commonCompanyIDs {
+            guard common.count <= DoorSettings.maxCommonCompanies,
+                  Set(common).count == common.count,
+                  common.allSatisfy({ (1...80).contains($0.count) }) else { return false }
+        }
         guard settings.companies.count <= 300 else { return false }
         for company in settings.companies {
             guard (1...80).contains(company.id.count), (1...80).contains(company.name.count) else { return false }
