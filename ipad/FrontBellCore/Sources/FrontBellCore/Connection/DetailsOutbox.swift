@@ -1,6 +1,11 @@
 import Foundation
 import CryptoKit
 
+public enum OutboxError: Error, Equatable, Sendable {
+    case full
+    case encryption
+}
+
 public enum OutboxResult: Equatable, Sendable {
     case empty
     case sent
@@ -28,8 +33,6 @@ public actor DetailsOutbox {
         var entries: [Entry]
         var expiredCount: Int
     }
-
-    private enum OutboxError: Error { case encryption }
 
     private let keyStorage: any KeyStorage
     private let time: any TimeSource
@@ -59,19 +62,26 @@ public actor DetailsOutbox {
     }
 
     /// Adds details to the back of the queue and returns the id used on every try.
+    /// Adding an id that is already waiting returns that id without adding a copy.
+    /// Refuses with `OutboxError.full` when 200 details are already waiting.
     @discardableResult
-    public func add(_ details: VisitorDetails) throws -> UUID {
+    public func add(_ details: VisitorDetails, id: UUID = UUID()) throws -> UUID {
         loadIfNeeded()
         let purged = purgeOld()
-        if entries.count >= Self.maxWaiting {
-            entries.removeFirst()
+        if entries.contains(where: { $0.id == id }) {
+            if purged { try? writeToDisk() }
+            return id
         }
-        let entry = Entry(id: UUID(), details: details, queuedAt: time.now())
+        if entries.count >= Self.maxWaiting {
+            if purged { try? writeToDisk() }
+            throw OutboxError.full
+        }
+        let entry = Entry(id: id, details: details, queuedAt: time.now())
         entries.append(entry)
         do {
             try writeToDisk()
         } catch {
-            entries.removeLast()
+            entries.removeAll { $0.id == id }
             if purged { try? writeToDisk() }
             throw error
         }

@@ -159,8 +159,12 @@ private func client(_ transport: FakeTransport) throws -> SystemClient {
     let directory = temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
     let outbox = DetailsOutbox(keyStorage: InMemoryKeyStorage(), directory: directory, time: FakeTime())
-    for index in 0...200 {
+    for index in 0..<200 {
         _ = try await outbox.add(visitor("company-\(index)"))
+    }
+    #expect(await outbox.waitingCount == 200)
+    await #expect(throws: OutboxError.full) {
+        _ = try await outbox.add(visitor("company-200"))
     }
     #expect(await outbox.waitingCount == 200)
 
@@ -168,8 +172,58 @@ private func client(_ transport: FakeTransport) throws -> SystemClient {
     #expect(try await outbox.flush(using: try client(transport)) == .sent)
     let requests = await transport.requests
     #expect(requests.count == 200)
+    #expect(bodyJSON(requests[0])["company_id"] as? String == "company-0")
+    #expect(bodyJSON(requests[199])["company_id"] as? String == "company-199")
+}
+
+@Test func outboxRefusesWhenFullWithoutChangingStoredEntries() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let storage = InMemoryKeyStorage()
+    let outbox = DetailsOutbox(keyStorage: storage, directory: directory, time: FakeTime())
+    var ids: [UUID] = []
+    for index in 0..<200 {
+        ids.append(try await outbox.add(visitor("company-\(index)")))
+    }
+
+    await #expect(throws: OutboxError.full) {
+        _ = try await outbox.add(visitor("company-overflow"))
+    }
+    #expect(await outbox.waitingCount == 200)
+
+    let reopened = DetailsOutbox(keyStorage: storage, directory: directory, time: FakeTime())
+    #expect(await reopened.waitingCount == 200)
+    let transport = FakeTransport { _ in reply(204) }
+    #expect(try await reopened.flush(using: try client(transport)) == .sent)
+    let requests = await transport.requests
+    #expect(requests.count == 200)
+    #expect(bodyJSON(requests[0])["company_id"] as? String == "company-0")
+    #expect(bodyJSON(requests[199])["company_id"] as? String == "company-199")
+    #expect(requests[0].url.absoluteString.hasSuffix("/details/\(ids[0].uuidString)"))
+    #expect(requests[199].url.absoluteString.hasSuffix("/details/\(ids[199].uuidString)"))
+}
+
+@Test func outboxAddingAnAlreadyStoredIDDoesNotGrowTheList() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let outbox = DetailsOutbox(keyStorage: InMemoryKeyStorage(), directory: directory, time: FakeTime())
+    let id = UUID()
+    #expect(try await outbox.add(visitor("company-1"), id: id) == id)
+    #expect(try await outbox.add(visitor("company-1-again"), id: id) == id)
+    #expect(await outbox.waitingCount == 1)
+
+    for index in 1..<200 {
+        _ = try await outbox.add(visitor("company-\(index)"))
+    }
+    #expect(await outbox.waitingCount == 200)
+    #expect(try await outbox.add(visitor("company-1-again"), id: id) == id)
+    #expect(await outbox.waitingCount == 200)
+
+    let transport = FakeTransport { _ in reply(204) }
+    #expect(try await outbox.flush(using: try client(transport)) == .sent)
+    let requests = await transport.requests
+    #expect(requests.count == 200)
     #expect(bodyJSON(requests[0])["company_id"] as? String == "company-1")
-    #expect(bodyJSON(requests[199])["company_id"] as? String == "company-200")
 }
 
 @Test func outboxSurvivesRestartAndUsesTheSameID() async throws {
