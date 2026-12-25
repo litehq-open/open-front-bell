@@ -32,6 +32,41 @@ final class LockedBox<T>: @unchecked Sendable {
     func update(_ body: (inout T) -> Void) { lock.lock(); body(&value); lock.unlock() }
 }
 
+final class FakeTime: TimeSource, @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: Date
+    private var recorded: [Duration] = []
+    private var sleepError: Error?
+
+    init(start: Date = Date(timeIntervalSince1970: 1_000_000)) { current = start }
+
+    func now() -> Date {
+        lock.lock(); defer { lock.unlock() }
+        return current
+    }
+
+    func sleep(for duration: Duration) async throws {
+        if let error = lock.withLock({ sleepError }) { throw error }
+        lock.withLock {
+            recorded.append(duration)
+            current = current.addingTimeInterval(seconds(duration))
+        }
+    }
+
+    func setSleepError(_ error: Error?) {
+        lock.lock(); sleepError = error; lock.unlock()
+    }
+
+    var sleeps: [Duration] {
+        lock.lock(); defer { lock.unlock() }
+        return recorded
+    }
+}
+
+func seconds(_ duration: Duration) -> Double {
+    Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+}
+
 func reply(_ status: Int, json: String = "", headers: [String: String] = [:]) -> HTTPReply {
     HTTPReply(status: status, headers: headers, body: Data(json.utf8))
 }
