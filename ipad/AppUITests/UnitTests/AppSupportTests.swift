@@ -29,13 +29,21 @@ struct AppSupportTests {
         #expect(Formatting.cardLabel(bare) == "Ring Northlight Studio")
     }
 
-    @Test func searchMatchesNameOrWhere() {
+    @Test func closedCardLabelLeavesRingOut() {
+        let marlow = Company(id: "marlow-law", name: "Marlow Law", whereToFind: "Level 1, Suite 2")
+        #expect(Formatting.cardLabel(marlow, ringing: false) == "Marlow Law, Level 1, Suite 2")
+        let bare = Company(id: "x", name: "Northlight Studio")
+        #expect(Formatting.cardLabel(bare, ringing: false) == "Northlight Studio")
+    }
+
+    @Test func searchMatchesNameOnly() {
         let marlow = Company(id: "marlow-law", name: "Marlow Law", whereToFind: "Level 1, Suite 2")
         #expect(Formatting.matches(marlow, query: ""))
         #expect(Formatting.matches(marlow, query: "   "))
         #expect(Formatting.matches(marlow, query: "marlow"))
         #expect(Formatting.matches(marlow, query: "LAW"))
-        #expect(Formatting.matches(marlow, query: "suite 2"))
+        #expect(!Formatting.matches(marlow, query: "suite 2"))
+        #expect(!Formatting.matches(marlow, query: "level"))
         #expect(!Formatting.matches(marlow, query: "physio"))
     }
 
@@ -124,6 +132,12 @@ struct AppSupportTests {
         #expect(model.session == nil)
         #expect(model.settings == nil)
         #expect(!model.isOpen)
+    }
+
+    @Test @MainActor func bellHoursLineUsesTheDoorZone() {
+        let open = LaunchOptions.parse(["--samples", "--time", "2026-01-04T20:41:00Z"]).configuration
+        let openModel = AppModel(configuration: open)
+        #expect(openModel.bellHoursLine == "Bells ring 8:00am to 5:00pm, Monday to Friday")
     }
 
     @Test @MainActor func samplesModelIsOpenOnMondayMorningAndClosedOnSundayEvening() {

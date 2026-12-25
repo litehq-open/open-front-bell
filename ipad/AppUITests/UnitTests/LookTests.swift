@@ -69,32 +69,39 @@ struct LookTests {
 
     @Test func designSizesAndColorsMatchTheDesign() {
         #expect(Look.titleSize == 44)
+        #expect(Look.stateTitleSize == 48)
         #expect(Look.companyNameSize == 26)
         #expect(Look.bodySize == 20)
+        #expect(Look.stateBodySize == 24)
         #expect(Look.smallestSize == 16)
+        #expect(Look.logoSize == 40)
+        #expect(Look.panelWidth == 372)
+        #expect(Look.outerCircleSize == 250)
+        #expect(Look.innerCircleSize == 164)
+        #expect(Look.checkCircleSize == 88)
         #expect(Look.corner == 4)
         #expect(Look.borderWidth == 1)
         #expect(Look.targetHeight == 64)
         #expect(Look.setupTargetHeight == 44)
+        #expect(Look.blockPadding == 40)
+        #expect(Look.panelPadding == 32)
+        #expect(Look.cardsPadding == 36)
+        #expect(Look.searchHeight == 64)
         #expect(RGB(hex: "#F4F5F6") == Look.backgroundRGB)
         #expect(RGB(hex: "#FFFFFF") == Look.cardRGB)
         #expect(RGB(hex: "#D9DBDF") == Look.cardBorderRGB)
         #expect(RGB(hex: "#17181C") == Look.textRGB)
         #expect(RGB(hex: "#4A4B55") == Look.secondTextRGB)
         #expect(RGB(hex: "#0F6B4C") == Look.defaultOwnerRGB)
+        #expect(RGB(hex: "#0A0B10") == Look.closedRGB)
+        #expect(RGB(hex: "#9A9DA6") == Look.searchBorderRGB)
     }
 
-    @Test func searchOnlyAboveTwentyFourCompanies() {
-        #expect(!Look.showsSearch(companyCount: 0))
-        #expect(!Look.showsSearch(companyCount: 6))
-        #expect(!Look.showsSearch(companyCount: 24))
-        #expect(Look.showsSearch(companyCount: 25))
-    }
-
-    @Test func columnsAreTwoUprightThreeOnItsSideAndOneForLargeText() {
-        #expect(Look.columnCount(width: 820, height: 1180, accessibility: false) == 2)
-        #expect(Look.columnCount(width: 1180, height: 820, accessibility: false) == 3)
-        #expect(Look.columnCount(width: 820, height: 1180, accessibility: true) == 1)
-        #expect(Look.columnCount(width: 1180, height: 820, accessibility: true) == 1)
+    @Test func cardsAreAtMost220HighOr260ForOneOrTwoCompanies() {
+        #expect(Look.cardMaxHeight(companyCount: 1) == 260)
+        #expect(Look.cardMaxHeight(companyCount: 2) == 260)
+        #expect(Look.cardMaxHeight(companyCount: 3) == 220)
+        #expect(Look.cardMaxHeight(companyCount: 6) == 220)
+        #expect(Look.cardMaxHeight(companyCount: 30) == 220)
     }
 }
