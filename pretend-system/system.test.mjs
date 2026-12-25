@@ -160,6 +160,48 @@ test('GET /settings 200 returns Harbour House and its six companies', () => {
   assert.ok(extra.etag);
 });
 
+test('GET /settings 200 sends most shown and common companies', () => {
+  const { s, auth } = connected();
+  const [, settings] = s.handle('GET', '/settings', {}, auth);
+  assert.equal(settings.most_shown, 12);
+  assert.deepEqual(settings.common_company_ids, [
+    'company-1', 'company-2', 'company-3', 'company-4', 'company-5', 'company-6',
+  ]);
+});
+
+test('the page chooses 1, 3, 6, 8, 12, 30 or 300 companies and settings change', () => {
+  const { s, auth } = connected();
+  const html = page(s);
+  for (const count of [1, 3, 6, 8, 12, 30, 300]) {
+    assert.ok(html.includes(`<option value="${count}"`), `missing company count ${count}`);
+  }
+  const [, , { etag: before }] = s.handle('GET', '/settings', {}, auth);
+  assert.equal(s.handle('POST', '/', { action: 'companies', value: '30' }, origin)[0], 303);
+  assert.equal(s.handle('POST', '/', { action: 'companies', value: '7' }, origin)[0], 303);
+  assert.equal(s.handle('POST', '/', { action: 'companies', value: '30' }, origin)[0], 303);
+  const [, thirty, { etag: after }] = s.handle('GET', '/settings', {}, auth);
+  assert.equal(thirty.companies.length, 30);
+  assert.equal(thirty.companies[29].name, 'Silver Birch Spa');
+  assert.equal(thirty.companies[29].where, 'Suite 30');
+  assert.deepEqual(thirty.common_company_ids, [
+    'company-1', 'company-2', 'company-3', 'company-4',
+    'company-5', 'company-6', 'company-7', 'company-8',
+  ]);
+  assert.equal(thirty.most_shown, 12);
+  assert.notEqual(after, before);
+  assert.equal(s.handle('POST', '/', { action: 'companies', value: '300' }, origin)[0], 303);
+  assert.equal(s.settings.companies.length, 300);
+  assert.equal(s.settings.common_company_ids.length, 8);
+  assert.equal(s.handle('POST', '/', { action: 'companies', value: '1' }, origin)[0], 303);
+  assert.equal(s.settings.companies.length, 1);
+  assert.deepEqual(s.settings.common_company_ids, ['company-1']);
+  assert.equal(s.handle('POST', '/', { action: 'companies', value: '30' }, origin)[0], 303);
+  assert.equal(s.handle('PUT', '/rings/r30', ringBody({ company_id: 'company-30' }), auth)[0], 200);
+  assert.equal(s.handle('POST', '/', { action: 'companies', value: '1' }, origin)[0], 303);
+  assert.equal(s.handle('PUT', '/rings/r30b', ringBody({ company_id: 'company-30' }), auth)[0], 404);
+  assert.equal(s.handle('POST', '/', { action: 'companies', value: '30' }, {})[0], 403);
+});
+
 test('GET /settings 304 when nothing changed', () => {
   const { s, auth } = connected();
   const [, , { etag }] = s.handle('GET', '/settings', {}, auth);
