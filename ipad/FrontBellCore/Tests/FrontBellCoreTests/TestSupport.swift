@@ -57,6 +57,10 @@ final class FakeTime: TimeSource, @unchecked Sendable {
         lock.lock(); sleepError = error; lock.unlock()
     }
 
+    func advance(by interval: TimeInterval) {
+        lock.lock(); current = current.addingTimeInterval(interval); lock.unlock()
+    }
+
     var sleeps: [Duration] {
         lock.lock(); defer { lock.unlock() }
         return recorded

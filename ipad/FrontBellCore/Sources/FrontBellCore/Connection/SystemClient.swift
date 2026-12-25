@@ -165,6 +165,7 @@ public actor SystemClient: ConnectedSystem {
         self.key = key
         self.transport = transport
         let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var container = encoder.singleValueContainer()
             try container.encode(Self.format(date))

@@ -1,0 +1,201 @@
+import Foundation
+import CryptoKit
+
+public enum OutboxResult: Equatable, Sendable {
+    case empty
+    case sent
+    case companyGone
+    case invalid
+    case stopped
+}
+
+/// Keeps visitor details until the connected system has them, then deletes them.
+/// Everything waits in one encrypted file and is sent oldest first with the same id
+/// on every try, so a lost reply can be repeated safely.
+public actor DetailsOutbox {
+    static let maxWaiting = 200
+    static let maxAge: TimeInterval = 7 * 24 * 60 * 60
+    static let firstWait: TimeInterval = 5
+    static let maxWait: TimeInterval = 15 * 60
+
+    private struct Entry: Codable {
+        var id: UUID
+        var details: VisitorDetails
+        var queuedAt: Date
+    }
+
+    private struct Stored: Codable {
+        var entries: [Entry]
+        var expiredCount: Int
+    }
+
+    private enum OutboxError: Error { case encryption }
+
+    private let keyStorage: any KeyStorage
+    private let time: any TimeSource
+    nonisolated let fileURL: URL
+
+    private var loaded = false
+    private var entries: [Entry] = []
+    private var expired = 0
+
+    public init(keyStorage: any KeyStorage, directory: URL? = nil, time: any TimeSource = SystemTime()) {
+        self.keyStorage = keyStorage
+        self.time = time
+        let folder = directory ?? AppSupport.directory()
+        self.fileURL = folder.appendingPathComponent("details.outbox")
+    }
+
+    public var waitingCount: Int {
+        loadIfNeeded()
+        purgeOld()
+        return entries.count
+    }
+
+    /// How many details were deleted unsent because they were older than 7 days.
+    public var expiredCount: Int {
+        loadIfNeeded()
+        purgeOld()
+        return expired
+    }
+
+    /// Adds details to the back of the queue and returns the id used on every try.
+    @discardableResult
+    public func add(_ details: VisitorDetails) throws -> UUID {
+        loadIfNeeded()
+        let purged = purgeOld()
+        if entries.count >= Self.maxWaiting {
+            entries.removeFirst()
+        }
+        let entry = Entry(id: UUID(), details: details, queuedAt: time.now())
+        entries.append(entry)
+        do {
+            try writeToDisk()
+        } catch {
+            entries.removeLast()
+            if purged { try? writeToDisk() }
+            throw error
+        }
+        return entry.id
+    }
+
+    /// Sends waiting details oldest first. Stops when the queue is empty, when the
+    /// system says a company is gone or a message is invalid, or when the wait is cancelled.
+    public func flush(using client: SystemClient) async throws -> OutboxResult {
+        loadIfNeeded()
+        if purgeOld() { try? writeToDisk() }
+        var sentAny = false
+        var wait = Self.firstWait
+
+        while let entry = entries.first {
+            do {
+                try await client.send(details: entry.details, id: entry.id)
+                entries.removeFirst()
+                try writeToDisk()
+                sentAny = true
+                wait = Self.firstWait
+            } catch SystemError.gone {
+                entries.removeFirst()
+                try writeToDisk()
+                return .companyGone
+            } catch SystemError.invalid {
+                entries.removeFirst()
+                try writeToDisk()
+                return .invalid
+            } catch SystemError.unavailable {
+                let delay = wait
+                wait = min(wait * 2, Self.maxWait)
+                do {
+                    try await time.sleep(for: .milliseconds(Int64((delay * 1000).rounded())))
+                } catch {
+                    return .stopped
+                }
+            } catch SystemError.tooMany(let retryAfter) {
+                let delay = max(wait, retryAfter ?? 0)
+                wait = min(wait * 2, Self.maxWait)
+                do {
+                    try await time.sleep(for: .milliseconds(Int64((delay * 1000).rounded())))
+                } catch {
+                    return .stopped
+                }
+            }
+        }
+        return sentAny ? .sent : .empty
+    }
+
+    /// Forgets every waiting detail and the key that opens the file.
+    public func clear() {
+        loaded = true
+        entries = []
+        expired = 0
+        try? FileManager.default.removeItem(at: fileURL)
+        try? keyStorage.delete(.outboxKey)
+    }
+
+    private func loadIfNeeded() {
+        guard !loaded else { return }
+        loaded = true
+        let stored = readFromDisk()
+        entries = stored.entries
+        expired = stored.expiredCount
+        if purgeOld() { try? writeToDisk() }
+    }
+
+    @discardableResult
+    private func purgeOld() -> Bool {
+        let cutoff = time.now().addingTimeInterval(-Self.maxAge)
+        let kept = entries.filter { $0.queuedAt >= cutoff }
+        let removed = entries.count - kept.count
+        guard removed > 0 else { return false }
+        entries = kept
+        expired += removed
+        return true
+    }
+
+    private func loadKey() throws -> SymmetricKey? {
+        guard let data = try keyStorage.load(.outboxKey), data.count == 32 else { return nil }
+        return SymmetricKey(data: data)
+    }
+
+    private func keyForSaving() throws -> SymmetricKey {
+        if let key = try loadKey() { return key }
+        let key = SymmetricKey(size: .bits256)
+        try keyStorage.save(key.withUnsafeBytes { Data($0) }, for: .outboxKey)
+        return key
+    }
+
+    private func readFromDisk() -> Stored {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            return Stored(entries: [], expiredCount: 0)
+        }
+        do {
+            let data = try Data(contentsOf: fileURL)
+            guard let key = try loadKey() else { throw OutboxError.encryption }
+            let box = try AES.GCM.SealedBox(combined: data)
+            let plain = try AES.GCM.open(box, using: key)
+            return try JSONDecoder().decode(Stored.self, from: plain)
+        } catch {
+            try? FileManager.default.removeItem(at: fileURL)
+            return Stored(entries: [], expiredCount: 0)
+        }
+    }
+
+    private func writeToDisk() throws {
+        let plain = try JSONEncoder().encode(Stored(entries: entries, expiredCount: expired))
+        let key = try keyForSaving()
+        let sealed = try AES.GCM.seal(plain, using: key)
+        guard let combined = sealed.combined else { throw OutboxError.encryption }
+        try FileManager.default.createDirectory(
+            at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        #if os(iOS)
+        try combined.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #else
+        try combined.write(to: fileURL, options: .atomic)
+        #endif
+        var url = fileURL
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? url.setResourceValues(values)
+    }
+}
