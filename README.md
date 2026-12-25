@@ -16,14 +16,14 @@ A free iPad app for a locked front door. Visitors tap the company they came to s
 |---|---|
 | `ipad` | The iPad app, and `ipad/FrontBellCore`, the part with no screens |
 | `guide` | The connection guide: every message the app and a connected system may exchange |
-| `pretend-system` | A small stand-in for a connected system and for a bell, so anyone can test without hardware |
+| `pretend-system` | A small stand-in for a connected system, so anyone can test |
 | `docs` | Design notes, tested bells and set-up |
 
 ## Bells
 
 | Bell | Result |
 |---|---|
-| Shelly 1 Gen4 with a 12-volt chime | Planned as the first test |
+| TP-Link Tapo H100, a plug-in chime | Planned as the first test |
 
 The app does not unlock doors. A bell must never be wired to a lock.
 
