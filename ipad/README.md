@@ -15,8 +15,9 @@ It runs `xcodegen generate`, then `xcodebuild test` on the simulator named
 derived data in `ipad/DerivedData`. The script stops at the first error.
 
 Screenshots from the interface tests are written to `ipad/shots/` (ignored by git):
-`first`, `ringing`, `coming`, `no-answer`, `bell-problem`, `closed`, `setup-start`
-upright and sideways, and `first-accessibility-upright`.
+`first`, `ringing`, `coming`, `no-answer`, `bell-problem`, `closed`, `setup-start`,
+`one`, `four`, `eight`, `twelve`, `thirty`, `find` and `find-nothing` upright and
+sideways, plus `first-accessibility-upright` and `thirty-accessibility-upright`.
 
 ## Trying the samples
 
@@ -26,6 +27,7 @@ and a pretend bell. Without `--samples` the app shows the plain start screen.
 | Launch argument | What it does |
 |---|---|
 | `--samples` | Use the sample building, companies and pretend bell (debug builds only). |
+| `--companies <1-30>` | Use this many sample companies (debug builds only, needs `--samples`). |
 | `--bell rang\|failed\|none` | What the pretend bell answers (default `rang`). |
 | `--answer coming\|cannot-come\|waiting` | Add a pretend connected system with this answer. |
 | `--wait <seconds>` | Make the ring wait take this many real seconds (for tests). |
