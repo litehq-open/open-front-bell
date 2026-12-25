@@ -1,0 +1,99 @@
+import Foundation
+import Testing
+@testable import FrontBellCore
+
+private let ringID = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+private let detailsID = UUID(uuidString: "44444444-4444-4444-4444-444444444444")!
+
+private enum SwitchOffCall: CaseIterable {
+    case ring, answer, settings, details, health
+
+    func run(on client: SystemClient) async throws {
+        switch self {
+        case .ring:
+            let ring = RingMessage(companyID: "company-1", rangAt: Date(timeIntervalSince1970: 0), bell: .none)
+            _ = try await client.send(ring: ring, id: ringID)
+        case .answer:
+            _ = try await client.answer(ringID: ringID)
+        case .settings:
+            _ = try await client.settings()
+        case .details:
+            let details = VisitorDetails(companyID: "company-1", leftAt: Date(timeIntervalSince1970: 0), name: "Visitor")
+            try await client.send(details: details, id: detailsID)
+        case .health:
+            try await client.health(HealthMessage(appVersion: "1.0", bells: []))
+        }
+    }
+}
+
+@Test func switchedOffEverywhereForgetsKeySettingsAndDetailsAndPublishes() async throws {
+    for call in SwitchOffCall.allCases {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("switch-off-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let storage = InMemoryKeyStorage()
+        let link = DeviceLinkRecord(address: "system.example", doorName: "Front door", key: "the-key")
+        try storage.save(try JSONEncoder().encode(link), for: .deviceLink)
+        let outbox = DetailsOutbox(keyStorage: storage, directory: directory, time: FakeTime())
+        let details = VisitorDetails(companyID: "company-1", leftAt: Date(timeIntervalSince1970: 0), name: "Visitor")
+        _ = try await outbox.add(details)
+        #expect(await outbox.waitingCount == 1)
+
+        let settingsFile = AppSupport.file(named: AppSupport.settingsFileName, directory: directory)
+        try Data("{}".utf8).write(to: settingsFile)
+
+        let cleanup = ConnectionCleanup(keyStorage: storage, outbox: outbox, settingsDirectory: directory)
+        let notified = LockedBox(false)
+        let observer = NotificationCenter.default.addObserver(
+            forName: .frontBellNeedsSetup, object: nil, queue: nil
+        ) { _ in notified.set(true) }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        let transport = FakeTransport { _ in reply(401) }
+        let client = try SystemClient(
+            address: "system.example", key: "the-key", transport: transport,
+            onSwitchedOff: { await cleanup.switchedOff() }
+        )
+        await #expect(throws: SystemError.switchedOff) {
+            try await call.run(on: client)
+        }
+
+        #expect(try storage.load(.deviceLink) == nil)
+        #expect(try storage.load(.outboxKey) == nil)
+        #expect(!FileManager.default.fileExists(atPath: settingsFile.path))
+        #expect(!FileManager.default.fileExists(atPath: outbox.fileURL.path))
+        #expect(await outbox.waitingCount == 0)
+        #expect(notified.get())
+    }
+}
+
+@Test func switchedOffDuringOutboxFlushClearsWaitingDetails() async throws {
+    let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("switch-off-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+
+    let storage = InMemoryKeyStorage()
+    let link = DeviceLinkRecord(address: "system.example", doorName: "Front door", key: "the-key")
+    try storage.save(try JSONEncoder().encode(link), for: .deviceLink)
+    let outbox = DetailsOutbox(keyStorage: storage, directory: directory, time: FakeTime())
+    for company in ["company-1", "company-2"] {
+        _ = try await outbox.add(
+            VisitorDetails(companyID: company, leftAt: Date(timeIntervalSince1970: 0), name: "Visitor")
+        )
+    }
+
+    let cleanup = ConnectionCleanup(keyStorage: storage, outbox: outbox, settingsDirectory: directory)
+    let transport = FakeTransport { _ in reply(401) }
+    let client = try SystemClient(
+        address: "system.example", key: "the-key", transport: transport,
+        onSwitchedOff: { await cleanup.switchedOff() }
+    )
+    await #expect(throws: SystemError.switchedOff) {
+        _ = try await outbox.flush(using: client)
+    }
+    #expect(await outbox.waitingCount == 0)
+    #expect(try storage.load(.deviceLink) == nil)
+    #expect(try storage.load(.outboxKey) == nil)
+}

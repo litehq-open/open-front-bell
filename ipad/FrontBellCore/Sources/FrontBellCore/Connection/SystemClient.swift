@@ -155,15 +155,22 @@ public actor SystemClient: ConnectedSystem {
 
     private let root: URL
     private let transport: any HTTPTransport
+    private let onSwitchedOff: (@Sendable () async -> Void)?
     private var key: String?
     private var etag: String?
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
-    public init(address: String, key: String? = nil, transport: any HTTPTransport = URLSessionTransport()) throws {
+    public init(
+        address: String,
+        key: String? = nil,
+        transport: any HTTPTransport = URLSessionTransport(),
+        onSwitchedOff: (@Sendable () async -> Void)? = nil
+    ) throws {
         root = try Self.rootURL(from: address)
         self.key = key
         self.transport = transport
+        self.onSwitchedOff = onSwitchedOff
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .custom { date, encoder in
@@ -249,6 +256,7 @@ public actor SystemClient: ConnectedSystem {
         case 401:
             key = nil
             etag = nil
+            await onSwitchedOff?()
             throw SystemError.switchedOff
         case 404, 410:
             throw SystemError.gone

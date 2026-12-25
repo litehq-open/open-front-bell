@@ -42,8 +42,7 @@ public actor DetailsOutbox {
     public init(keyStorage: any KeyStorage, directory: URL? = nil, time: any TimeSource = SystemTime()) {
         self.keyStorage = keyStorage
         self.time = time
-        let folder = directory ?? AppSupport.directory()
-        self.fileURL = folder.appendingPathComponent("details.outbox")
+        self.fileURL = AppSupport.file(named: AppSupport.outboxFileName, directory: directory)
     }
 
     public var waitingCount: Int {
