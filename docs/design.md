@@ -15,6 +15,7 @@ The pictures are the reference: [upright](pictures/upright.png) and [on its side
 
 - **First and Find a company, upright:** one block of owner color across the top holds the logo and name, the time, the title, the words, and the bell hours at the bottom ("Bells ring 8:00am to 5:00pm, Monday to Friday"). Padding 40. The cards fill the space below it, 36 from the edges.
 - **The same on its side:** the owner color is a panel on the left, 372 wide, full height: logo, name and time at the top, title and words in the middle, hours at the bottom. Cards fill the rest.
+- **Bell hours line:** if every open day has the same single span and the days are in a row, say "Bells ring 8:00am to 5:00pm, Monday to Friday". Otherwise say today only: "Bells ring today 8:00am to 12:00pm and 1:00pm to 5:00pm".
 - **No logo:** a white square, 40 by 40, with the first letter of the name in the owner color.
 - **Cards** share the space evenly, at most 220 high (260 for 1 or 2 companies). Name at the top left, where at the bottom left, a bell symbol and "Ring" at the bottom right. The whole card is one button. Company name size: 40 for 1 or 2 companies, 34 for 3 or 4, 28 for 5 to 8, 23 for 9 to 12 and for most visited.
 - **Ringing, No answer, Bell problem:** the owner color fills the screen. A large symbol in the middle (bell; bell with a line through it for Bell problem) inside two darker circles, 250 and 164 across. Title 48 and words 24 below it, centered. Buttons at the bottom, centered, 64 high.
