@@ -13,7 +13,8 @@ iPad only, iPadOS 17 or later, upright and on its side. Built for people who fin
 
 | Screen | Words | What happens |
 |---|---|---|
-| First | **Who are you visiting?** Tap the company. We ring the bell in their office and someone comes to open the door. | Header with logo, name and time. Cards in 2 columns upright, 3 on its side, in name order: name, where, "Ring". Scrolls when long. Search appears above 24 companies. |
+| First | **Who are you visiting?** Tap the company. We ring the bell in their office and someone comes to open the door. | Header with logo, name and time. Cards with name, where and "Ring", sized to the number of companies: see below. |
+| Find a company | **Find a company** Type part of the name, or scroll the list. | Every company in name order, one per row. Back returns to First. Tapping one rings. |
 | Ringing | **Ringing Marlow Law.** Please wait here. Someone will open the door. | Cancel. Waits `wait_seconds`, then moves to No answer. Connected with details on: the Details area shares this screen. |
 | Coming | **Someone is on the way.** Marlow Law saw your bell. Please wait by the door. | Connected only. Back to First after 20 seconds. |
 | No answer | **No answer yet.** Marlow Law may be in a meeting. | On its own: Ring again, Choose another company. Connected: Ring again, Choose another company, and the Details area stays. Back to First after 60 seconds, but never while someone is typing. |
@@ -21,6 +22,25 @@ iPad only, iPadOS 17 or later, upright and on its side. Built for people who fin
 | Details, after hours | **Leave your details for Marlow Law** | Name, plus phone, email and message as settings say. A link to the privacy text. Clears itself after 90 seconds without a touch. |
 | Sent | **Thanks, your details are sent.** | If the connection is down: "Thanks. We'll send your details as soon as the connection is back." |
 | Closed | **We're closed right now.** Open again Monday at 8:00am. | On its own, cards do nothing. Connected with details on, a card opens Details. |
+
+### Any number of companies
+
+| Companies | Upright | On its side | Order |
+|---|---|---|---|
+| 1 | One large card | One large card | |
+| 2 to 3 | 1 column | 1 column | By name |
+| 4 | 1 column | 2 columns | By name |
+| 5 to 8 | 2 columns | 2 columns | By name |
+| 9 to 12 | 2 columns, smaller | 3 columns, smaller | By name |
+| More than `most_shown` | Search box, up to 8 most visited companies in 2 columns, then "See all 30 companies" | The same | As the owner set them |
+
+- Up to `most_shown` companies, every one is on the first screen with no scrolling at the normal text size. Larger text may scroll.
+- With more than `most_shown` and no most visited companies chosen, the first screen is the search box and the full list.
+- Fewer companies than `most_shown` means the most visited order is not used.
+- Never show more most visited cards than `most_shown`.
+- Search looks at company names only, ignores capitals and accents, and finds any part of a name. Nothing found: **Nothing found.** Check the spelling, or clear the box to see every company.
+- People's names are never listed or searchable at the door.
+- The search box is empty again for the next visitor: on returning to First, after a ring, and after 60 seconds without a touch.
 
 ### Details area, while the bell rings
 
