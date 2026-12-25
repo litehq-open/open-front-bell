@@ -43,8 +43,120 @@ private actor HeldTransport: HTTPTransport {
     }
 }
 
+private final class SuspendingTime: TimeSource, @unchecked Sendable {
+    private let lock = NSLock()
+    private var current = Date(timeIntervalSince1970: 1_000_000)
+    private var sleepWaiters: [CheckedContinuation<Void, Never>] = []
+    private var observers: [CheckedContinuation<Void, Never>] = []
+    private var sleepCount = 0
+    private var pendingResume = false
+
+    func now() -> Date {
+        lock.lock(); defer { lock.unlock() }
+        return current
+    }
+
+    func sleep(for duration: Duration) async throws {
+        let waiting: [CheckedContinuation<Void, Never>] = lock.withLock {
+            sleepCount += 1
+            let waiting = observers
+            observers.removeAll()
+            return waiting
+        }
+        for waiter in waiting { waiter.resume() }
+        let shouldWait: Bool = lock.withLock {
+            if pendingResume {
+                pendingResume = false
+                return false
+            }
+            return true
+        }
+        if !shouldWait { return }
+        await withCheckedContinuation { continuation in
+            var resumeNow = false
+            lock.lock()
+            if pendingResume {
+                pendingResume = false
+                resumeNow = true
+            } else {
+                sleepWaiters.append(continuation)
+            }
+            lock.unlock()
+            if resumeNow { continuation.resume() }
+        }
+    }
+
+    func waitForSleep(_ count: Int) async {
+        while true {
+            let ready: Bool = lock.withLock { sleepCount >= count }
+            if ready { return }
+            await withCheckedContinuation { continuation in
+                var resumeNow = false
+                lock.lock()
+                if sleepCount >= count {
+                    resumeNow = true
+                } else {
+                    observers.append(continuation)
+                }
+                lock.unlock()
+                if resumeNow { continuation.resume() }
+            }
+        }
+    }
+
+    func resumeSleep() {
+        let waiting: [CheckedContinuation<Void, Never>] = lock.withLock {
+            if sleepWaiters.isEmpty {
+                pendingResume = true
+                return []
+            }
+            let waiting = sleepWaiters
+            sleepWaiters.removeAll()
+            return waiting
+        }
+        for waiter in waiting { waiter.resume() }
+    }
+}
+
 private func outboxClient(_ transport: HeldTransport) throws -> SystemClient {
     try SystemClient(address: "system.example", key: "key", transport: transport)
+}
+
+@Test func outboxClearFreesTheOutboxWhileAFlushIsSleeping() async throws {
+    let directory = outboxTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let time = SuspendingTime()
+    let outbox = DetailsOutbox(keyStorage: InMemoryKeyStorage(), directory: directory, time: time)
+    _ = try await outbox.add(outboxVisitor("company-old"))
+
+    let oldTransport = FakeTransport { _ in reply(503) }
+    let oldClient = try SystemClient(address: "system.example", key: "key", transport: oldTransport)
+    let oldFlush = Task { try await outbox.flush(using: oldClient) }
+    await time.waitForSleep(1)
+
+    await outbox.clear()
+    #expect(await outbox.waitingCount == 0)
+
+    _ = try await outbox.add(outboxVisitor("company-new"))
+    let newTransport = HeldTransport()
+    let newClient = try outboxClient(newTransport)
+    let newFlush = Task { try await outbox.flush(using: newClient) }
+    await newTransport.waitForRequest(0)
+
+    // The old flush wakes after the clear; it must stop without disturbing the new flush.
+    await time.resumeSleep()
+    #expect(try await oldFlush.value == .stopped)
+
+    let third = try await outbox.flush(using: newClient)
+    #expect(third == .busy)
+    #expect(await newTransport.requests.count == 1)
+
+    await newTransport.release(0, with: reply(204))
+    #expect(try await newFlush.value == .sent)
+    #expect(await outbox.waitingCount == 0)
+    let requests = await newTransport.requests
+    #expect(requests.count == 1)
+    #expect(bodyJSON(requests[0])["company_id"] as? String == "company-new")
 }
 
 @Test func outboxOnlyRunsOneFlushAtATime() async throws {

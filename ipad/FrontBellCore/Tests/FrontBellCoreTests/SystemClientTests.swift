@@ -221,6 +221,30 @@ private func startJSON(
     await #expect(throws: SystemError.invalid) { _ = try await malformed.send(ring: ring, id: ringID) }
 }
 
+@Test func retryAfterIsLimitedToOneHour() async throws {
+    let ring = RingMessage(companyID: "c", rangAt: Date(), bell: .none)
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(secondsFromGMT: 0)
+    formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+    let farFuture = formatter.string(from: Date().addingTimeInterval(5 * 365 * 24 * 60 * 60))
+    let cases: [(String, SystemError)] = [
+        (String(repeating: "9", count: 30), .tooMany(3600)),
+        ("-30", .tooMany(0)),
+        ("inf", .tooMany(3600)),
+        ("-inf", .tooMany(0)),
+        ("nan", .tooMany(0)),
+        (farFuture, .tooMany(3600)),
+        (formatter.string(from: Date().addingTimeInterval(-24 * 60 * 60)), .tooMany(0))
+    ]
+    for (headerValue, expected) in cases {
+        let client = try SystemClient(address: "system.example", transport: FakeTransport { _ in
+            HTTPReply(status: 429, headers: ["Retry-After": headerValue], body: Data())
+        })
+        await #expect(throws: expected) { _ = try await client.send(ring: ring, id: ringID) }
+    }
+}
+
 @Test func switchedOffForgetsTheKey() async throws {
     let transport = FakeTransport(handlers: [
         { _ in reply(401) },

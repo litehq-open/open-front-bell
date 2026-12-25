@@ -17,6 +17,37 @@ private func client(_ transport: FakeTransport) throws -> SystemClient {
     try SystemClient(address: "system.example", key: "key", transport: transport)
 }
 
+private final class FlakyKeyStorage: KeyStorage, @unchecked Sendable {
+    private let inner: any KeyStorage
+    private let lock = NSLock()
+    private var failuresLeft: Int
+
+    init(wrapping inner: any KeyStorage, failures: Int) {
+        self.inner = inner
+        self.failuresLeft = failures
+    }
+
+    func save(_ data: Data, for key: SecretKey) throws {
+        try inner.save(data, for: key)
+    }
+
+    func load(_ key: SecretKey) throws -> Data? {
+        let shouldFail = lock.withLock {
+            if failuresLeft > 0 {
+                failuresLeft -= 1
+                return true
+            }
+            return false
+        }
+        if shouldFail { throw KeyStorageError.keychain(-25300) }
+        return try inner.load(key)
+    }
+
+    func delete(_ key: SecretKey) throws {
+        try inner.delete(key)
+    }
+}
+
 @Test func outboxStoresDetailsEncryptedInOneFileExcludedFromBackup() async throws {
     let directory = temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -265,6 +296,88 @@ private func client(_ transport: FakeTransport) throws -> SystemClient {
     let keyless = DetailsOutbox(keyStorage: storage, directory: directory, time: FakeTime())
     #expect(await keyless.waitingCount == 0)
     #expect(!FileManager.default.fileExists(atPath: keyless.fileURL.path))
+}
+
+@Test func outboxKeepsFileWhenKeychainFailsAndSendsItOnTheNextTry() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let storage = InMemoryKeyStorage()
+    let first = DetailsOutbox(keyStorage: storage, directory: directory, time: FakeTime())
+    let id = try await first.add(visitor("company-old"))
+    let saved = try Data(contentsOf: first.fileURL)
+
+    let flaky = FlakyKeyStorage(wrapping: storage, failures: 1)
+    let reopened = DetailsOutbox(keyStorage: flaky, directory: directory, time: FakeTime())
+    await #expect(throws: OutboxError.unreadable) {
+        _ = try await reopened.add(visitor("company-new"))
+    }
+    #expect(FileManager.default.fileExists(atPath: reopened.fileURL.path))
+    #expect(try Data(contentsOf: reopened.fileURL) == saved)
+
+    let transport = FakeTransport { _ in reply(204) }
+    #expect(try await reopened.flush(using: try client(transport)) == .sent)
+    let requests = await transport.requests
+    #expect(requests.count == 1)
+    #expect(requests[0].url.absoluteString.hasSuffix("/details/\(id.uuidString)"))
+    #expect(bodyJSON(requests[0])["company_id"] as? String == "company-old")
+}
+
+@Test func outboxFlushThrowsWhenKeychainFailsAndKeepsTheFile() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let storage = InMemoryKeyStorage()
+    let first = DetailsOutbox(keyStorage: storage, directory: directory, time: FakeTime())
+    let id = try await first.add(visitor("company-old"))
+    let saved = try Data(contentsOf: first.fileURL)
+
+    let flaky = FlakyKeyStorage(wrapping: storage, failures: 1)
+    let reopened = DetailsOutbox(keyStorage: flaky, directory: directory, time: FakeTime())
+    let transport = FakeTransport { _ in reply(204) }
+    await #expect(throws: OutboxError.unreadable) {
+        _ = try await reopened.flush(using: try client(transport))
+    }
+    #expect(await transport.requests.count == 0)
+    #expect(FileManager.default.fileExists(atPath: reopened.fileURL.path))
+    #expect(try Data(contentsOf: reopened.fileURL) == saved)
+
+    #expect(try await reopened.flush(using: try client(transport)) == .sent)
+    let requests = await transport.requests
+    #expect(requests.count == 1)
+    #expect(requests[0].url.absoluteString.hasSuffix("/details/\(id.uuidString)"))
+}
+
+@Test func outboxCountsDoNotWriteWhenKeychainIsUnavailable() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let storage = InMemoryKeyStorage()
+    let first = DetailsOutbox(keyStorage: storage, directory: directory, time: FakeTime())
+    _ = try await first.add(visitor("company-old"))
+    let saved = try Data(contentsOf: first.fileURL)
+
+    let flaky = FlakyKeyStorage(wrapping: storage, failures: 2)
+    let reopened = DetailsOutbox(keyStorage: flaky, directory: directory, time: FakeTime())
+    #expect(await reopened.waitingCount == 0)
+    #expect(await reopened.expiredCount == 0)
+    #expect(FileManager.default.fileExists(atPath: reopened.fileURL.path))
+    #expect(try Data(contentsOf: reopened.fileURL) == saved)
+
+    let transport = FakeTransport { _ in reply(204) }
+    #expect(try await reopened.flush(using: try client(transport)) == .sent)
+    #expect(await transport.requests.count == 1)
+}
+
+@Test func outboxLimitsHugeRetryAfterToAnHour() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let time = FakeTime()
+    let outbox = DetailsOutbox(keyStorage: InMemoryKeyStorage(), directory: directory, time: time)
+    _ = try await outbox.add(visitor("company-1"))
+    let transport = FakeTransport(handlers: [
+        { _ in HTTPReply(status: 429, headers: ["Retry-After": String(repeating: "9", count: 30)], body: Data()) },
+        { _ in reply(204) }
+    ])
+    #expect(try await outbox.flush(using: try client(transport)) == .sent)
+    #expect(time.sleeps.map(seconds) == [3600])
 }
 
 @Test func outboxStopsWhenTheWaitIsCancelled() async throws {

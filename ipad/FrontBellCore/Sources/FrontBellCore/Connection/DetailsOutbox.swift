@@ -4,6 +4,7 @@ import CryptoKit
 public enum OutboxError: Error, Equatable, Sendable {
     case full
     case encryption
+    case unreadable
 }
 
 public enum OutboxResult: Equatable, Sendable {
@@ -43,7 +44,8 @@ public actor DetailsOutbox {
     private var entries: [Entry] = []
     private var expired = 0
     private var generation = 0
-    private var flushing = false
+    private var flushCounter = 0
+    private var activeFlush: Int?
 
     public init(keyStorage: any KeyStorage, directory: URL? = nil, time: any TimeSource = SystemTime()) {
         self.keyStorage = keyStorage
@@ -52,14 +54,14 @@ public actor DetailsOutbox {
     }
 
     public var waitingCount: Int {
-        loadIfNeeded()
+        do { try loadIfNeeded() } catch { return 0 }
         purgeOld()
         return entries.count
     }
 
     /// How many details were deleted unsent because they were older than 7 days.
     public var expiredCount: Int {
-        loadIfNeeded()
+        do { try loadIfNeeded() } catch { return 0 }
         purgeOld()
         return expired
     }
@@ -69,7 +71,7 @@ public actor DetailsOutbox {
     /// Refuses with `OutboxError.full` when 200 details are already waiting.
     @discardableResult
     public func add(_ details: VisitorDetails, id: UUID = UUID()) throws -> UUID {
-        loadIfNeeded()
+        try loadIfNeeded()
         let purged = purgeOld()
         if entries.contains(where: { $0.id == id }) {
             if purged { try? writeToDisk() }
@@ -95,10 +97,14 @@ public actor DetailsOutbox {
     /// system says a company is gone or a message is invalid, or when the wait is cancelled.
     /// Only one flush runs at a time; a second call returns `.busy` without sending.
     public func flush(using client: SystemClient) async throws -> OutboxResult {
-        loadIfNeeded()
-        guard !flushing else { return .busy }
-        flushing = true
-        defer { flushing = false }
+        try loadIfNeeded()
+        guard activeFlush == nil else { return .busy }
+        flushCounter += 1
+        let thisFlush = flushCounter
+        activeFlush = thisFlush
+        defer {
+            if activeFlush == thisFlush { activeFlush = nil }
+        }
         let flushGeneration = generation
         if purgeOld() { try? writeToDisk() }
         var sentAny = false
@@ -151,6 +157,7 @@ public actor DetailsOutbox {
     /// Forgets every waiting detail and the key that opens the file.
     public func clear() {
         generation += 1
+        activeFlush = nil
         loaded = true
         entries = []
         expired = 0
@@ -162,12 +169,12 @@ public actor DetailsOutbox {
         entries.removeAll { $0.id == id }
     }
 
-    private func loadIfNeeded() {
+    private func loadIfNeeded() throws {
         guard !loaded else { return }
-        loaded = true
-        let stored = readFromDisk()
+        let stored = try readFromDisk()
         entries = stored.entries
         expired = stored.expiredCount
+        loaded = true
         if purgeOld() { try? writeToDisk() }
     }
 
@@ -194,17 +201,40 @@ public actor DetailsOutbox {
         return key
     }
 
-    private func readFromDisk() -> Stored {
+    private func readFromDisk() throws -> Stored {
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             return Stored(entries: [], expiredCount: 0)
         }
+        let data: Data
         do {
-            let data = try Data(contentsOf: fileURL)
-            guard let key = try loadKey() else { throw OutboxError.encryption }
+            data = try Data(contentsOf: fileURL)
+        } catch {
+            // The file may be temporarily unreadable (for example while the device is locked).
+            throw OutboxError.unreadable
+        }
+        let keyData: Data?
+        do {
+            keyData = try keyStorage.load(.outboxKey)
+        } catch {
+            // The keychain may be temporarily unavailable; keep the file and try again later.
+            throw OutboxError.unreadable
+        }
+        guard let keyData else {
+            // The keychain clearly says there is no key, so the file can never be opened.
+            try? FileManager.default.removeItem(at: fileURL)
+            return Stored(entries: [], expiredCount: 0)
+        }
+        guard keyData.count == 32 else {
+            try? FileManager.default.removeItem(at: fileURL)
+            return Stored(entries: [], expiredCount: 0)
+        }
+        do {
+            let key = SymmetricKey(data: keyData)
             let box = try AES.GCM.SealedBox(combined: data)
             let plain = try AES.GCM.open(box, using: key)
             return try JSONDecoder().decode(Stored.self, from: plain)
         } catch {
+            // Both the file and the key were read; the data cannot be opened or decoded.
             try? FileManager.default.removeItem(at: fileURL)
             return Stored(entries: [], expiredCount: 0)
         }

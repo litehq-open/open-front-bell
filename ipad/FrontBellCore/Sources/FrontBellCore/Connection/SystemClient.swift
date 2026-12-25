@@ -275,16 +275,23 @@ public actor SystemClient: ConnectedSystem {
         }
     }
 
+    private static let maxRetryAfter: TimeInterval = 3600
+
     private static func retryAfter(_ reply: HTTPReply) -> TimeInterval? {
         guard let raw = reply.header("retry-after") else { return nil }
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let seconds = TimeInterval(text) { return max(0, seconds) }
+        if let seconds = TimeInterval(text) { return limitedRetryAfter(seconds) }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
         guard let date = formatter.date(from: text) else { return nil }
-        return max(0, date.timeIntervalSinceNow)
+        return limitedRetryAfter(date.timeIntervalSinceNow)
+    }
+
+    private static func limitedRetryAfter(_ seconds: TimeInterval) -> TimeInterval {
+        guard !seconds.isNaN else { return 0 }
+        return min(max(0, seconds), maxRetryAfter)
     }
 
     private func decode<T: Decodable>(_ type: T.Type, from reply: HTTPReply) throws -> T {
