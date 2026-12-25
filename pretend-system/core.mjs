@@ -155,7 +155,9 @@ export function createSystem({ now = () => Date.now(), random = crypto.randomByt
     return ok;
   }
 
-  function handle(method, path, body = {}, headers = {}) {
+  function handle(method, path, input = {}, headers = {}) {
+    // JSON can be null, a list or plain text. Treat all of those as an empty message.
+    const body = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
     const at = now();
     const ip = clientIp(headers);
 

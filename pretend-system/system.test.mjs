@@ -634,3 +634,9 @@ test('system.mjs starts on 127.0.0.1:8787, warns and never logs visitor details'
     });
   }
 });
+
+test('a body that is not an object is refused, never a crash', () => {
+  for (const body of [null, [], 'text', 7]) {
+    assert.equal(createSystem().handle('POST', '/connect/claim', body)[0], 410);
+  }
+});
