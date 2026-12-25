@@ -9,22 +9,18 @@ public extension Notification.Name {
 /// Cleans up everything tied to a connection when the system switches the key off.
 public struct ConnectionCleanup: Sendable {
     private let keyStorage: any KeyStorage
+    private let settings: SettingsStore
     private let outbox: DetailsOutbox
-    private let settingsFile: URL
 
-    public init(
-        keyStorage: any KeyStorage,
-        outbox: DetailsOutbox,
-        settingsDirectory: URL? = nil
-    ) {
+    public init(keyStorage: any KeyStorage, settings: SettingsStore, outbox: DetailsOutbox) {
         self.keyStorage = keyStorage
+        self.settings = settings
         self.outbox = outbox
-        self.settingsFile = AppSupport.file(named: AppSupport.settingsFileName, directory: settingsDirectory)
     }
 
     public func switchedOff() async {
         try? keyStorage.delete(.deviceLink)
-        try? FileManager.default.removeItem(at: settingsFile)
+        await settings.forget()
         await outbox.clear()
         NotificationCenter.default.post(name: .frontBellNeedsSetup, object: nil)
     }

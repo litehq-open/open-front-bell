@@ -42,9 +42,11 @@ private enum SwitchOffCall: CaseIterable {
         #expect(await outbox.waitingCount == 1)
 
         let settingsFile = AppSupport.file(named: AppSupport.settingsFileName, directory: directory)
-        try Data("{}".utf8).write(to: settingsFile)
+        try Data(sampleSettingsJSON.utf8).write(to: settingsFile)
+        let settingsStore = SettingsStore(directory: directory)
+        #expect(await settingsStore.settings?.buildingName == "Harbour House")
 
-        let cleanup = ConnectionCleanup(keyStorage: storage, outbox: outbox, settingsDirectory: directory)
+        let cleanup = ConnectionCleanup(keyStorage: storage, settings: settingsStore, outbox: outbox)
         let notified = LockedBox(false)
         let observer = NotificationCenter.default.addObserver(
             forName: .frontBellNeedsSetup, object: nil, queue: nil
@@ -63,6 +65,7 @@ private enum SwitchOffCall: CaseIterable {
         #expect(try storage.load(.deviceLink) == nil)
         #expect(try storage.load(.outboxKey) == nil)
         #expect(!FileManager.default.fileExists(atPath: settingsFile.path))
+        #expect(await settingsStore.settings == nil)
         #expect(!FileManager.default.fileExists(atPath: outbox.fileURL.path))
         #expect(await outbox.waitingCount == 0)
         #expect(notified.get())
@@ -84,7 +87,8 @@ private enum SwitchOffCall: CaseIterable {
         )
     }
 
-    let cleanup = ConnectionCleanup(keyStorage: storage, outbox: outbox, settingsDirectory: directory)
+    let settingsStore = SettingsStore(directory: directory)
+    let cleanup = ConnectionCleanup(keyStorage: storage, settings: settingsStore, outbox: outbox)
     let transport = FakeTransport { _ in reply(401) }
     let client = try SystemClient(
         address: "system.example", key: "the-key", transport: transport,
