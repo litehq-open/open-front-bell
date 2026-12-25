@@ -53,9 +53,9 @@ export function createServer(system = createSystem()) {
       }
     }
     const headers = { ...req.headers };
-    if (!headers['x-forwarded-for'] && req.socket.remoteAddress) {
-      headers['x-forwarded-for'] = req.socket.remoteAddress;
-    }
+    // Only the real address counts: a caller must not dodge the limits with a header.
+    headers['x-forwarded-for'] = req.socket.remoteAddress || '';
+    delete headers['x-real-ip'];
     const path = new URL(req.url, 'http://localhost').pathname;
     if (path === '/') {
       if (req.method === 'GET') {
