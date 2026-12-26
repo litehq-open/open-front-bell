@@ -1,0 +1,88 @@
+#!/bin/bash
+# Builds the iPad app, runs every test, and writes screenshots to ipad/shots/.
+set -euo pipefail
+
+IPAD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$IPAD_DIR"
+
+if ! command -v xcodebuild >/dev/null 2>&1; then
+    echo "ipad/bin/build needs Xcode, but xcodebuild was not found." >&2
+    echo "Install Xcode from the App Store, open it once, then run: sudo xcode-select -s /Applications/Xcode.app" >&2
+    exit 1
+fi
+if ! xcodebuild -version >/dev/null 2>&1; then
+    echo "ipad/bin/build needs Xcode, but xcodebuild could not start." >&2
+    echo "Open Xcode once, then choose it in Xcode > Settings > Locations." >&2
+    exit 1
+fi
+if ! command -v xcodegen >/dev/null 2>&1; then
+    echo "ipad/bin/build needs XcodeGen, but xcodegen was not found." >&2
+    echo "Install it with: brew install xcodegen" >&2
+    exit 1
+fi
+
+SIMULATOR="${IPAD_SIMULATOR:-iPad (A16)}"
+DEVICES="$(xcrun simctl list devices available)"
+if ! grep -Fq "$SIMULATOR (" <<< "$DEVICES"; then
+    echo "No available simulator named '$SIMULATOR'." >&2
+    echo "Set IPAD_SIMULATOR to one of these:" >&2
+    sed -n 's/^    \(.*\) ([0-9A-F-]*).*/  \1/p' <<< "$DEVICES" >&2
+    exit 1
+fi
+
+xcodegen generate
+
+DERIVED="$IPAD_DIR/DerivedData"
+RESULT="$DERIVED/TestResults.xcresult"
+ATTACHMENTS="$DERIVED/Attachments"
+SHOTS="$IPAD_DIR/shots"
+rm -rf "$RESULT" "$ATTACHMENTS"
+
+xcodebuild test \
+    -project OpenFrontBell.xcodeproj \
+    -scheme OpenFrontBell \
+    -configuration Debug \
+    -destination "platform=iOS Simulator,name=$SIMULATOR" \
+    -derivedDataPath "$DERIVED" \
+    -resultBundlePath "$RESULT" \
+    CODE_SIGNING_ALLOWED=NO
+
+rm -rf "$SHOTS" "$ATTACHMENTS"
+mkdir -p "$SHOTS"
+xcrun xcresulttool export attachments --path "$RESULT" --output-path "$ATTACHMENTS" >/dev/null
+MANIFEST="$ATTACHMENTS/manifest.json"
+if [ ! -f "$MANIFEST" ]; then
+    echo "No screenshot list was written to $MANIFEST." >&2
+    exit 1
+fi
+
+i=0
+while plutil -extract "$i.testIdentifier" raw -o - "$MANIFEST" >/dev/null 2>&1; do
+    j=0
+    while exported="$(plutil -extract "$i.attachments.$j.exportedFileName" raw -o - "$MANIFEST" 2>/dev/null)"; do
+        suggested="$(plutil -extract "$i.attachments.$j.suggestedHumanReadableName" raw -o - "$MANIFEST" 2>/dev/null || true)"
+        name="${suggested:-$exported}"
+        base="${name%%_*}"
+        base="${base%.png}"
+        if [ -n "$base" ] && [ -f "$ATTACHMENTS/$exported" ]; then
+            cp "$ATTACHMENTS/$exported" "$SHOTS/$base.png"
+        fi
+        j=$((j + 1))
+    done
+    i=$((i + 1))
+done
+
+EXPECTED="first-upright first-sideways ringing-upright ringing-sideways coming-upright coming-sideways no-answer-upright no-answer-sideways bell-problem-upright bell-problem-sideways closed-upright closed-sideways setup-start-upright setup-start-sideways one-upright one-sideways four-upright four-sideways eight-upright eight-sideways twelve-upright twelve-sideways thirty-upright thirty-sideways find-upright find-sideways find-nothing-upright find-nothing-sideways first-accessibility-upright thirty-accessibility-upright"
+missing=0
+for shot in $EXPECTED; do
+    if [ ! -f "$SHOTS/$shot.png" ]; then
+        echo "Missing screenshot: $shot.png" >&2
+        missing=1
+    fi
+done
+if [ "$missing" -ne 0 ]; then
+    exit 1
+fi
+
+echo "Screenshots written to $SHOTS:"
+ls -1 "$SHOTS"

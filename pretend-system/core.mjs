@@ -22,9 +22,18 @@ export const routes = [
 const companyNames = [
   'Marlow Law', 'Kauri Accounting', 'Harbour Legal',
   'Bridge Physio', 'Mason & Lee', 'Northlight Studio',
+  'Alder & Co', 'Beacon Travel', 'Blue Door Design', 'Cedar Finance',
+  'Coastline Media', 'Copper Lane', 'Dale & Sons', 'Eastgate Homes',
+  'Ironbark Legal', 'Maple Payroll', 'Westside Legal', 'Fern & Field',
+  'Granite Works', 'Hilltop Dental', 'Ivy Lane Studio', 'Juniper Books',
+  'Kea Consulting', 'Lantern Interiors', 'Moss & Stone', 'Orchard Tax',
+  'Pinecrest Care', 'Quarry Coffee', 'Riverbend Print', 'Silver Birch Spa',
 ];
-const companies = companyNames.map((name, i) => ({
-  id: `company-${i + 1}`, name, where: `Suite ${i + 1}`,
+const COMPANY_COUNTS = [1, 3, 6, 8, 12, 30, 300];
+const makeCompanies = count => Array.from({ length: count }, (_, i) => ({
+  id: `company-${i + 1}`,
+  name: companyNames[i] || `Company ${i + 1}`,
+  where: `Suite ${i + 1}`,
 }));
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const ASKS = ['off', 'optional', 'required'];
@@ -95,7 +104,9 @@ export function createSystem({ now = () => Date.now(), random = crypto.randomByt
     time_zone: 'Pacific/Auckland',
     hours: ['mon', 'tue', 'wed', 'thu', 'fri'].map(day => ({ day, from: '08:00', to: '17:00' })),
     notice: 'Welcome to Harbour House',
-    companies,
+    most_shown: 12,
+    common_company_ids: makeCompanies(6).slice(0, 8).map(c => c.id),
+    companies: makeCompanies(6),
     ask: { enabled: true, phone: 'optional', email: 'optional', message: 'optional' },
     wait_seconds: 45,
   };
@@ -236,6 +247,15 @@ export function createSystem({ now = () => Date.now(), random = crypto.randomByt
         etagVersion++;
         return [303, {}, { location: '/' }];
       }
+      if (action === 'companies') {
+        const count = Number(body.value);
+        if (COMPANY_COUNTS.includes(count)) {
+          settings.companies = makeCompanies(count);
+          settings.common_company_ids = settings.companies.slice(0, 8).map(c => c.id);
+          etagVersion++;
+        }
+        return [303, {}, { location: '/' }];
+      }
       return [303, {}, { location: '/' }];
     }
 
@@ -256,7 +276,7 @@ export function createSystem({ now = () => Date.now(), random = crypto.randomByt
       if (typeof body.company_id !== 'string' || !body.company_id) {
         return [422, { code: 'invalid', message: 'Invalid ring' }];
       }
-      if (!companies.some(c => c.id === body.company_id)) {
+      if (!settings.companies.some(c => c.id === body.company_id)) {
         return [404, { code: 'not_found', message: 'That company is no longer listed' }];
       }
       if (!BELLS.includes(body.bell) || !isDateTime(body.rang_at)) {
@@ -279,7 +299,7 @@ export function createSystem({ now = () => Date.now(), random = crypto.randomByt
       if (typeof body.company_id !== 'string' || !body.company_id) {
         return [422, { code: 'invalid', message: 'Invalid details' }];
       }
-      if (!companies.some(c => c.id === body.company_id)) {
+      if (!settings.companies.some(c => c.id === body.company_id)) {
         return [404, { code: 'not_found', message: 'That company is no longer listed' }];
       }
       if (!validDetails(body)) return [422, { code: 'invalid', message: 'Invalid details' }];
@@ -338,6 +358,10 @@ export function page(system) {
 <h2>Approve an iPad</h2>
 <form method="post"><input name="code" inputmode="numeric" maxlength="6" placeholder="iPad code">` +
   `<button name="action" value="approve">Approve</button></form>
+<h2>Companies</h2>
+<form method="post"><label>Number of companies ` +
+  `<select name="value">${COMPANY_COUNTS.map(v => `<option value="${v}"${v === settings.companies.length ? ' selected' : ''}>${v}</option>`).join('')}</select></label>` +
+  `<button name="action" value="companies">Change companies</button></form>
 <h2>Notice</h2>
 <form method="post"><input name="value" maxlength="200" value="${escapeHtml(settings.notice || '')}">` +
   `<button name="action" value="notice">Change notice</button></form>

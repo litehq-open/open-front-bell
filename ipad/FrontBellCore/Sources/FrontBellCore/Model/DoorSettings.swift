@@ -13,12 +13,15 @@ public struct DoorSettings: Codable, Equatable, Sendable {
     public var waitSeconds: Int?
     public var ask: DetailsQuestions?
     public var privacyText: String?
+    public var mostShown: Int?
+    public var commonCompanyIDs: [String]?
     public var companies: [Company]
 
     public init(
         buildingName: String, logoURL: URL? = nil, color: String? = nil, welcome: String? = nil,
         notice: String? = nil, timeZone: String, hours: [OpenHours], closedDates: [String]? = nil,
-        waitSeconds: Int? = nil, ask: DetailsQuestions? = nil, privacyText: String? = nil, companies: [Company]
+        waitSeconds: Int? = nil, ask: DetailsQuestions? = nil, privacyText: String? = nil,
+        mostShown: Int? = nil, commonCompanyIDs: [String]? = nil, companies: [Company]
     ) {
         self.buildingName = buildingName
         self.logoURL = logoURL
@@ -31,13 +34,51 @@ public struct DoorSettings: Codable, Equatable, Sendable {
         self.waitSeconds = waitSeconds
         self.ask = ask
         self.privacyText = privacyText
+        self.mostShown = mostShown
+        self.commonCompanyIDs = commonCompanyIDs
         self.companies = companies
     }
 
     enum CodingKeys: String, CodingKey {
         case buildingName = "building_name", logoURL = "logo_url", color, welcome, notice
         case timeZone = "time_zone", hours, closedDates = "closed_dates", waitSeconds = "wait_seconds"
-        case ask, privacyText = "privacy_text", companies
+        case ask, privacyText = "privacy_text"
+        case mostShown = "most_shown", commonCompanyIDs = "common_company_ids", companies
+    }
+
+    /// The values `most_shown` may take in the guide.
+    public static let allowedMostShown = [4, 6, 8, 12]
+    public static let defaultMostShown = 12
+    /// The most common companies the guide allows.
+    public static let maxCommonCompanies = 8
+
+    /// The most company cards the first screen shows. An unknown or missing value means 12.
+    public var shownLimit: Int {
+        guard let mostShown, Self.allowedMostShown.contains(mostShown) else { return Self.defaultMostShown }
+        return mostShown
+    }
+
+    /// The most visited companies, in the order the owner set them.
+    /// Unknown and repeated ids are ignored, and at most 8 are used.
+    public var commonCompanies: [Company] {
+        Self.resolveCommonCompanies(in: companies, ids: commonCompanyIDs)
+    }
+
+    /// Resolves `common_company_ids` against a company list. Unknown and repeated ids are ignored.
+    public static func resolveCommonCompanies(in companies: [Company], ids: [String]?) -> [Company] {
+        guard let ids else { return [] }
+        var byID: [String: Company] = [:]
+        for company in companies where byID[company.id] == nil {
+            byID[company.id] = company
+        }
+        var seen = Set<String>()
+        var result: [Company] = []
+        for id in ids {
+            guard result.count < maxCommonCompanies else { break }
+            guard let company = byID[id], seen.insert(id).inserted else { continue }
+            result.append(company)
+        }
+        return result
     }
 }
 

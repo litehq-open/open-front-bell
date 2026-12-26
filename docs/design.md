@@ -9,6 +9,21 @@ iPad only, iPadOS 17 or later, upright and on its side. Built for people who fin
 - Sizes: title 44 bold, company name 26 bold, body 20, smallest 16. All scale with the iPad's text size. Every target is at least 64 pt high on visitor screens and 44 pt on set-up screens.
 - VoiceOver reads every control. Respect Reduce Motion. State is never shown by color alone.
 
+### Layout
+
+The pictures are the reference: [upright](pictures/upright.png) and [on its side](pictures/sideways.png). Sizes are points on an 820 by 1180 iPad.
+
+- **First and Find a company, upright:** one block of owner color across the top holds the logo and name, the time, the title, the words, and the bell hours at the bottom ("Bells ring 8:00am to 5:00pm, Monday to Friday"). Padding 40. The cards fill the space below it, 36 from the edges.
+- **The same on its side:** the owner color is a panel on the left, 372 wide, full height: logo, name and time at the top, title and words in the middle, hours at the bottom. Cards fill the rest.
+- **Bell hours line:** if every open day has the same single span and the days are in a row, say "Bells ring 8:00am to 5:00pm, Monday to Friday". Otherwise say today only: "Bells ring today 8:00am to 12:00pm and 1:00pm to 5:00pm".
+- **No logo:** a white square, 40 by 40, with the first letter of the name in the owner color.
+- **Cards** share the space evenly, at most 220 high (260 for 1 or 2 companies). Name at the top left, where at the bottom left, a bell symbol and "Ring" at the bottom right. The whole card is one button. Company name size: 40 for 1 or 2 companies, 34 for 3 or 4, 28 for 5 to 8, 23 for 9 to 12 and for most visited.
+- **Ringing, No answer, Bell problem:** the owner color fills the screen. A large symbol in the middle (bell; bell with a line through it for Bell problem) inside two darker circles, 250 and 164 across. Title 48 and words 24 below it, centered. Buttons at the bottom, centered, 64 high.
+- **Coming:** light screen, a check mark in a dark green circle, the words, a Done button, and "This screen clears automatically."
+- **Closed:** like First, but the block or panel is near black `#0A0B10` and cards show no bell and no "Ring".
+- **The owner's notice,** if there is one, is in a bordered box above the cards. It wraps onto more lines when it is long.
+- **At accessibility text sizes** the whole screen scrolls and cards go to 1 column. Nothing is cut off.
+
 ## Visitor screens
 
 | Screen | Words | What happens |
@@ -16,9 +31,9 @@ iPad only, iPadOS 17 or later, upright and on its side. Built for people who fin
 | First | **Who are you visiting?** Tap the company. We ring the bell in their office and someone comes to open the door. | Header with logo, name and time. Cards with name, where and "Ring", sized to the number of companies: see below. |
 | Find a company | **Find a company** Type part of the name, or scroll the list. | Every company in name order, one per row. Back returns to First. Tapping one rings. |
 | Ringing | **Ringing Marlow Law.** Please wait here. Someone will open the door. | Cancel. Waits `wait_seconds`, then moves to No answer. Connected with details on: the Details area shares this screen. |
-| Coming | **Someone is on the way.** Marlow Law saw your bell. Please wait by the door. | Connected only. Back to First after 20 seconds. |
+| Coming | **Someone is on the way.** Marlow Law saw your bell. Please wait by the door. | Done. Connected only. Back to First after 20 seconds. |
 | No answer | **No answer yet.** Marlow Law may be in a meeting. | On its own: Ring again, Choose another company. Connected: Ring again, Choose another company, and the Details area stays. Back to First after 60 seconds, but never while someone is typing. |
-| Bell problem | **We couldn't ring the bell.** Please call or try again. | Shown when the bell failed and no system received the ring. Never pretend it rang. |
+| Bell problem | **We couldn't ring the bell.** Please try again, or give them a call. | Ring again, Choose another company. Back to First after 60 seconds. Shown when the bell failed and no system received the ring. Never pretend it rang. |
 | Details, after hours | **Leave your details for Marlow Law** | Name, plus phone, email and message as settings say. A link to the privacy text. Clears itself after 90 seconds without a touch. |
 | Sent | **Thanks, your details are sent.** | If the connection is down: "Thanks. We'll send your details as soon as the connection is back." |
 | Closed | **We're closed right now.** Open again Monday at 8:00am. | On its own, cards do nothing. Connected with details on, a card opens Details. |

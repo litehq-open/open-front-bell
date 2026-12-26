@@ -21,6 +21,8 @@ enum SettingsRules {
         }
         if let wait = settings.waitSeconds, !(10...120).contains(wait) { return false }
         if let privacy = settings.privacyText, privacy.count > 4000 { return false }
+        // Unknown `most_shown` values fall back to 12, and `common_company_ids` drops
+        // repeats and unknown ids and keeps the first 8. Neither refuses the update.
         guard settings.companies.count <= 300 else { return false }
         for company in settings.companies {
             guard (1...80).contains(company.id.count), (1...80).contains(company.name.count) else { return false }
