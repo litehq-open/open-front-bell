@@ -150,7 +150,7 @@ struct VisitorHeader: View {
     }
 }
 
-/// The owner's notice: one line in a bordered box above the cards.
+/// The owner's notice in a bordered box above the cards. It wraps when it is long.
 struct NoticeView: View {
     let text: String
 
@@ -158,8 +158,8 @@ struct NoticeView: View {
         Text(text)
             .lookFont(.body)
             .foregroundStyle(Look.text)
-            .lineLimit(1)
             .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Look.cardPadding)
             .padding(.vertical, Look.noticeVerticalPadding)

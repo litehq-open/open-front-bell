@@ -21,7 +21,7 @@ The pictures are the reference: [upright](pictures/upright.png) and [on its side
 - **Ringing, No answer, Bell problem:** the owner color fills the screen. A large symbol in the middle (bell; bell with a line through it for Bell problem) inside two darker circles, 250 and 164 across. Title 48 and words 24 below it, centered. Buttons at the bottom, centered, 64 high.
 - **Coming:** light screen, a check mark in a dark green circle, the words, a Done button, and "This screen clears automatically."
 - **Closed:** like First, but the block or panel is near black `#0A0B10` and cards show no bell and no "Ring".
-- **The owner's notice,** if there is one, is one line in a bordered box above the cards.
+- **The owner's notice,** if there is one, is in a bordered box above the cards. It wraps onto more lines when it is long.
 - **At accessibility text sizes** the whole screen scrolls and cards go to 1 column. Nothing is cut off.
 
 ## Visitor screens
