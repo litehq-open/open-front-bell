@@ -114,28 +114,22 @@ struct SetupHoursPINView: View {
 
                 HStack(alignment: .top, spacing: Look.buttonSpacing) {
                     SetupLabeledField("From", focused: false) {
-                        DatePicker(
-                            "From",
-                            selection: $fromDate,
-                            displayedComponents: .hourAndMinute
+                        SetupPickerField(
+                            title: "From",
+                            value: displayTime(SetupFieldValues.timeText(from: fromDate)),
+                            identifier: "setup-from",
+                            date: $fromDate,
+                            kind: .time
                         )
-                        .labelsHidden()
-                        .datePickerStyle(.compact)
-                        .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight, alignment: .leading)
-                        .accessibilityLabel("From")
-                        .accessibilityIdentifier("setup-from")
                     }
                     SetupLabeledField("To", focused: false) {
-                        DatePicker(
-                            "To",
-                            selection: $toDate,
-                            displayedComponents: .hourAndMinute
+                        SetupPickerField(
+                            title: "To",
+                            value: displayTime(SetupFieldValues.timeText(from: toDate)),
+                            identifier: "setup-to",
+                            date: $toDate,
+                            kind: .time
                         )
-                        .labelsHidden()
-                        .datePickerStyle(.compact)
-                        .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight, alignment: .leading)
-                        .accessibilityLabel("To")
-                        .accessibilityIdentifier("setup-to")
                     }
                 }
 
@@ -197,12 +191,13 @@ struct SetupHoursPINView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             SetupLabeledField("Closed date", focused: false) {
-                DatePicker("Closed date", selection: $closedDate, displayedComponents: .date)
-                    .labelsHidden()
-                    .datePickerStyle(.compact)
-                    .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight, alignment: .leading)
-                    .accessibilityLabel("Closed date")
-                    .accessibilityIdentifier("setup-closed-date")
+                SetupPickerField(
+                    title: "Closed date",
+                    value: SetupFieldValues.dateText(from: closedDate),
+                    identifier: "setup-closed-date",
+                    date: $closedDate,
+                    kind: .date
+                )
             }
 
             Button("Add closed date") {
@@ -320,5 +315,62 @@ struct SetupHoursPINView: View {
             return String(time.dropFirst())
         }
         return time
+    }
+}
+
+/// A 44-point field that opens the iPad's own date or time picker in a popover.
+private struct SetupPickerField: View {
+    enum Kind {
+        case time
+        case date
+    }
+
+    let title: String
+    let value: String
+    let identifier: String
+    @Binding var date: Date
+    let kind: Kind
+
+    @State private var isShowing = false
+
+    var body: some View {
+        Button {
+            isShowing = true
+        } label: {
+            HStack(spacing: Look.listSpacing) {
+                Text(value)
+                    .lookFont(.body)
+                    .foregroundStyle(Look.text)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down")
+                    .foregroundStyle(Look.secondText)
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+        .accessibilityIdentifier(identifier)
+        .popover(isPresented: $isShowing) {
+            picker
+                .labelsHidden()
+                .padding()
+                .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    @ViewBuilder
+    private var picker: some View {
+        switch kind {
+        case .time:
+            DatePicker(title, selection: $date, displayedComponents: .hourAndMinute)
+                .datePickerStyle(.wheel)
+        case .date:
+            DatePicker(title, selection: $date, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+        }
     }
 }
