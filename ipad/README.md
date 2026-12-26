@@ -18,6 +18,9 @@ Screenshots from the interface tests are written to `ipad/shots/` (ignored by gi
 `first`, `ringing`, `coming`, `no-answer`, `bell-problem`, `closed`, `setup-start`,
 `one`, `four`, `eight`, `twelve`, `thirty`, `find` and `find-nothing` upright and
 sideways, plus `first-accessibility-upright` and `thirty-accessibility-upright`.
+The details screens add `ringing-details`, `details-keyboard`, `details-sent`,
+`details-waiting`, `details-could-not-save`, `no-answer-details`,
+`details-after-hours` and `ringing-no-details`, upright and sideways.
 
 ## Trying the samples
 
@@ -32,6 +35,9 @@ and a pretend bell. Without `--samples` the app shows the plain start screen.
 | `--answer coming\|cannot-come\|waiting` | Add a pretend connected system with this answer. |
 | `--wait <seconds>` | Make the ring wait take this many real seconds (for tests). |
 | `--time <ISO8601>` | Start the door clock at a fixed time, e.g. `2026-01-04T20:41:00Z`. |
+| `--details` | Connect the samples, turn details on and use a pretend details sender that answers ok (debug builds only). |
+| `--details-sender ok\|slow\|down` | Choose how the pretend details sender answers, also turning details on (debug builds only). `slow` waits two seconds; `down` leaves details waiting. |
+| `--details-queue full` | Fill the details queue with 200 sample entries first, also turning details on (debug builds only), so the next Send says it could not save. |
 
 Samples exist only in debug builds. A release build has no way to reach them and
 starts on the plain start screen.

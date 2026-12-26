@@ -83,6 +83,9 @@ struct PulsingSymbol: View {
     let symbol: String
     let color: Color
     let pulses: Bool
+    var outerSize: CGFloat = Look.outerCircleSize
+    var innerSize: CGFloat = Look.innerCircleSize
+    var glyphSize: CGFloat = Look.symbolSize
 
     @State private var pulsing = false
 
@@ -90,12 +93,12 @@ struct PulsingSymbol: View {
         ZStack {
             Circle()
                 .fill(Look.blackRGB.color.opacity(0.16))
-                .frame(width: Look.outerCircleSize, height: Look.outerCircleSize)
+                .frame(width: outerSize, height: outerSize)
             Circle()
                 .fill(Look.blackRGB.color.opacity(0.30))
-                .frame(width: Look.innerCircleSize, height: Look.innerCircleSize)
+                .frame(width: innerSize, height: innerSize)
             Image(systemName: symbol)
-                .font(.system(size: 76, weight: .regular))
+                .font(.system(size: glyphSize, weight: .regular))
                 .foregroundStyle(color)
                 .scaleEffect(pulses && pulsing ? 1.06 : 1)
                 .animation(
@@ -103,7 +106,7 @@ struct PulsingSymbol: View {
                     value: pulsing
                 )
         }
-        .frame(width: Look.outerCircleSize, height: Look.outerCircleSize)
+        .frame(width: outerSize, height: outerSize)
         .onAppear {
             pulsing = pulses
         }
@@ -259,16 +262,24 @@ struct BellProblemView: View {
     }
 }
 
-/// Closed: the door's hours say no ringing right now. The cards are shown but do nothing.
+/// Closed: the door's hours say no ringing right now. The cards do nothing on their own.
+/// When details are on, `onOpen` lets a card open the after-hours Details screen.
 struct ClosedView: View {
     let settings: DoorSettings
     let theme: Theme
     let time: String
     let nextOpenText: String
+    var onOpen: ((Company) -> Void)? = nil
 
     static let title = "We're closed right now."
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var cardsEnabled: Bool { onOpen != nil }
+
+    private func open(_ company: Company) {
+        onOpen?(company)
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -340,19 +351,19 @@ struct ClosedView: View {
             } else if scrolls {
                 CompanyGrid(
                     companies: layout.companies,
-                    enabled: false,
+                    enabled: cardsEnabled,
                     theme: theme,
                     columns: layout.columns,
                     nameSize: layout.nameSize,
                     rowHeight: nil,
                     showsAction: false,
-                    onRing: { _ in }
+                    onRing: open
                 )
             } else {
                 GeometryReader { geometry in
                     CompanyGrid(
                         companies: layout.companies,
-                        enabled: false,
+                        enabled: cardsEnabled,
                         theme: theme,
                         columns: layout.columns,
                         nameSize: layout.nameSize,
@@ -362,7 +373,7 @@ struct ClosedView: View {
                             columns: layout.columns
                         ),
                         showsAction: false,
-                        onRing: { _ in }
+                        onRing: open
                     )
                 }
             }
@@ -374,10 +385,10 @@ struct ClosedView: View {
             ForEach(companies) { company in
                 CompanyRow(
                     company: company,
-                    enabled: false,
+                    enabled: cardsEnabled,
                     theme: theme,
                     showsAction: false,
-                    onRing: { _ in }
+                    onRing: open
                 )
             }
         }

@@ -29,7 +29,11 @@ struct RootView: View {
         if let session = model.session {
             switch session.state {
             case .idle:
-                return model.isOpen ? FirstView.title : ClosedView.title
+                if model.isOpen { return FirstView.title }
+                if let company = model.afterHoursCompany {
+                    return AfterHoursDetailsView.title(company: company)
+                }
+                return ClosedView.title
             case .ringing(let company):
                 return RingingView.title(company: company)
             case .coming:
@@ -54,59 +58,86 @@ struct VisitorRoot: View {
 
     var body: some View {
         Group {
-            switch session.state {
-            case .idle:
-                if model.isOpen {
-                    FirstView(
-                        settings: settings,
-                        theme: model.theme,
-                        time: Formatting.timeString(model.now, timeZone: zone),
-                        hoursLine: model.bellHoursLine,
-                        onRing: { company in
-                            session.ring(company)
-                        }
-                    )
-                } else {
-                    ClosedView(
-                        settings: settings,
-                        theme: model.theme,
-                        time: Formatting.timeString(model.now, timeZone: zone),
-                        nextOpenText: Formatting.nextOpenText(
-                            nextOpen: model.doorHours?.nextOpen,
-                            timeZone: zone
+            if let form = model.ringDetailsForm, let ringState = DetailsRingState(session.state) {
+                DetailsStateScreen(
+                    state: ringState,
+                    buildingName: settings.buildingName,
+                    theme: model.theme,
+                    form: form,
+                    onCancel: { model.cancelRing() },
+                    onRingAgain: { model.ringAgain() },
+                    onChooseAnother: { model.chooseAnother() }
+                )
+            } else {
+                switch session.state {
+                case .idle:
+                    if model.isOpen {
+                        FirstView(
+                            settings: settings,
+                            theme: model.theme,
+                            time: Formatting.timeString(model.now, timeZone: zone),
+                            hoursLine: model.bellHoursLine,
+                            onRing: { company in
+                                model.ring(company)
+                            }
                         )
+                    } else if let company = model.afterHoursCompany, let form = model.afterHoursForm {
+                        AfterHoursDetailsView(
+                            company: company,
+                            form: form,
+                            buildingName: settings.buildingName,
+                            theme: model.theme,
+                            privacyText: settings.privacyText,
+                            onBack: { model.closeAfterHours() }
+                        )
+                    } else {
+                        ClosedView(
+                            settings: settings,
+                            theme: model.theme,
+                            time: Formatting.timeString(model.now, timeZone: zone),
+                            nextOpenText: Formatting.nextOpenText(
+                                nextOpen: model.doorHours?.nextOpen,
+                                timeZone: zone
+                            ),
+                            onOpen: model.showsDetails ? { company in
+                                model.openAfterHours(company)
+                            } : nil
+                        )
+                    }
+                case .ringing(let company):
+                    RingingView(
+                        company: company,
+                        buildingName: settings.buildingName,
+                        theme: model.theme,
+                        onCancel: { model.cancelRing() }
+                    )
+                case .coming(let company):
+                    ComingView(
+                        company: company,
+                        buildingName: settings.buildingName,
+                        theme: model.theme,
+                        onDone: { model.comingDone() }
+                    )
+                case .noAnswer(let company):
+                    NoAnswerView(
+                        company: company,
+                        buildingName: settings.buildingName,
+                        theme: model.theme,
+                        onRingAgain: { model.ringAgain() },
+                        onChooseAnother: { model.chooseAnother() }
+                    )
+                case .bellProblem:
+                    BellProblemView(
+                        buildingName: settings.buildingName,
+                        theme: model.theme,
+                        onRingAgain: { model.ringAgain() },
+                        onChooseAnother: { model.chooseAnother() }
                     )
                 }
-            case .ringing(let company):
-                RingingView(
-                    company: company,
-                    buildingName: settings.buildingName,
-                    theme: model.theme,
-                    onCancel: { session.cancel() }
-                )
-            case .coming(let company):
-                ComingView(
-                    company: company,
-                    buildingName: settings.buildingName,
-                    theme: model.theme,
-                    onDone: { session.reset() }
-                )
-            case .noAnswer(let company):
-                NoAnswerView(
-                    company: company,
-                    buildingName: settings.buildingName,
-                    theme: model.theme,
-                    onRingAgain: { session.ringAgain() },
-                    onChooseAnother: { session.reset() }
-                )
-            case .bellProblem:
-                BellProblemView(
-                    buildingName: settings.buildingName,
-                    theme: model.theme,
-                    onRingAgain: { session.ringAgain() },
-                    onChooseAnother: { session.reset() }
-                )
             }
+        }
+        .onChange(of: session.state) { _, _ in
+            model.sessionStateDidChange()
         }
         .background(Look.background.ignoresSafeArea())
     }

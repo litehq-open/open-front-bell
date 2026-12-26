@@ -11,6 +11,21 @@ public enum Samples {
     public static let timeZone = "Pacific/Auckland"
     public static let waitSeconds = 45
 
+    /// The one made-up visitor used by the sample details and tests.
+    public static let sampleVisitorName = "Alex Reed"
+    public static let sampleVisitorPhone = "021 000 0000"
+    public static let sampleVisitorEmail = "alex@example.com"
+
+    /// Details questions for trying the app connected with details on.
+    public static let detailsQuestions = DetailsQuestions(
+        enabled: true,
+        phone: .optional,
+        email: .optional,
+        message: .optional
+    )
+
+    public static let privacyText = "Your details go only to the company you chose, so they can reply to you. They are not kept on this iPad after they are sent."
+
     public static let companies: [Company] = [
         Company(id: "marlow-law", name: "Marlow Law", whereToFind: "Level 1, Suite 2", bellID: "bell-marlow-law"),
         Company(id: "kauri-accounting", name: "Kauri Accounting", whereToFind: "Level 1, Suite 4", bellID: "bell-kauri-accounting"),
@@ -124,13 +139,17 @@ public struct PretendBell: BellRinging, Sendable {
 /// A connected system that gives the same answer every time, for samples and tests.
 public struct PretendSystem: ConnectedSystem, Sendable {
     public let answer: RingAnswer
+    /// When true, the bell must have really rung before a ring is accepted.
+    public let failsWhenBellNotRang: Bool
 
-    public init(answer: RingAnswer) {
+    public init(answer: RingAnswer, failsWhenBellNotRang: Bool = false) {
         self.answer = answer
+        self.failsWhenBellNotRang = failsWhenBellNotRang
     }
 
     public func send(ring: RingMessage, id: UUID) async throws -> RingAnswer {
-        answer
+        if failsWhenBellNotRang, ring.bell != .rang { throw SystemError.unavailable }
+        return answer
     }
 
     public func answer(ringID: UUID) async throws -> RingAnswer {

@@ -353,7 +353,7 @@ struct FirstView: View {
 }
 
 /// The size of the screen with the keyboard left out of it.
-private struct WindowSizeKey: PreferenceKey {
+struct WindowSizeKey: PreferenceKey {
     static let defaultValue = CGSize.zero
 
     static func reduce(value: inout CGSize, nextValue: () -> CGSize) {

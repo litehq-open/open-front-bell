@@ -10,6 +10,9 @@ struct LaunchOptions: Sendable {
     var answer: RingAnswer?
     var waitSeconds: Int?
     var startTime: Date?
+    var details = false
+    var detailsSender = DetailsSenderMode.ok
+    var detailsQueueFull = false
 
     static var current: LaunchOptions {
         parse(CommandLine.arguments)
@@ -46,6 +49,20 @@ struct LaunchOptions: Sendable {
             case "--time":
                 if index + 1 < arguments.count, let date = LaunchOptions.date(from: arguments[index + 1]) {
                     options.startTime = date
+                    index += 1
+                }
+            case "--details":
+                options.details = true
+            case "--details-sender":
+                if index + 1 < arguments.count, let mode = DetailsSenderMode(rawValue: arguments[index + 1]) {
+                    options.detailsSender = mode
+                    options.details = true
+                    index += 1
+                }
+            case "--details-queue":
+                if index + 1 < arguments.count, arguments[index + 1] == "full" {
+                    options.detailsQueueFull = true
+                    options.details = true
                     index += 1
                 }
             default:
@@ -88,19 +105,88 @@ struct LaunchOptions: Sendable {
             scale = 1
         }
         let time = ScaledTime(start: startTime ?? Date(), scale: scale)
-        let samples: DoorSettings
+        var samples: DoorSettings
         if let companyCount {
             samples = Samples.settings(companyCount: companyCount)
         } else {
             samples = Samples.settings
         }
+        var system: (any ConnectedSystem)?
+        var sending: (any DetailsSending)?
+        if details {
+            samples.ask = Samples.detailsQuestions
+            samples.privacyText = Samples.privacyText
+            system = PretendSystem(answer: answer ?? .waiting, failsWhenBellNotRang: true)
+            sending = openDetailsSender(time: time, samples: samples)
+        } else {
+            system = answer.map { PretendSystem(answer: $0) }
+        }
         return AppConfiguration(
             settings: samples,
             bell: PretendBell(outcome: bell),
-            system: answer.map { PretendSystem(answer: $0) },
+            system: system,
+            details: sending,
             time: time,
             waitSeconds: sessionWait
         )
+    }
+
+    private func openDetailsSender(time: any TimeSource, samples: DoorSettings) -> DetailsSendingService? {
+        let address = "https://samples.invalid"
+        let key = String(repeating: "s", count: 32)
+        guard let client = try? SystemClient(
+            address: address,
+            key: key,
+            transport: SampleTransport(mode: detailsSender)
+        ) else {
+            return nil
+        }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OpenFrontBellSamples-\(UUID().uuidString)", isDirectory: true)
+        var prefill: [VisitorDetails] = []
+        if detailsQueueFull, let company = samples.companies.first {
+            let now = time.now()
+            prefill = (0..<200).map { _ in
+                VisitorDetails(
+                    companyID: company.id,
+                    leftAt: now,
+                    name: Samples.sampleVisitorName,
+                    phone: Samples.sampleVisitorPhone,
+                    email: Samples.sampleVisitorEmail
+                )
+            }
+        }
+        return DetailsSendingService(
+            client: client,
+            keyStorage: InMemoryKeyStorage(),
+            directory: directory,
+            time: time,
+            prefill: prefill
+        )
+    }
+}
+
+/// How the pretend sender answers the connection.
+enum DetailsSenderMode: String, Sendable {
+    case ok
+    case slow
+    case down
+}
+
+/// The pretend connection for the sample details sender.
+struct SampleTransport: HTTPTransport, Sendable {
+    let mode: DetailsSenderMode
+
+    func execute(_ request: HTTPRequest, timeout: TimeInterval) async throws -> HTTPReply {
+        switch mode {
+        case .ok:
+            return HTTPReply(status: 204)
+        case .down:
+            throw SystemError.unavailable
+        case .slow:
+            try await Task.sleep(for: .seconds(2))
+            return HTTPReply(status: 204)
+        }
     }
 }
 
