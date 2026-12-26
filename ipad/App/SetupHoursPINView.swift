@@ -1,0 +1,316 @@
+import SwiftUI
+import FrontBellCore
+
+/// Step 3: opening hours, closed dates and the 6-number door PIN.
+struct SetupHoursPINView: View {
+    static let title = "Opening hours and PIN"
+
+    let flow: SetupFlow
+
+    private enum Field: Hashable {
+        case from
+        case to
+        case closedDate
+        case pin
+        case pinAgain
+    }
+
+    @FocusState private var focused: Field?
+    @State private var selectedDay: Weekday = .mon
+    @State private var fromText = "09:00"
+    @State private var toText = "17:00"
+    @State private var closedDateText = ""
+    @State private var pinText = ""
+    @State private var pinAgain = ""
+    @State private var pinMessage: String?
+    @State private var actionMessage: String?
+
+    var body: some View {
+        SetupPage(
+            title: Self.title,
+            subtitle: "Step 3 of 3"
+        ) {
+            VStack(alignment: .leading, spacing: Look.sectionSpacing) {
+                hoursSection
+                closedDatesSection
+                pinSection
+                if let message = flow.stepMessage {
+                    SetupMessageText(text: message)
+                }
+                if let problem = flow.saveProblem {
+                    SetupMessageText(text: problem)
+                }
+            }
+        } footer: {
+            SetupFooter {
+                Button("Back") { flow.goBack() }
+                    .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+            } trailing: {
+                Button("Finish") { flow.advance() }
+                    .buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: flow.setup.color)))
+                    .disabled(!flow.canContinue(from: .hoursAndPIN))
+            }
+        }
+    }
+
+    // MARK: Opening hours
+
+    @ViewBuilder
+    private var hoursSection: some View {
+        VStack(alignment: .leading, spacing: Look.fieldGroupSpacing) {
+            Text("Opening hours")
+                .lookFont(.companyName)
+                .foregroundStyle(Look.text)
+                .accessibilityAddTraits(.isHeader)
+
+            let offers = flow.offeredHours.filter { offer in
+                !flow.setup.hours.contains { saved in
+                    saved.day == offer.day && saved.from == offer.from && saved.to == offer.to
+                }
+            }
+            if !offers.isEmpty {
+                Text("Tap a weekday to add 9:00 to 17:00.")
+                    .lookFont(.body)
+                    .foregroundStyle(Look.secondText)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: Look.listSpacing) {
+                    ForEach(offers, id: \.day) { offer in
+                        Button(offeredTitle(offer)) {
+                            actionMessage = flow.addOfferedHours(for: offer.day)?.message
+                        }
+                        .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                    }
+                }
+            }
+
+            if flow.setup.hours.isEmpty {
+                SetupMessageText(text: "No opening hours yet.")
+            } else {
+                LazyVStack(alignment: .leading, spacing: Look.listSpacing) {
+                    ForEach(Array(flow.setup.hours.enumerated()), id: \.offset) { index, hours in
+                        hoursRow(hours, index: index)
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: Look.fieldGroupSpacing) {
+                Text("Add another time")
+                    .lookFont(.listName)
+                    .foregroundStyle(Look.text)
+                    .accessibilityAddTraits(.isHeader)
+
+                VStack(alignment: .leading, spacing: Look.detailsFieldSpacing) {
+                    Text("Day")
+                        .lookFont(.body)
+                        .foregroundStyle(Look.text)
+                        .accessibilityHidden(true)
+                    Menu {
+                        ForEach(Weekday.allCases, id: \.rawValue) { day in
+                            Button(weekdayName(day)) { selectedDay = day }
+                        }
+                    } label: {
+                        SetupMenuLabel(title: weekdayName(selectedDay))
+                    }
+                    .accessibilityLabel("Day")
+                    .accessibilityValue(weekdayName(selectedDay))
+                }
+
+                HStack(alignment: .top, spacing: Look.buttonSpacing) {
+                    SetupLabeledField("From", focused: focused == .from) {
+                        TextField("", text: $fromText)
+                            .keyboardType(.numbersAndPunctuation)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .focused($focused, equals: .from)
+                            .accessibilityLabel("From")
+                    }
+                    SetupLabeledField("To", focused: focused == .to) {
+                        TextField("", text: $toText)
+                            .keyboardType(.numbersAndPunctuation)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .focused($focused, equals: .to)
+                            .accessibilityLabel("To")
+                    }
+                }
+
+                Button("Add time") {
+                    actionMessage = flow.addHours(day: selectedDay, from: fromText, to: toText)?.message
+                }
+                .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+            }
+
+            if let actionMessage {
+                SetupMessageText(text: actionMessage)
+            }
+        }
+    }
+
+    private func hoursRow(_ hours: OpenHours, index: Int) -> some View {
+        let label = "\(weekdayName(hours.day)) \(displayTime(hours.from)) to \(displayTime(hours.to))"
+        return HStack(alignment: .center, spacing: Look.listSpacing) {
+            Text(label)
+                .lookFont(.body)
+                .foregroundStyle(Look.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: Look.listSpacing)
+            Button("Remove") {
+                actionMessage = flow.removeHours(at: index)?.message
+            }
+            .buttonStyle(SetupSecondaryButtonStyle())
+            .accessibilityLabel("Remove \(label)")
+        }
+        .padding(.horizontal, Look.cardPadding)
+        .padding(.vertical, Look.setupRowVerticalPadding)
+        .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight, alignment: .leading)
+        .background(Look.card)
+        .clipShape(RoundedRectangle(cornerRadius: Look.corner))
+        .overlay(
+            RoundedRectangle(cornerRadius: Look.corner)
+                .strokeBorder(Look.cardBorder, lineWidth: Look.borderWidth)
+        )
+    }
+
+    private func offeredTitle(_ hours: OpenHours) -> String {
+        "Add \(weekdayName(hours.day)), \(displayTime(hours.from)) to \(displayTime(hours.to))"
+    }
+
+    // MARK: Closed dates
+
+    @ViewBuilder
+    private var closedDatesSection: some View {
+        VStack(alignment: .leading, spacing: Look.fieldGroupSpacing) {
+            Text("Closed dates")
+                .lookFont(.companyName)
+                .foregroundStyle(Look.text)
+                .accessibilityAddTraits(.isHeader)
+            Text("Add dates when the door is closed all day. Use YYYY-MM-DD.")
+                .lookFont(.body)
+                .foregroundStyle(Look.secondText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            SetupLabeledField("Closed date (YYYY-MM-DD)", focused: focused == .closedDate) {
+                TextField("", text: $closedDateText)
+                    .keyboardType(.numbersAndPunctuation)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .focused($focused, equals: .closedDate)
+                    .accessibilityLabel("Closed date (YYYY-MM-DD)")
+            }
+
+            Button("Add closed date") {
+                let problem = flow.addClosedDate(closedDateText)
+                actionMessage = problem?.message
+                if problem == nil { closedDateText = "" }
+            }
+            .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+            .disabled(closedDateText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+            if !flow.setup.closedDates.isEmpty {
+                LazyVStack(alignment: .leading, spacing: Look.listSpacing) {
+                    ForEach(Array(flow.setup.closedDates.enumerated()), id: \.offset) { index, date in
+                        HStack(alignment: .center, spacing: Look.listSpacing) {
+                            Text(date)
+                                .lookFont(.body)
+                                .foregroundStyle(Look.text)
+                            Spacer(minLength: Look.listSpacing)
+                            Button("Remove") {
+                                actionMessage = flow.removeClosedDate(date)?.message
+                            }
+                            .buttonStyle(SetupSecondaryButtonStyle())
+                            .accessibilityLabel("Remove closed date \(date)")
+                        }
+                        .padding(.horizontal, Look.cardPadding)
+                        .padding(.vertical, Look.setupRowVerticalPadding)
+                        .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight, alignment: .leading)
+                        .background(Look.card)
+                        .clipShape(RoundedRectangle(cornerRadius: Look.corner))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: Look.corner)
+                                .strokeBorder(Look.cardBorder, lineWidth: Look.borderWidth)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: PIN
+
+    @ViewBuilder
+    private var pinSection: some View {
+        VStack(alignment: .leading, spacing: Look.fieldGroupSpacing) {
+            Text("Door PIN")
+                .lookFont(.companyName)
+                .foregroundStyle(Look.text)
+                .accessibilityAddTraits(.isHeader)
+
+            if flow.hasPIN {
+                SetupMessageText(text: "PIN is set.")
+            } else {
+                Text("Choose 6 numbers and type them twice.")
+                    .lookFont(.body)
+                    .foregroundStyle(Look.secondText)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                SetupLabeledField("PIN (6 numbers)", focused: focused == .pin) {
+                    SecureField("", text: $pinText)
+                        .keyboardType(.numberPad)
+                        .focused($focused, equals: .pin)
+                        .privacySensitive()
+                        .accessibilityLabel("PIN (6 numbers)")
+                }
+
+                SetupLabeledField("Type the PIN again", focused: focused == .pinAgain) {
+                    SecureField("", text: $pinAgain)
+                        .keyboardType(.numberPad)
+                        .focused($focused, equals: .pinAgain)
+                        .privacySensitive()
+                        .accessibilityLabel("Type the PIN again")
+                }
+
+                Button("Set PIN") {
+                    setPIN()
+                }
+                .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                .disabled(pinText.isEmpty || pinAgain.isEmpty)
+
+                if let pinMessage {
+                    SetupMessageText(text: pinMessage)
+                }
+            }
+        }
+    }
+
+    private func setPIN() {
+        let entered = pinText
+        let again = pinAgain
+        pinText = ""
+        pinAgain = ""
+        focused = nil
+        Task {
+            pinMessage = await flow.setPIN(entered, confirmation: again)
+        }
+    }
+
+    // MARK: Words
+
+    private func weekdayName(_ day: Weekday) -> String {
+        switch day {
+        case .mon: return "Monday"
+        case .tue: return "Tuesday"
+        case .wed: return "Wednesday"
+        case .thu: return "Thursday"
+        case .fri: return "Friday"
+        case .sat: return "Saturday"
+        case .sun: return "Sunday"
+        }
+    }
+
+    private func displayTime(_ time: String) -> String {
+        if time.count == 5, time.hasPrefix("0") {
+            return String(time.dropFirst())
+        }
+        return time
+    }
+}

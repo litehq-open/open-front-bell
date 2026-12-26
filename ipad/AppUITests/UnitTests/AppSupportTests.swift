@@ -103,6 +103,34 @@ struct AppSupportTests {
         #expect(thirty?.shownLimit == 12)
     }
 
+    @Test func setupArgumentsChoosePretendBellsAndCompanies() {
+        let defaults = LaunchOptions.parse([])
+        #expect(!defaults.setupReset)
+        #expect(defaults.finderMode == nil)
+        #expect(defaults.setupCompanyCount == nil)
+
+        for mode in SetupFinderMode.allCases {
+            let options = LaunchOptions.parse(["--finder", mode.rawValue, "--setup-reset"])
+            #expect(options.finderMode == mode)
+            #expect(options.setupReset)
+        }
+        #expect(LaunchOptions.parse(["--finder", "wrong-password"]).finderMode == .wrongPassword)
+        #expect(LaunchOptions.parse(["--finder", "nope"]).finderMode == nil)
+        #expect(LaunchOptions.parse(["--setup-companies", "1"]).setupCompanyCount == 1)
+        #expect(LaunchOptions.parse(["--setup-companies", "300"]).setupCompanyCount == 300)
+        #expect(LaunchOptions.parse(["--setup-companies", "0"]).setupCompanyCount == nil)
+        #expect(LaunchOptions.parse(["--setup-companies", "301"]).setupCompanyCount == nil)
+        #expect(LaunchOptions.parse(["--setup-companies", "many"]).setupCompanyCount == nil)
+    }
+
+    @Test func setupArgumentsWithoutSamplesStillLeaveTheSampleConfigurationAlone() {
+        let configuration = LaunchOptions.parse([
+            "--setup-reset", "--finder", "three", "--setup-companies", "300",
+        ]).configuration
+        #expect(configuration.settings == nil)
+        #expect(configuration.bell == nil)
+    }
+
     @Test func withoutSamplesThereIsOnlyTheStartScreen() {
         let configuration = LaunchOptions.parse([]).configuration
         #expect(configuration.settings == nil)

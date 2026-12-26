@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// A colour in sRGB, 0 to 1 per channel.
 struct RGB: Equatable, Sendable {
@@ -25,6 +26,28 @@ struct RGB: Equatable, Sendable {
 
     var color: Color {
         Color(.sRGB, red: red, green: green, blue: blue, opacity: 1)
+    }
+
+    /// Reads a SwiftUI colour as sRGB. Falls back to the default owner colour.
+    init(color: Color) {
+        let ui = UIColor(color)
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        if ui.getRed(&red, green: &green, blue: &blue, alpha: &alpha) {
+            self.init(red: Double(red), green: Double(green), blue: Double(blue))
+        } else {
+            self = Look.defaultOwnerRGB
+        }
+    }
+
+    /// "#RRGGBB" for saving.
+    var hex: String {
+        func byte(_ value: Double) -> Int {
+            min(255, max(0, Int((value * 255).rounded())))
+        }
+        return String(format: "#%02X%02X%02X", byte(red), byte(green), byte(blue))
     }
 
     /// Relative luminance as WCAG 2.x defines it.
@@ -112,6 +135,12 @@ enum Look {
     static let pressedBorderWidth: CGFloat = 2
     static let targetHeight: CGFloat = 64
     static let setupTargetHeight: CGFloat = 44
+    static let setupButtonVerticalPadding: CGFloat = 8
+    static let setupFieldVerticalPadding: CGFloat = 12
+    static let setupRowVerticalPadding: CGFloat = 10
+    static let setupStartMinHeight: CGFloat = 520
+    static let setupStartMaxWidth: CGFloat = 560
+    static let setupNoticeBackMaxWidth: CGFloat = 320
     static let zero: CGFloat = 0
     static let logoSize: CGFloat = 40
     static let panelWidth: CGFloat = 372
@@ -150,6 +179,7 @@ enum Look {
     static let cardPadding: CGFloat = 20
     static let gridSpacing: CGFloat = 16
     static let listSpacing: CGFloat = 8
+    static let fieldGroupSpacing: CGFloat = 16
     static let sectionSpacing: CGFloat = 24
     static let titleToBodySpacing: CGFloat = 12
     static let cardContentSpacing: CGFloat = 8
@@ -267,6 +297,49 @@ struct SecondaryButtonStyle: ButtonStyle {
             .padding(.horizontal, Look.buttonHorizontalPadding)
             .padding(.vertical, Look.buttonVerticalPadding)
             .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: Look.targetHeight)
+            .background(configuration.isPressed ? Look.pressedCard : Look.card)
+            .clipShape(RoundedRectangle(cornerRadius: Look.corner))
+            .overlay(
+                RoundedRectangle(cornerRadius: Look.corner)
+                    .strokeBorder(
+                        configuration.isPressed ? Look.text : Look.cardBorder,
+                        lineWidth: configuration.isPressed ? Look.pressedBorderWidth : Look.borderWidth
+                    )
+            )
+    }
+}
+
+/// Set-up main button: 44 pt high, filled with the owner colour.
+struct SetupPrimaryButtonStyle: ButtonStyle {
+    let theme: Theme
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .lookFont(.button)
+            .foregroundStyle(theme.onOwner)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, Look.buttonHorizontalPadding)
+            .padding(.vertical, Look.setupButtonVerticalPadding)
+            .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight)
+            .background(theme.owner.opacity(configuration.isPressed ? Look.pressedOpacity : 1))
+            .clipShape(RoundedRectangle(cornerRadius: Look.corner))
+    }
+}
+
+/// Set-up second button: 44 pt high, white with a border.
+struct SetupSecondaryButtonStyle: ButtonStyle {
+    var fillsWidth = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .lookFont(.button)
+            .foregroundStyle(Look.text)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, Look.buttonHorizontalPadding)
+            .padding(.vertical, Look.setupButtonVerticalPadding)
+            .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: Look.setupTargetHeight)
             .background(configuration.isPressed ? Look.pressedCard : Look.card)
             .clipShape(RoundedRectangle(cornerRadius: Look.corner))
             .overlay(

@@ -47,6 +47,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
         PRODUCT_NAME: OpenFrontBell
+        # App/Info.plist holds the local network usage text and allows plain HTTP
+        # to the local network only. No other permission is declared.
         INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: NO
 

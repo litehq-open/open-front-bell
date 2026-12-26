@@ -22,8 +22,13 @@
 	<string>1</string>
 	<key>LSRequiresIPHONEOS</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Open Front Bell rings the bells on your network.</string>
+	<string>Used to ring the door bells on this Wi-Fi.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

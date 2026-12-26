@@ -3,21 +3,32 @@ import UIKit
 import FrontBellCore
 
 struct RootView: View {
-    let model: AppModel
+    let runtime: AppRuntime
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
-            if let settings = model.settings, let session = model.session {
-                VisitorRoot(model: model, settings: settings, session: session)
-            } else {
-                SetupView()
+            switch runtime.stage {
+            case .loading:
+                Look.background.ignoresSafeArea()
+            case .setup:
+                if let flow = runtime.setupFlow {
+                    SetupView(flow: flow) {
+                        Task { await runtime.openFrontDoor(from: flow) }
+                    }
+                }
+            case .visitor:
+                if let model = runtime.visitorModel,
+                   let settings = model.settings,
+                   let session = model.session {
+                    VisitorRoot(model: model, settings: settings, session: session)
+                }
             }
         }
         .background(Look.background.ignoresSafeArea())
-        .task { model.startClock() }
+        .task { await runtime.start() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { model.refresh() }
+            if phase == .active { runtime.sceneBecameActive() }
         }
         .onChange(of: currentTitle) { _, title in
             UIAccessibility.post(notification: .announcement, argument: title)
@@ -26,7 +37,12 @@ struct RootView: View {
 
     /// The screen's title. VoiceOver says it when the screen changes.
     private var currentTitle: String {
-        if let session = model.session {
+        switch runtime.stage {
+        case .setup:
+            guard let flow = runtime.setupFlow else { return "" }
+            return SetupView.title(for: flow.screen)
+        case .visitor:
+            guard let model = runtime.visitorModel, let session = model.session else { return "" }
             switch session.state {
             case .idle:
                 if model.isOpen { return FirstView.title }
@@ -43,8 +59,9 @@ struct RootView: View {
             case .bellProblem:
                 return BellProblemView.title
             }
+        case .loading:
+            return ""
         }
-        return SetupView.title
     }
 }
 

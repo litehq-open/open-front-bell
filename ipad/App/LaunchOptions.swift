@@ -13,6 +13,9 @@ struct LaunchOptions: Sendable {
     var details = false
     var detailsSender = DetailsSenderMode.ok
     var detailsQueueFull = false
+    var setupReset = false
+    var finderMode: SetupFinderMode?
+    var setupCompanyCount: Int?
 
     static var current: LaunchOptions {
         parse(CommandLine.arguments)
@@ -63,6 +66,20 @@ struct LaunchOptions: Sendable {
                 if index + 1 < arguments.count, arguments[index + 1] == "full" {
                     options.detailsQueueFull = true
                     options.details = true
+                    index += 1
+                }
+            case "--setup-reset":
+                options.setupReset = true
+            case "--finder":
+                if index + 1 < arguments.count,
+                   let mode = SetupFinderMode(rawValue: arguments[index + 1]) {
+                    options.finderMode = mode
+                    index += 1
+                }
+            case "--setup-companies":
+                if index + 1 < arguments.count,
+                   let count = Int(arguments[index + 1]), (1...300).contains(count) {
+                    options.setupCompanyCount = count
                     index += 1
                 }
             default:
