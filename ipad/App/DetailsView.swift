@@ -214,7 +214,7 @@ struct DetailsStateScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: frameAlignment)
-            actionButtons
+            actionButtons(alignment: wide ? .leading : .center)
                 .frame(maxWidth: .infinity, alignment: frameAlignment)
         }
     }
@@ -231,10 +231,10 @@ struct DetailsStateScreen: View {
         }
     }
 
-    private var actionButtons: some View {
+    private func actionButtons(alignment: HorizontalAlignment) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Look.buttonSpacing) { buttons }
-            VStack(spacing: Look.buttonSpacing) { buttons }
+            VStack(alignment: alignment, spacing: Look.buttonSpacing) { buttons }
         }
     }
 
