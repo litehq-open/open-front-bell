@@ -8,6 +8,8 @@ public enum SecretKey: String, Sendable, CaseIterable {
     case outboxKey = "outbox-key"
     case doorPIN = "door-pin"
     case doorPINAttempts = "door-pin-attempts"
+    case bellAccount = "bell-account"
+    case bellBook = "bell-book"
 }
 
 public enum KeyStorageError: Error, Equatable, Sendable {
