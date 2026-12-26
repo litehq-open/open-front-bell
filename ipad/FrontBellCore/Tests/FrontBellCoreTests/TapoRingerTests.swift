@@ -372,3 +372,46 @@ struct TapoRingerTests {
     settings.seconds = -5
     #expect(settings.seconds == 1)
 }
+
+/// A caller that gave up while it waited its turn must not reach the bell afterwards.
+@Test func aCallerThatGaveUpWhileWaitingSendsNothing() async throws {
+    let address = try #require(TapoAddress("192.168.1.20"))
+    let (gate, open) = AsyncStream.makeStream(of: Void.self)
+    let transport = ScriptedTapoTransport { _, _ in
+        for await _ in gate { break }
+        throw TapoTransportError.noAnswer
+    }
+    let connection = TapoConnection(
+        address: address, account: TapoTestValues.account, transport: transport)
+    let first = Task { try await connection.signIn(timeout: 5) }
+    #expect(await waitFor { transport.requests.count == 1 })
+
+    let second = Task {
+        try await connection.request(
+            .playAlarm(sound: nil, volume: nil, seconds: 1), timeout: 5)
+    }
+    try await Task.sleep(for: .milliseconds(50))
+    second.cancel()
+    open.yield()
+    open.finish()
+
+    _ = await first.result
+    await expectTapoError(.noAnswer) { _ = try await second.value }
+    #expect(transport.requests.count == 1)
+}
+
+/// The account's proof goes only to a device that has already proved it knows the same account.
+@Test func aStrangerThatAnswersTheSearchNeverGetsTheAccountsProof() async throws {
+    let address = try #require(TapoAddress("192.168.1.21"))
+    let transport = ScriptedTapoTransport { _, _ in
+        HTTPReply(
+            status: 200, headers: ["set-cookie": "TP_SESSIONID=ABC;TIMEOUT=1440"],
+            body: Data(repeating: 7, count: 48))
+    }
+    let connection = TapoConnection(
+        address: address, account: TapoTestValues.account, transport: transport)
+    await expectTapoError(.wrongSignIn) { try await connection.signIn(timeout: 2) }
+    #expect(transport.requests.count == 1)
+    #expect(transport.requests.first?.url.path == "/app/handshake1")
+    #expect(transport.requests.first?.body?.count == 16)
+}
