@@ -3,23 +3,30 @@ import UIKit
 
 @main
 struct OpenFrontBellApp: App {
-    @State private var model: AppModel
+    @State private var runtime: AppRuntime
 
     init() {
-        let configuration: AppConfiguration
+        let launch: AppLaunch
         #if DEBUG
-        configuration = LaunchOptions.current.configuration
+        let options = LaunchOptions.current
+        launch = AppLaunch(
+            samples: options.useSamples ? options.configuration : nil,
+            resetSetup: options.setupReset,
+            finderMode: options.finderMode,
+            setupCompanyCount: options.setupCompanyCount,
+            fixedTime: options.startTime
+        )
         #else
-        configuration = .setupOnly
+        launch = .standard
         #endif
-        _model = State(initialValue: AppModel(configuration: configuration))
+        _runtime = State(initialValue: AppRuntime(launch: launch))
         // A visitor tablet stays on. Any finger resting on the glass never blocks the screen.
         UIApplication.shared.isIdleTimerDisabled = true
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView(model: model)
+            RootView(runtime: runtime)
         }
     }
 }

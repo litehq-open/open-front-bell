@@ -1,0 +1,922 @@
+import XCTest
+import UIKit
+
+@MainActor
+final class SetupUITests: XCTestCase {
+    private enum Words {
+        static let startTitle = "Let's set up your front door"
+        static let connectNotice = "Connecting to a system comes in the next version."
+        static let nameTitle = "Name and look"
+        static let bellsTitle = "Companies and bells"
+        static let hoursTitle = "Opening hours and PIN"
+        static let readyTitle = "Your front door is ready"
+        static let wrongPassword = "Wrong email or password."
+        static let locked = "Turn on Third-Party Compatibility in the Tapo app, then restart the bell."
+        static let noneFound = "Check the bells are plugged in and on the same Wi-Fi as this iPad."
+        static let denied = "Local network access is off. Turn it on in Settings > Privacy & Security > Local Network."
+        static let visitorTitle = "Who are you visiting?"
+    }
+
+    private enum Sample {
+        static let building = "Harbour House"
+        static let company = "Northwind Studio"
+        static let companyTwo = "Northwind Studio Two"
+        static let companyRenamed = "Northwind Studio East"
+        static let email = "bells@example.com"
+        static let password = "sample-bell-account-password"
+        static let pin = "395827"
+        static let whereToFind = "Level 2"
+    }
+
+    private let orientations: [(suffix: String, orientation: UIDeviceOrientation, landscape: Bool)] = [
+        ("upright", .portrait, false),
+        ("sideways", .landscapeLeft, true),
+    ]
+
+    // MARK: Helpers
+
+    private func launch(_ arguments: [String], orientation: UIDeviceOrientation = .portrait) -> XCUIApplication {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = orientation
+        let app = XCUIApplication()
+        app.launchArguments = arguments
+        app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        waitForWindow(app, landscape: orientation.isLandscape)
+        return app
+    }
+
+    private func waitForWindow(_ app: XCUIApplication, landscape: Bool, timeout: TimeInterval = 5) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let frame = app.windows.firstMatch.frame
+            if frame.width > 0, (frame.width > frame.height) == landscape { return }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+    }
+
+    private func waitForText(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5) -> Bool {
+        app.staticTexts[text].waitForExistence(timeout: timeout)
+    }
+
+    private func waitForAny(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if app.staticTexts[text].exists || app.buttons[text].exists || app.textFields[text].exists {
+                return true
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        return app.staticTexts[text].exists || app.buttons[text].exists || app.textFields[text].exists
+    }
+
+    private func normalizedScreenshot() -> UIImage {
+        let raw = XCUIScreen.main.screenshot().image
+        guard raw.imageOrientation != .up, let cgImage = raw.cgImage else {
+            return raw
+        }
+        let rotates: Bool
+        switch raw.imageOrientation {
+        case .left, .right, .leftMirrored, .rightMirrored:
+            rotates = true
+        default:
+            rotates = false
+        }
+        let width = rotates ? cgImage.height : cgImage.width
+        let height = rotates ? cgImage.width : cgImage.height
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format)
+        return renderer.image { _ in
+            raw.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+    }
+
+    private func topRowIsAllBlack(_ image: UIImage) -> Bool {
+        guard let cgImage = image.cgImage else { return false }
+        let width = cgImage.width
+        guard width > 0, cgImage.height > 0 else { return false }
+        guard let row = cgImage.cropping(to: CGRect(x: 0, y: 0, width: width, height: 1)) else {
+            return false
+        }
+        let bytesPerPixel = 4
+        var pixels = [UInt8](repeating: 0, count: width * bytesPerPixel)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress,
+                width: width,
+                height: 1,
+                bitsPerComponent: 8,
+                bytesPerRow: width * bytesPerPixel,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.draw(row, in: CGRect(x: 0, y: 0, width: width, height: 1))
+            return true
+        }
+        guard drawn else { return false }
+        for index in stride(from: 0, to: pixels.count, by: bytesPerPixel) {
+            if pixels[index] > 4 || pixels[index + 1] > 4 || pixels[index + 2] > 4 {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func attachScreenshot(_ app: XCUIApplication, named name: String) {
+        let image = normalizedScreenshot()
+        if name.hasSuffix("-sideways") {
+            XCTAssertGreaterThan(
+                image.size.width,
+                image.size.height,
+                "\(name): sideways picture is not wider than high"
+            )
+            XCTAssertFalse(
+                topRowIsAllBlack(image),
+                "\(name): top row of pixels is all black"
+            )
+        }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func dragUp(_ app: XCUIApplication) {
+        let keyboard = app.keyboards.firstMatch.exists
+        let startY: CGFloat = keyboard ? 0.42 : 0.76
+        let endY: CGFloat = keyboard ? 0.12 : 0.28
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: startY))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: endY))
+        start.press(forDuration: 0.05, thenDragTo: end)
+    }
+
+    private func dragDown(_ app: XCUIApplication) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.32))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.78))
+        start.press(forDuration: 0.05, thenDragTo: end)
+    }
+
+    private func clearOfKeyboard(_ app: XCUIApplication, _ element: XCUIElement) -> Bool {
+        guard element.exists, element.isHittable else { return false }
+        let keyboard = app.keyboards.firstMatch
+        guard keyboard.exists else { return true }
+        let frame = element.frame
+        let keys = keyboard.frame
+        return !frame.intersects(keys) && frame.maxY <= keys.minY + 1
+    }
+
+    @discardableResult
+    private func scrollUntilHittable(
+        _ app: XCUIApplication,
+        _ element: XCUIElement,
+        up: Bool = true,
+        attempts: Int = 14
+    ) -> Bool {
+        for _ in 0..<attempts {
+            if clearOfKeyboard(app, element) { return true }
+            let window = app.windows.firstMatch.frame
+            let keyboard = app.keyboards.firstMatch
+            let visibleBottom = keyboard.exists ? min(window.maxY, keyboard.frame.minY) : window.maxY
+            if element.exists {
+                let frame = element.frame
+                if keyboard.exists, frame.maxY > keyboard.frame.minY, frame.midY < window.midY {
+                    dragUp(app)
+                } else if frame.midY < window.midY {
+                    dragDown(app)
+                } else if frame.midY > visibleBottom {
+                    dragUp(app)
+                } else {
+                    dragUp(app)
+                }
+            } else if up {
+                dragUp(app)
+            } else {
+                dragDown(app)
+            }
+        }
+        return clearOfKeyboard(app, element)
+    }
+
+    private func scrollAboveFooter(_ app: XCUIApplication, _ element: XCUIElement) -> Bool {
+        for _ in 0..<8 {
+            guard element.exists, element.isHittable else { return false }
+            let back = app.buttons["Back"]
+            let footerTop = back.exists ? back.frame.minY : app.windows.firstMatch.frame.maxY
+            if element.frame.maxY <= footerTop - 20 { return true }
+            dragUp(app)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        guard element.exists, element.isHittable else { return false }
+        let back = app.buttons["Back"]
+        let footerTop = back.exists ? back.frame.minY : app.windows.firstMatch.frame.maxY
+        return element.frame.maxY <= footerTop - 20
+    }
+
+    private func waitForValue(_ element: XCUIElement, _ expected: String, timeout: TimeInterval = 3) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if (element.value as? String) == expected { return true }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        return (element.value as? String) == expected
+    }
+
+    private func hideKeyboard(_ app: XCUIApplication) {
+        guard app.keyboards.firstMatch.exists else { return }
+        let hide = app.keyboards.buttons["Hide keyboard"]
+        if hide.exists {
+            hide.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        let deadline = Date().addingTimeInterval(1)
+        while app.keyboards.firstMatch.exists, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        guard app.keyboards.firstMatch.exists else { return }
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        let more = Date().addingTimeInterval(1.5)
+        while app.keyboards.firstMatch.exists, Date() < more {
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+    }
+
+    private func waitForKeyboard(_ app: XCUIApplication, field: XCUIElement) {
+        if app.keyboards.firstMatch.waitForExistence(timeout: 2) { return }
+        field.tap()
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 2)
+    }
+
+    private func screenSummary(_ app: XCUIApplication) -> String {
+        var texts: [String] = []
+        for text in app.staticTexts.allElementsBoundByIndex where !text.label.isEmpty {
+            if !texts.contains(text.label) { texts.append(text.label) }
+        }
+        let buttons = app.buttons.allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }
+        return "texts=\(texts) buttons=\(buttons)"
+    }
+
+    private func replaceText(_ field: XCUIElement, with text: String, app: XCUIApplication) {
+        field.tap()
+        waitForKeyboard(app, field: field)
+        let current = field.value as? String ?? ""
+        if !current.isEmpty {
+            let deletes = String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count + 2)
+            field.typeText(deletes)
+        }
+        field.typeText(text)
+    }
+
+    private func openStepOne(_ app: XCUIApplication) {
+        XCTAssertTrue(waitForText(app, Words.startTitle))
+        app.buttons["Use it on its own"].tap()
+        XCTAssertTrue(waitForText(app, Words.nameTitle))
+    }
+
+    private func goToStepTwo(_ app: XCUIApplication, suffix: String) {
+        openStepOne(app)
+        let name = app.textFields["Building name (needed)"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3), "\(suffix): missing building name field")
+        name.tap()
+        waitForKeyboard(app, field: name)
+        app.typeText(Sample.building)
+        let go = app.buttons["Continue"]
+        XCTAssertTrue(go.waitForExistence(timeout: 3), "\(suffix): missing Continue")
+        go.tap()
+        XCTAssertTrue(waitForText(app, Words.bellsTitle), "\(suffix): missing bells title")
+    }
+
+    @discardableResult
+    private func findBells(_ app: XCUIApplication, suffix: String) -> String? {
+        let email = app.textFields["Bell account email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 3), "\(suffix): missing email field")
+        XCTAssertTrue(scrollUntilHittable(app, email), "\(suffix): email field not reachable")
+        email.tap()
+        waitForKeyboard(app, field: email)
+        app.typeText(Sample.email)
+        XCTAssertEqual(
+            email.value as? String,
+            Sample.email,
+            "\(suffix): email field did not receive the text. \(screenSummary(app))"
+        )
+        hideKeyboard(app)
+
+        let password = app.secureTextFields["Bell account password"]
+        XCTAssertTrue(password.waitForExistence(timeout: 3), "\(suffix): missing password field")
+        XCTAssertTrue(scrollUntilHittable(app, password), "\(suffix): password field not reachable")
+        let emptyValue = password.value as? String ?? ""
+        password.tap()
+        waitForKeyboard(app, field: password)
+        app.typeText(Sample.password)
+        hideKeyboard(app)
+
+        let find = app.buttons["Find bells"]
+        XCTAssertTrue(find.waitForExistence(timeout: 3), "\(suffix): missing Find bells")
+        XCTAssertTrue(
+            find.isEnabled,
+            "\(suffix): Find bells should be enabled after typing. \(screenSummary(app))"
+        )
+        XCTAssertTrue(scrollUntilHittable(app, find), "\(suffix): Find bells not reachable")
+        find.tap()
+        return emptyValue
+    }
+
+    private func addCompany(_ app: XCUIApplication, named name: String, whereToFind: String? = nil, suffix: String) {
+        let field = app.textFields["Company name (needed)"]
+        XCTAssertTrue(scrollUntilHittable(app, field), "\(suffix): company name field not reachable")
+        field.tap()
+        waitForKeyboard(app, field: field)
+        app.typeText(name)
+        XCTAssertEqual(
+            field.value as? String,
+            name,
+            "\(suffix): company name field did not receive the text. \(screenSummary(app))"
+        )
+        hideKeyboard(app)
+        if let whereToFind {
+            let whereField = app.textFields["Where to find them"]
+            XCTAssertTrue(scrollUntilHittable(app, whereField), "\(suffix): where to find field not reachable")
+            whereField.tap()
+            waitForKeyboard(app, field: whereField)
+            app.typeText(whereToFind)
+            XCTAssertEqual(
+                whereField.value as? String,
+                whereToFind,
+                "\(suffix): where to find field did not receive the text. \(screenSummary(app))"
+            )
+            XCTAssertEqual(
+                field.value as? String,
+                name,
+                "\(suffix): company name changed while typing where to find. \(screenSummary(app))"
+            )
+            hideKeyboard(app)
+        }
+        let add = app.buttons["Add company"]
+        XCTAssertTrue(scrollUntilHittable(app, add), "\(suffix): Add company not reachable")
+        XCTAssertTrue(add.isEnabled, "\(suffix): Add company should be enabled. \(screenSummary(app))")
+        add.tap()
+        let row = app.staticTexts[name]
+        for _ in 0..<4 where !row.exists { dragUp(app) }
+        for _ in 0..<8 where !row.exists { dragDown(app) }
+        XCTAssertTrue(
+            scrollUntilHittable(app, row, up: false, attempts: 8),
+            "\(suffix): missing added company \(name). \(screenSummary(app))"
+        )
+    }
+
+    private func enterPIN(_ app: XCUIApplication, _ value: String, again confirm: String? = nil, suffix: String) {
+        let pin = app.secureTextFields["PIN (6 numbers)"]
+        XCTAssertTrue(scrollUntilHittable(app, pin), "\(suffix): missing first PIN field")
+        pin.tap()
+        waitForKeyboard(app, field: pin)
+        app.typeText(value)
+        hideKeyboard(app)
+        let again = app.secureTextFields["Type the PIN again"]
+        XCTAssertTrue(scrollUntilHittable(app, again), "\(suffix): missing second PIN field")
+        again.tap()
+        waitForKeyboard(app, field: again)
+        app.typeText(confirm ?? value)
+        hideKeyboard(app)
+        let set = app.buttons["Set PIN"]
+        XCTAssertTrue(scrollUntilHittable(app, set), "\(suffix): missing Set PIN")
+        set.tap()
+    }
+
+    private func timeZoneName(_ identifier: String) -> String {
+        guard let zone = TimeZone(identifier: identifier) else { return identifier }
+        let locale = Locale(identifier: "en_US")
+        if let generic = zone.localizedName(for: .generic, locale: locale) { return generic }
+        if let standard = zone.localizedName(for: .standard, locale: locale) { return standard }
+        let part = identifier.split(separator: "/").last.map(String.init) ?? identifier
+        return part.replacingOccurrences(of: "_", with: " ")
+    }
+
+    private func setupPicker(_ app: XCUIApplication, id: String, label: String) -> XCUIElement {
+        let byId = app.descendants(matching: .any).matching(identifier: id).firstMatch
+        if byId.exists { return byId }
+        let predicate = NSPredicate(
+            format: "label == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
+            label,
+            label + ",",
+            label + " "
+        )
+        let byDatePicker = app.datePickers.matching(predicate).firstMatch
+        if byDatePicker.exists { return byDatePicker }
+        let byButton = app.buttons.matching(predicate).firstMatch
+        if byButton.exists { return byButton }
+        return app.descendants(matching: .any).matching(predicate).firstMatch
+    }
+
+    private func tapPicker(_ element: XCUIElement) {
+        let frame = element.frame
+        let x = frame.width > 100 ? min(0.5, 50 / frame.width) : 0.5
+        element.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).tap()
+    }
+
+    private func todayText() -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let components = calendar.dateComponents([.year, .month, .day], from: Date())
+        return String(
+            format: "%04d-%02d-%02d",
+            components.year ?? 0,
+            components.month ?? 0,
+            components.day ?? 0
+        )
+    }
+
+    private func mondayOpenTime() -> String {
+        var components = DateComponents()
+        components.year = 2026
+        components.month = 1
+        components.day = 5
+        components.hour = 10
+        components.minute = 0
+        let date = Calendar.current.date(from: components) ?? Date()
+        let formatter = ISO8601DateFormatter()
+        formatter.timeZone = TimeZone.current
+        return formatter.string(from: date)
+    }
+
+    // MARK: Start and step 1
+
+    func testStartConnectNoticeBackAndUseItOnItsOwn() {
+        let app = launch(["--setup-reset"])
+        XCTAssertTrue(waitForText(app, Words.startTitle))
+        let useButton = app.buttons["Use it on its own"]
+        let connectButton = app.buttons["Connect it to a system"]
+        XCTAssertTrue(useButton.waitForExistence(timeout: 3))
+        XCTAssertTrue(connectButton.exists)
+        XCTAssertGreaterThanOrEqual(useButton.frame.height, 43.5)
+        XCTAssertGreaterThanOrEqual(connectButton.frame.height, 43.5)
+
+        connectButton.tap()
+        XCTAssertTrue(waitForText(app, Words.connectNotice))
+        XCTAssertFalse(app.buttons["Use it on its own"].exists)
+        let back = app.buttons["Back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 3))
+        XCTAssertGreaterThanOrEqual(back.frame.height, 43.5)
+        back.tap()
+        XCTAssertTrue(waitForText(app, Words.startTitle))
+
+        XCTAssertTrue(useButton.waitForExistence(timeout: 3))
+        useButton.tap()
+        XCTAssertTrue(waitForText(app, Words.nameTitle))
+        XCTAssertTrue(waitForText(app, "Step 1 of 3"))
+        XCTAssertTrue(app.textFields["Building name (needed)"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Continue"].isEnabled)
+        XCTAssertGreaterThanOrEqual(app.buttons["Continue"].frame.height, 43.5)
+        XCTAssertGreaterThanOrEqual(app.buttons["Back"].frame.height, 43.5)
+        XCTAssertFalse(app.staticTexts["Building name (needed)"].exists)
+        XCTAssertTrue(app.buttons["Time zone"].exists)
+        let color = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Color")).firstMatch
+        XCTAssertTrue(color.exists)
+    }
+
+    func testStepOneTimeZoneIsThisiPadAndSearchable() {
+        let app = launch(["--setup-reset"])
+        openStepOne(app)
+        let timeZone = app.buttons["Time zone"]
+        XCTAssertTrue(timeZone.waitForExistence(timeout: 3))
+        XCTAssertEqual(timeZone.value as? String, timeZoneName(TimeZone.current.identifier))
+        XCTAssertGreaterThanOrEqual(timeZone.frame.height, 43.5)
+
+        timeZone.tap()
+        XCTAssertTrue(waitForText(app, "Choose a time zone"))
+        let search = app.textFields["Search time zones"]
+        XCTAssertTrue(search.waitForExistence(timeout: 3))
+        search.tap()
+        app.typeText("Auckland")
+        let choice = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Auckland")).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 3), "missing Auckland time zone")
+        XCTAssertGreaterThanOrEqual(choice.frame.height, 43.5)
+        choice.tap()
+
+        XCTAssertTrue(timeZone.waitForExistence(timeout: 3))
+        XCTAssertTrue(waitForValue(timeZone, timeZoneName("Pacific/Auckland")))
+    }
+
+    func testStepOneKeyboardKeepsFieldAndContinueVisible() {
+        for (suffix, orientation, _) in orientations {
+            let app = launch(["--setup-reset"], orientation: orientation)
+            openStepOne(app)
+            let field = app.textFields["Building name (needed)"]
+            XCTAssertTrue(field.waitForExistence(timeout: 3), "\(suffix): missing name field")
+            field.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "\(suffix): keyboard did not open")
+            app.typeText(Sample.building)
+            let window = app.windows.firstMatch.frame
+            let keyboard = app.keyboards.firstMatch.frame
+            let go = app.buttons["Continue"]
+            XCTAssertTrue(go.exists, "\(suffix): missing Continue")
+            XCTAssertTrue(go.isEnabled, "\(suffix): Continue should be enabled")
+            for (label, element) in [("field", field), ("Continue", go)] {
+                let frame = element.frame
+                XCTAssertTrue(frame.intersects(window), "\(suffix): \(label) is off screen")
+                XCTAssertFalse(frame.intersects(keyboard), "\(suffix): \(label) is under the keyboard")
+                XCTAssertLessThanOrEqual(frame.maxY, keyboard.minY + 1, "\(suffix): \(label) is below the keyboard")
+            }
+            XCTAssertEqual(field.value as? String, Sample.building)
+            go.tap()
+            XCTAssertTrue(waitForText(app, Words.bellsTitle, timeout: 5), "\(suffix): Continue did not go on")
+            app.terminate()
+        }
+    }
+
+    func testNameIsSavedAndRelaunchGoesToStepTwo() {
+        let app = launch(["--setup-reset"])
+        openStepOne(app)
+        let field = app.textFields["Building name (needed)"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        app.typeText(Sample.building)
+        Thread.sleep(forTimeInterval: 1.0)
+        app.terminate()
+
+        let relaunched = launch([])
+        XCTAssertTrue(waitForText(relaunched, Words.bellsTitle, timeout: 5))
+        XCTAssertFalse(relaunched.staticTexts[Words.startTitle].exists)
+        relaunched.buttons["Back"].tap()
+        XCTAssertTrue(waitForText(relaunched, Words.nameTitle))
+        XCTAssertEqual(relaunched.textFields["Building name (needed)"].value as? String, Sample.building)
+    }
+
+    // MARK: Bells and companies
+
+    func testBellProblemsUsePlainWordsAndClearThePassword() {
+        let problems: [(mode: String, message: String)] = [
+            ("wrong-password", Words.wrongPassword),
+            ("locked", Words.locked),
+            ("none", Words.noneFound),
+            ("denied", Words.denied),
+        ]
+        for problem in problems {
+            let app = launch(["--setup-reset", "--finder", problem.mode])
+            goToStepTwo(app, suffix: problem.mode)
+            let emptyValue = findBells(app, suffix: problem.mode)
+            XCTAssertTrue(
+                waitForText(app, problem.message, timeout: 5),
+                "\(problem.mode): missing \(problem.message). \(screenSummary(app))"
+            )
+            let password = app.secureTextFields["Bell account password"]
+            XCTAssertTrue(password.waitForExistence(timeout: 3), "\(problem.mode): password field should stay")
+            XCTAssertEqual(
+                password.value as? String ?? "",
+                emptyValue ?? "",
+                "\(problem.mode): typed password should be cleared"
+            )
+            XCTAssertFalse(app.buttons["Test Bell A"].exists, "\(problem.mode): should not list bells")
+            XCTAssertTrue(app.buttons["Skip bells for now"].exists, "\(problem.mode): missing skip button")
+            app.terminate()
+        }
+    }
+
+    func testBellsFoundTestSkipAndCompanyBellMenu() {
+        let app = launch(["--setup-reset", "--finder", "three"])
+        goToStepTwo(app, suffix: "companies")
+        let emptyValue = findBells(app, suffix: "companies")
+        XCTAssertTrue(
+            waitForText(app, "Bell A", timeout: 5),
+            "companies: missing Bell A. \(screenSummary(app))"
+        )
+        let testA = app.buttons["Test Bell A"]
+        XCTAssertTrue(testA.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Test Bell B"].exists)
+        XCTAssertTrue(app.buttons["Test Bell C"].exists)
+        XCTAssertGreaterThanOrEqual(testA.frame.height, 43.5)
+        XCTAssertTrue(scrollUntilHittable(app, testA), "Test Bell A not reachable")
+        testA.tap()
+        XCTAssertTrue(waitForText(app, "It rang.", timeout: 5))
+        let password = app.secureTextFields["Bell account password"]
+        XCTAssertEqual(
+            password.value as? String ?? "",
+            emptyValue ?? "",
+            "Find bells should clear the typed password"
+        )
+
+        let skip = app.buttons["Skip bells for now"]
+        XCTAssertTrue(scrollUntilHittable(app, skip), "Skip bells not reachable")
+        skip.tap()
+        XCTAssertTrue(waitForText(app, "You can add bells later."))
+        XCTAssertFalse(app.buttons["Test Bell A"].exists)
+        let show = app.buttons["Show bells"]
+        XCTAssertTrue(show.waitForExistence(timeout: 3))
+        show.tap()
+        XCTAssertTrue(app.buttons["Test Bell A"].waitForExistence(timeout: 3))
+
+        addCompany(app, named: Sample.company, suffix: "companies")
+        XCTAssertTrue(app.staticTexts["No bell yet"].waitForExistence(timeout: 3))
+
+        let choose = app.buttons["Choose bell for \(Sample.company)"]
+        XCTAssertTrue(scrollUntilHittable(app, choose), "Choose bell not reachable")
+        XCTAssertEqual(choose.value as? String, "No bell yet")
+        choose.tap()
+        let bellA = app.buttons["Bell A"]
+        XCTAssertTrue(bellA.waitForExistence(timeout: 3))
+        bellA.tap()
+        XCTAssertTrue(waitForValue(choose, "Bell A"))
+
+        addCompany(app, named: Sample.companyTwo, suffix: "companies")
+        let chooseTwo = app.buttons["Choose bell for \(Sample.companyTwo)"]
+        XCTAssertTrue(scrollUntilHittable(app, chooseTwo), "Choose bell for second company not reachable")
+        chooseTwo.tap()
+        let used = app.buttons["Bell A (used by \(Sample.company))"]
+        XCTAssertTrue(used.waitForExistence(timeout: 3), "missing bell in-use label")
+        XCTAssertFalse(used.isEnabled, "a bell in use should not be selectable")
+        let bellB = app.buttons["Bell B"]
+        XCTAssertTrue(bellB.exists)
+        bellB.tap()
+        XCTAssertTrue(waitForValue(chooseTwo, "Bell B"))
+
+        let renames = app.buttons.matching(NSPredicate(format: "label == %@", "Rename"))
+        XCTAssertEqual(renames.count, 2)
+        let renameTwo = renames.element(boundBy: 1)
+        XCTAssertTrue(scrollUntilHittable(app, renameTwo), "Rename not reachable")
+        renameTwo.tap()
+        let renameField = app.textFields["Rename company"]
+        XCTAssertTrue(renameField.waitForExistence(timeout: 3))
+        replaceText(renameField, with: Sample.companyRenamed, app: app)
+        hideKeyboard(app)
+        let save = app.buttons["Save"]
+        XCTAssertTrue(scrollUntilHittable(app, save), "Save rename not reachable")
+        save.tap()
+        XCTAssertTrue(waitForText(app, Sample.companyRenamed))
+        XCTAssertFalse(app.staticTexts[Sample.companyTwo].exists)
+
+        let removes = app.buttons.matching(NSPredicate(format: "label == %@", "Remove"))
+        XCTAssertEqual(removes.count, 2)
+        let removeTwo = removes.element(boundBy: 1)
+        XCTAssertTrue(scrollUntilHittable(app, removeTwo), "Remove not reachable")
+        removeTwo.tap()
+        let alert = app.alerts["Remove \(Sample.companyRenamed)?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "missing remove confirmation")
+        XCTAssertTrue(alert.staticTexts["Their bell can be used by another company."].exists)
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(waitForText(app, Sample.companyRenamed), "Cancel should keep the company")
+
+        XCTAssertTrue(scrollUntilHittable(app, removeTwo), "Remove not reachable after cancel")
+        removeTwo.tap()
+        let again = app.alerts["Remove \(Sample.companyRenamed)?"]
+        XCTAssertTrue(again.waitForExistence(timeout: 3))
+        again.buttons["Remove"].tap()
+        XCTAssertFalse(
+            app.staticTexts[Sample.companyRenamed].waitForExistence(timeout: 1),
+            "Remove should delete the company after one confirmation"
+        )
+        XCTAssertTrue(app.staticTexts[Sample.company].exists)
+    }
+
+    func testThreeHundredCompaniesOpenAtTheHoursStep() {
+        let app = launch(["--setup-reset", "--setup-companies", "300"])
+        XCTAssertTrue(waitForText(app, Words.hoursTitle, timeout: 5))
+        app.buttons["Back"].tap()
+        XCTAssertTrue(waitForText(app, Words.bellsTitle))
+        XCTAssertTrue(app.staticTexts[Sample.company].waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForAny(app, "No bell yet"))
+    }
+
+    // MARK: Hours, PIN and finish
+
+    func testHoursClosedDatesPINAndReady() {
+        let app = launch(["--setup-reset", "--setup-companies", "1"])
+        XCTAssertTrue(waitForText(app, Words.hoursTitle, timeout: 5))
+        let finish = app.buttons["Finish"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 3))
+        XCTAssertFalse(finish.isEnabled)
+        XCTAssertFalse(app.staticTexts["Monday 9:00 to 17:00"].exists, "offered hours are not saved yet")
+
+        let offer = app.buttons["Add Monday, 9:00 to 17:00"]
+        XCTAssertTrue(offer.waitForExistence(timeout: 3))
+        XCTAssertGreaterThanOrEqual(offer.frame.height, 43.5)
+        offer.tap()
+        XCTAssertTrue(waitForText(app, "Monday 9:00 to 17:00"))
+        XCTAssertFalse(app.buttons["Add Monday, 9:00 to 17:00"].exists)
+
+        let fromPicker = setupPicker(app, id: "setup-from", label: "From")
+        XCTAssertTrue(scrollUntilHittable(app, fromPicker), "from time picker not reachable")
+        XCTAssertGreaterThanOrEqual(fromPicker.frame.height, 43.5)
+        let toPicker = setupPicker(app, id: "setup-to", label: "To")
+        XCTAssertTrue(scrollUntilHittable(app, toPicker), "to time picker not reachable")
+        XCTAssertGreaterThanOrEqual(toPicker.frame.height, 43.5)
+
+        let closedPicker = setupPicker(app, id: "setup-closed-date", label: "Closed date")
+        XCTAssertTrue(scrollUntilHittable(app, closedPicker), "closed date picker not reachable")
+        XCTAssertGreaterThanOrEqual(closedPicker.frame.height, 43.5)
+        let addClosed = app.buttons["Add closed date"]
+        XCTAssertTrue(scrollUntilHittable(app, addClosed), "Add closed date not reachable")
+        addClosed.tap()
+        XCTAssertTrue(waitForText(app, todayText()))
+        XCTAssertTrue(scrollUntilHittable(app, addClosed), "Add closed date not reachable again")
+        addClosed.tap()
+        XCTAssertTrue(waitForText(app, "That date is already closed."))
+
+        enterPIN(app, "123456", suffix: "easy")
+        XCTAssertTrue(waitForText(app, "Choose 6 numbers that are harder to guess."))
+        enterPIN(app, "395827", again: "395828", suffix: "mismatch")
+        XCTAssertTrue(waitForText(app, "The two PINs do not match. Type the same 6 numbers twice."))
+        enterPIN(app, Sample.pin, suffix: "hours")
+        XCTAssertTrue(
+            waitForText(app, "PIN is set.", timeout: 5),
+            "hours: missing PIN is set. \(screenSummary(app))"
+        )
+
+        XCTAssertTrue(finish.waitForExistence(timeout: 3))
+        XCTAssertTrue(finish.isEnabled)
+        finish.tap()
+        XCTAssertTrue(waitForText(app, Words.readyTitle, timeout: 5))
+        for line in [
+            "To keep visitors in this app, turn on Guided Access in Settings > Accessibility.",
+            "Then triple-click the top button when the front door opens.",
+        ] {
+            XCTAssertTrue(app.staticTexts[line].exists, "missing Guided Access line: \(line)")
+        }
+        let open = app.buttons["Open the front door"]
+        XCTAssertTrue(open.waitForExistence(timeout: 3))
+        XCTAssertGreaterThanOrEqual(open.frame.height, 43.5)
+    }
+
+    func testEmptyiPadSetUpReachesVisitorScreenAndReopensThere() {
+        let time = mondayOpenTime()
+        let app = launch(["--setup-reset", "--finder", "three", "--time", time])
+        XCTAssertTrue(waitForText(app, Words.startTitle))
+        app.buttons["Use it on its own"].tap()
+        XCTAssertTrue(waitForText(app, Words.nameTitle))
+        let name = app.textFields["Building name (needed)"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        name.tap()
+        waitForKeyboard(app, field: name)
+        app.typeText(Sample.building)
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, Words.bellsTitle))
+
+        findBells(app, suffix: "visitor")
+        XCTAssertTrue(
+            waitForText(app, "Bell A", timeout: 5),
+            "visitor: missing Bell A. \(screenSummary(app))"
+        )
+        addCompany(app, named: Sample.company, whereToFind: Sample.whereToFind, suffix: "visitor")
+        let choose = app.buttons["Choose bell for \(Sample.company)"]
+        XCTAssertTrue(scrollUntilHittable(app, choose), "Choose bell not reachable")
+        choose.tap()
+        let bellA = app.buttons["Bell A"]
+        XCTAssertTrue(bellA.waitForExistence(timeout: 3))
+        bellA.tap()
+        XCTAssertTrue(waitForValue(choose, "Bell A"))
+        let next = app.buttons["Continue"]
+        XCTAssertTrue(next.waitForExistence(timeout: 3))
+        XCTAssertTrue(next.isEnabled)
+        next.tap()
+        XCTAssertTrue(waitForText(app, Words.hoursTitle), "missing hours step")
+
+        let offer = app.buttons["Add Monday, 9:00 to 17:00"]
+        XCTAssertTrue(offer.waitForExistence(timeout: 3))
+        offer.tap()
+        XCTAssertTrue(waitForText(app, "Monday 9:00 to 17:00"))
+        enterPIN(app, Sample.pin, suffix: "visitor")
+        XCTAssertTrue(
+            waitForText(app, "PIN is set.", timeout: 5),
+            "visitor: missing PIN is set. \(screenSummary(app))"
+        )
+        let finish = app.buttons["Finish"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 3))
+        XCTAssertTrue(finish.isEnabled)
+        finish.tap()
+        XCTAssertTrue(waitForText(app, Words.readyTitle, timeout: 5))
+        app.buttons["Open the front door"].tap()
+
+        XCTAssertTrue(waitForText(app, Words.visitorTitle, timeout: 8))
+        let card = app.buttons["Ring \(Sample.company), \(Sample.whereToFind)"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "missing company card on visitor screen")
+        app.terminate()
+
+        let relaunched = launch(["--time", time])
+        XCTAssertTrue(waitForText(relaunched, Words.visitorTitle, timeout: 8))
+        XCTAssertTrue(
+            relaunched.buttons["Ring \(Sample.company), \(Sample.whereToFind)"].waitForExistence(timeout: 5)
+        )
+        XCTAssertFalse(relaunched.staticTexts[Words.startTitle].exists)
+    }
+
+    // MARK: Screenshots
+
+    func testScreenshotSetupJourney() {
+        for (suffix, orientation, _) in orientations {
+            let app = launch(["--setup-reset", "--finder", "three"], orientation: orientation)
+            openStepOne(app)
+            XCTAssertTrue(app.textFields["Building name (needed)"].waitForExistence(timeout: 3))
+            attachScreenshot(app, named: "setup-name-look-\(suffix)")
+
+            let name = app.textFields["Building name (needed)"]
+            name.tap()
+            waitForKeyboard(app, field: name)
+            app.typeText(Sample.building)
+            app.buttons["Continue"].tap()
+            XCTAssertTrue(waitForText(app, Words.bellsTitle))
+
+            findBells(app, suffix: suffix)
+            XCTAssertTrue(
+                waitForText(app, "Bell A", timeout: 5),
+                "\(suffix): missing Bell A. \(screenSummary(app))"
+            )
+            XCTAssertTrue(app.buttons["Test Bell A"].waitForExistence(timeout: 3))
+            XCTAssertTrue(scrollUntilHittable(app, app.buttons["Test Bell A"]), "\(suffix): bells not reachable")
+            attachScreenshot(app, named: "setup-bells-found-\(suffix)")
+
+            let bellMenu = app.buttons["Bell for this company"]
+            XCTAssertTrue(scrollUntilHittable(app, bellMenu), "\(suffix): bell menu not reachable")
+            bellMenu.tap()
+            let bellA = app.buttons["Bell A"]
+            XCTAssertTrue(bellA.waitForExistence(timeout: 3), "\(suffix): missing Bell A in menu")
+            bellA.tap()
+            addCompany(app, named: Sample.company, whereToFind: Sample.whereToFind, suffix: suffix)
+            addCompany(app, named: Sample.companyTwo, suffix: suffix)
+            XCTAssertTrue(app.staticTexts[Sample.company].waitForExistence(timeout: 3))
+            XCTAssertTrue(scrollUntilHittable(app, app.staticTexts["Companies"], up: false))
+            attachScreenshot(app, named: "setup-companies-\(suffix)")
+
+            let next = app.buttons["Continue"]
+            XCTAssertTrue(next.waitForExistence(timeout: 3))
+            XCTAssertTrue(next.isEnabled)
+            next.tap()
+            XCTAssertTrue(waitForText(app, Words.hoursTitle), "\(suffix): missing hours step")
+
+            let offer = app.buttons["Add Monday, 9:00 to 17:00"]
+            XCTAssertTrue(offer.waitForExistence(timeout: 3))
+            offer.tap()
+            XCTAssertTrue(waitForText(app, "Monday 9:00 to 17:00"))
+            let tuesday = app.buttons["Add Tuesday, 9:00 to 17:00"]
+            if tuesday.exists, tuesday.isHittable {
+                tuesday.tap()
+                XCTAssertTrue(waitForText(app, "Tuesday 9:00 to 17:00"))
+            }
+            XCTAssertTrue(
+                scrollUntilHittable(app, app.staticTexts["Monday 9:00 to 17:00"]),
+                "\(suffix): saved hours not reachable"
+            )
+            attachScreenshot(app, named: "setup-hours-\(suffix)")
+
+            let pin = app.secureTextFields["PIN (6 numbers)"]
+            XCTAssertTrue(scrollUntilHittable(app, pin), "\(suffix): PIN field not reachable")
+            attachScreenshot(app, named: "setup-pin-\(suffix)")
+
+            enterPIN(app, Sample.pin, suffix: suffix)
+            XCTAssertTrue(waitForText(app, "PIN is set.", timeout: 5))
+            let finish = app.buttons["Finish"]
+            XCTAssertTrue(finish.waitForExistence(timeout: 3))
+            XCTAssertTrue(finish.isEnabled)
+            finish.tap()
+            XCTAssertTrue(waitForText(app, Words.readyTitle, timeout: 5))
+            XCTAssertTrue(app.buttons["Open the front door"].waitForExistence(timeout: 3))
+            attachScreenshot(app, named: "setup-ready-\(suffix)")
+            app.terminate()
+        }
+    }
+
+    func testScreenshotSetupPickers() {
+        for (suffix, orientation, _) in orientations {
+            let timeApp = launch(["--setup-reset", "--setup-companies", "1"], orientation: orientation)
+            XCTAssertTrue(waitForText(timeApp, Words.hoursTitle), "\(suffix): missing hours step")
+            let from = setupPicker(timeApp, id: "setup-from", label: "From")
+            XCTAssertTrue(scrollUntilHittable(timeApp, from), "\(suffix): From picker not reachable")
+            XCTAssertTrue(scrollAboveFooter(timeApp, from), "\(suffix): From picker is under the footer")
+            tapPicker(from)
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(waitForText(timeApp, Words.hoursTitle), "\(suffix): left the hours step")
+            attachScreenshot(timeApp, named: "setup-time-picker-\(suffix)")
+            timeApp.terminate()
+
+            let dateApp = launch(["--setup-reset", "--setup-companies", "1"], orientation: orientation)
+            XCTAssertTrue(waitForText(dateApp, Words.hoursTitle), "\(suffix): missing hours step")
+            let closed = setupPicker(dateApp, id: "setup-closed-date", label: "Closed date")
+            XCTAssertTrue(scrollUntilHittable(dateApp, closed), "\(suffix): closed date picker not reachable")
+            XCTAssertTrue(scrollAboveFooter(dateApp, closed), "\(suffix): closed date picker is under the footer")
+            tapPicker(closed)
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(waitForText(dateApp, Words.hoursTitle), "\(suffix): left the hours step")
+            attachScreenshot(dateApp, named: "setup-closed-date-picker-\(suffix)")
+            dateApp.terminate()
+        }
+    }
+
+    func testScreenshotBellProblems() {
+        let problems: [(name: String, mode: String, message: String)] = [
+            ("locked", "locked", Words.locked),
+            ("none", "none", Words.noneFound),
+        ]
+        for (suffix, orientation, _) in orientations {
+            for problem in problems {
+                let app = launch(["--setup-reset", "--finder", problem.mode], orientation: orientation)
+                goToStepTwo(app, suffix: "\(problem.name)-\(suffix)")
+                findBells(app, suffix: "\(problem.name)-\(suffix)")
+                XCTAssertTrue(
+                    waitForText(app, problem.message, timeout: 5),
+                    "\(problem.name)-\(suffix): missing message. \(screenSummary(app))"
+                )
+                attachScreenshot(app, named: "setup-bells-\(problem.name)-\(suffix)")
+                app.terminate()
+            }
+        }
+    }
+}

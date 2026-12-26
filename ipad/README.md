@@ -1,7 +1,10 @@
 # Open Front Bell for iPad
 
-The visitor app around `FrontBellCore`. It works on its own with sample companies
-and a pretend bell: no set-up screens, no real bell and no connection yet.
+The app around `FrontBellCore`. On first launch it shows the set-up screens:
+name and look, the bell account and companies, opening hours and a PIN. A
+finished set-up opens the visitor screens and rings the saved bells. Debug
+builds can also run the sample companies with a pretend bell through
+`--samples`.
 
 ## Build and test
 
@@ -18,6 +21,9 @@ Screenshots from the interface tests are written to `ipad/shots/` (ignored by gi
 `first`, `ringing`, `coming`, `no-answer`, `bell-problem`, `closed`, `setup-start`,
 `one`, `four`, `eight`, `twelve`, `thirty`, `find` and `find-nothing` upright and
 sideways, plus `first-accessibility-upright` and `thirty-accessibility-upright`.
+The set-up screens add `setup-name-look`, `setup-bells-found`, `setup-bells-locked`,
+`setup-bells-none`, `setup-companies`, `setup-hours`, `setup-pin`, `setup-ready`,
+`setup-time-picker` and `setup-closed-date-picker`, upright and sideways.
 The details screens add `ringing-details`, `details-keyboard`, `details-sent`,
 `details-waiting`, `details-could-not-save`, `no-answer-details`,
 `details-after-hours` and `ringing-no-details`, upright and sideways.
@@ -25,7 +31,8 @@ The details screens add `ringing-details`, `details-keyboard`, `details-sent`,
 ## Trying the samples
 
 A debug build started with `--samples` uses Harbour House and its six companies,
-and a pretend bell. Without `--samples` the app shows the plain start screen.
+and a pretend bell. Without `--samples` the app runs the set-up screens and then
+the visitor screens for the saved set-up.
 
 | Launch argument | What it does |
 |---|---|
@@ -35,12 +42,16 @@ and a pretend bell. Without `--samples` the app shows the plain start screen.
 | `--answer coming\|cannot-come\|waiting` | Add a pretend connected system with this answer. |
 | `--wait <seconds>` | Make the ring wait take this many real seconds (for tests). |
 | `--time <ISO8601>` | Start the door clock at a fixed time, e.g. `2026-01-04T20:41:00Z`. |
+| `--setup-reset` | Forget the saved set-up and start at the first set-up screen (debug builds only). |
+| `--finder three\|none\|locked\|wrong-password\|denied` | What the pretend bell finder answers (debug builds only). `three` finds Bell A, Bell B and Bell C; `denied` pretends local network access was refused. |
+| `--setup-companies <1-300>` | Save a ready set-up with this many sample companies, so the app opens at the opening hours step or later (debug builds only). |
 | `--details` | Connect the samples, turn details on and use a pretend details sender that answers ok (debug builds only). |
 | `--details-sender ok\|slow\|down` | Choose how the pretend details sender answers, also turning details on (debug builds only). `slow` waits two seconds; `down` leaves details waiting. |
 | `--details-queue full` | Fill the details queue with 200 sample entries first, also turning details on (debug builds only), so the next Send says it could not save. |
 
-Samples exist only in debug builds. A release build has no way to reach them and
-starts on the plain start screen.
+Samples and pretend finder results exist only in debug builds. A release build
+has no way to reach them: it starts at the saved set-up step, or on the visitor
+screens when the set-up is finished.
 
 ## Layout
 

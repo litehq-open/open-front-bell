@@ -437,10 +437,12 @@ final class VisitorScreensUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts[Words.firstTitle].exists)
     }
 
-    func testSetupStartWithoutSamplesHasNoButtons() {
-        let app = launch([])
+    func testSetupStartWithoutSamplesHasOnlyTheTwoChoices() {
+        let app = launch(["--setup-reset"])
         XCTAssertTrue(waitForText(app, Words.setup))
-        XCTAssertEqual(app.buttons.count, 0)
+        XCTAssertEqual(app.buttons.count, 2)
+        XCTAssertTrue(app.buttons["Use it on its own"].exists)
+        XCTAssertTrue(app.buttons["Connect it to a system"].exists)
         XCTAssertFalse(app.staticTexts[Words.firstTitle].exists)
         XCTAssertFalse(app.staticTexts["Harbour House"].exists)
     }
@@ -648,7 +650,7 @@ final class VisitorScreensUITests: XCTestCase {
     }
 
     func testScreenshotSetupStart() {
-        capture("setup-start", arguments: [], title: Words.setup)
+        capture("setup-start", arguments: ["--setup-reset"], title: Words.setup)
     }
 
     func testScreenshotOne() {
