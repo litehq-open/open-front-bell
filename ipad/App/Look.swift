@@ -78,6 +78,16 @@ enum Look {
         return rgb
     }
 
+    /// The least contrast text or a symbol needs on its background.
+    static let minimumContrast: Double = 4.5
+
+    /// The owner colour for text or a symbol on white: the owner colour when it has at least
+    /// 4.5 to 1 contrast on white, otherwise the normal text colour.
+    static func readableOnWhiteRGB(onOwnerHex hex: String?) -> RGB {
+        let owner = ownerRGB(hex)
+        return owner.contrast(with: whiteRGB) >= minimumContrast ? owner : textRGB
+    }
+
     /// White or black text on the owner colour, whichever contrasts more. White wins a tie.
     static func readableTextColor(onOwnerHex hex: String?) -> RGB {
         let owner = ownerRGB(hex)
@@ -146,18 +156,21 @@ enum Look {
     }
 }
 
-/// The owner colour and the text colour that reads on it.
+/// The owner colour, the text colour that reads on it, and the owner colour that reads on white.
 struct Theme: Equatable, Sendable {
     let ownerRGB: RGB
     let onOwnerRGB: RGB
+    let onCardRGB: RGB
 
     init(hex: String?) {
         ownerRGB = Look.ownerRGB(hex)
         onOwnerRGB = Look.readableTextColor(onOwnerHex: hex)
+        onCardRGB = Look.readableOnWhiteRGB(onOwnerHex: hex)
     }
 
     var owner: Color { ownerRGB.color }
     var onOwner: Color { onOwnerRGB.color }
+    var onCard: Color { onCardRGB.color }
 }
 
 /// The text sizes in the design. Each one scales with the iPad's text size.

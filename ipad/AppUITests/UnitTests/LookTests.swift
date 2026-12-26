@@ -17,6 +17,22 @@ struct LookTests {
         #expect(Look.readableTextColor(onOwnerHex: "#000000") == Look.whiteRGB)
     }
 
+    @Test func paleOwnerColorUsesTextColorOnWhite() {
+        let pale = Theme(hex: "#FFFF00")
+        #expect(pale.onCardRGB == Look.textRGB)
+        #expect(Look.readableOnWhiteRGB(onOwnerHex: "#FFFF00") == Look.textRGB)
+        #expect(RGB(hex: "#FFFF00")!.contrast(with: Look.whiteRGB) < 4.5)
+    }
+
+    @Test func darkOwnerColorUsesOwnerColorOnWhite() {
+        let green = Theme(hex: "#0F6B4C")
+        #expect(green.onCardRGB == Look.defaultOwnerRGB)
+        #expect(Look.readableOnWhiteRGB(onOwnerHex: "#0F6B4C") == Look.defaultOwnerRGB)
+        #expect(Look.defaultOwnerRGB.contrast(with: Look.whiteRGB) >= 4.5)
+        #expect(Theme(hex: nil).onCardRGB == Look.defaultOwnerRGB)
+        #expect(Theme(hex: "nope").onCardRGB == Look.defaultOwnerRGB)
+    }
+
     @Test func everyGrayAndCubeColorGetsAtLeastFourPointFiveToOne() {
         for step in 0...255 {
             let hex = String(format: "#%02X%02X%02X", step, step, step)
