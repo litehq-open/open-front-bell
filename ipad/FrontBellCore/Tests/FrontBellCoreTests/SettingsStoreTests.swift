@@ -24,6 +24,23 @@ private func badSettings() -> [String] {
     ]
 }
 
+@Test func settingsStoreAcceptsUnknownMostShownAndBadCommonCompanyIds() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = SettingsStore(directory: directory)
+    let companies = (1...10).map { #"{"id":"c\#($0)","name":"Company \#($0)"}"# }.joined(separator: ",")
+    let json = """
+    {"building_name":"Harbour House","time_zone":"Pacific/Auckland","hours":[{"day":"mon","from":"08:00","to":"17:00"}],
+     "most_shown":5,"common_company_ids":["c1","missing","c1","c2","c3","c4","c5","c6","c7","c8","c9",""],
+     "companies":[\(companies)]}
+    """
+    let client = try settingsClient(FakeTransport { _ in reply(200, json: json) })
+    let loaded = try await store.refresh(using: client)
+    #expect(loaded?.buildingName == "Harbour House")
+    #expect(loaded?.shownLimit == 12)
+    #expect(loaded?.commonCompanies.map(\.id) == ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8"])
+}
+
 @Test func settingsStoreKeepsLastGoodCopyOnDisk() async throws {
     let directory = temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }

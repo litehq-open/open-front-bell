@@ -110,21 +110,32 @@ private func text(_ length: Int) -> String {
 @Test func mostShownLimit() {
     for value in [4, 6, 8, 12] {
         #expect(valid(base(mostShown: value)), "\(value)")
+        #expect(base(mostShown: value).shownLimit == value)
     }
     for value in [-1, 0, 3, 5, 7, 9, 13, 24] {
-        #expect(!valid(base(mostShown: value)), "\(value)")
+        let settings = base(mostShown: value)
+        #expect(valid(settings), "\(value)")
+        #expect(settings.shownLimit == 12, "\(value)")
     }
 }
 
 @Test func commonCompanyIdsLimit() {
     let eight = (1...8).map { "company-\($0)" }
     #expect(valid(base(commonCompanyIDs: eight)))
-    #expect(!valid(base(commonCompanyIDs: eight + ["company-9"])))
-    #expect(!valid(base(commonCompanyIDs: ["a", "b", "a"])))
-    #expect(!valid(base(commonCompanyIDs: [""])))
-    #expect(!valid(base(commonCompanyIDs: [text(81)])))
+    #expect(valid(base(commonCompanyIDs: eight + ["company-9"])))
+    #expect(valid(base(commonCompanyIDs: ["a", "b", "a"])))
+    #expect(valid(base(commonCompanyIDs: [""])))
+    #expect(valid(base(commonCompanyIDs: [text(81)])))
     #expect(valid(base(commonCompanyIDs: ["not-in-companies", text(80)])))
     #expect(valid(base(commonCompanyIDs: [])))
+}
+
+@Test func commonCompanyIdsDropRepeatsUnknownsAndKeepTheFirstEight() {
+    let companies = (1...10).map { Company(id: "c\($0)", name: "Company \($0)") }
+    let ids = ["c1", "missing", "c1", "", text(81)] + (2...10).map { "c\($0)" }
+    let settings = base(commonCompanyIDs: ids, companies: companies)
+    #expect(valid(settings))
+    #expect(settings.commonCompanies.map(\.id) == ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8"])
 }
 
 @Test func companyLimits() {
