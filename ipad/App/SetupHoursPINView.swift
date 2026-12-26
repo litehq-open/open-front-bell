@@ -8,18 +8,15 @@ struct SetupHoursPINView: View {
     let flow: SetupFlow
 
     private enum Field: Hashable {
-        case from
-        case to
-        case closedDate
         case pin
         case pinAgain
     }
 
     @FocusState private var focused: Field?
     @State private var selectedDay: Weekday = .mon
-    @State private var fromText = "09:00"
-    @State private var toText = "17:00"
-    @State private var closedDateText = ""
+    @State private var fromDate = SetupHoursPINView.defaultTime(hour: 9, minute: 0)
+    @State private var toDate = SetupHoursPINView.defaultTime(hour: 17, minute: 0)
+    @State private var closedDate = Date()
     @State private var pinText = ""
     @State private var pinAgain = ""
     @State private var pinMessage: String?
@@ -116,26 +113,34 @@ struct SetupHoursPINView: View {
                 }
 
                 HStack(alignment: .top, spacing: Look.buttonSpacing) {
-                    SetupLabeledField("From", focused: focused == .from) {
-                        TextField("", text: $fromText)
-                            .keyboardType(.numbersAndPunctuation)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                            .focused($focused, equals: .from)
-                            .accessibilityLabel("From")
+                    SetupLabeledField("From", focused: false) {
+                        DatePicker(
+                            "From",
+                            selection: $fromDate,
+                            displayedComponents: .hourAndMinute
+                        )
+                        .labelsHidden()
+                        .datePickerStyle(.compact)
+                        .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight, alignment: .leading)
+                        .accessibilityLabel("From")
                     }
-                    SetupLabeledField("To", focused: focused == .to) {
-                        TextField("", text: $toText)
-                            .keyboardType(.numbersAndPunctuation)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                            .focused($focused, equals: .to)
-                            .accessibilityLabel("To")
+                    SetupLabeledField("To", focused: false) {
+                        DatePicker(
+                            "To",
+                            selection: $toDate,
+                            displayedComponents: .hourAndMinute
+                        )
+                        .labelsHidden()
+                        .datePickerStyle(.compact)
+                        .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight, alignment: .leading)
+                        .accessibilityLabel("To")
                     }
                 }
 
                 Button("Add time") {
-                    actionMessage = flow.addHours(day: selectedDay, from: fromText, to: toText)?.message
+                    let from = SetupFieldValues.timeText(from: fromDate)
+                    let to = SetupFieldValues.timeText(from: toDate)
+                    actionMessage = flow.addHours(day: selectedDay, from: from, to: to)?.message
                 }
                 .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
             }
@@ -184,27 +189,23 @@ struct SetupHoursPINView: View {
                 .lookFont(.companyName)
                 .foregroundStyle(Look.text)
                 .accessibilityAddTraits(.isHeader)
-            Text("Add dates when the door is closed all day. Use YYYY-MM-DD.")
+            Text("Add dates when the door is closed all day.")
                 .lookFont(.body)
                 .foregroundStyle(Look.secondText)
                 .fixedSize(horizontal: false, vertical: true)
 
-            SetupLabeledField("Closed date (YYYY-MM-DD)", focused: focused == .closedDate) {
-                TextField("", text: $closedDateText)
-                    .keyboardType(.numbersAndPunctuation)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .focused($focused, equals: .closedDate)
-                    .accessibilityLabel("Closed date (YYYY-MM-DD)")
+            SetupLabeledField("Closed date", focused: false) {
+                DatePicker("Closed date", selection: $closedDate, displayedComponents: .date)
+                    .labelsHidden()
+                    .datePickerStyle(.compact)
+                    .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight, alignment: .leading)
+                    .accessibilityLabel("Closed date")
             }
 
             Button("Add closed date") {
-                let problem = flow.addClosedDate(closedDateText)
-                actionMessage = problem?.message
-                if problem == nil { closedDateText = "" }
+                actionMessage = flow.addClosedDate(SetupFieldValues.dateText(from: closedDate))?.message
             }
             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
-            .disabled(closedDateText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
             if !flow.setup.closedDates.isEmpty {
                 LazyVStack(alignment: .leading, spacing: Look.listSpacing) {
@@ -294,6 +295,10 @@ struct SetupHoursPINView: View {
     }
 
     // MARK: Words
+
+    private static func defaultTime(hour: Int, minute: Int) -> Date {
+        Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
+    }
 
     private func weekdayName(_ day: Weekday) -> String {
         switch day {

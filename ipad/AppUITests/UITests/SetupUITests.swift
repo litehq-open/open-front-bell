@@ -378,6 +378,18 @@ final class SetupUITests: XCTestCase {
         return part.replacingOccurrences(of: "_", with: " ")
     }
 
+    private func todayText() -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let components = calendar.dateComponents([.year, .month, .day], from: Date())
+        return String(
+            format: "%04d-%02d-%02d",
+            components.year ?? 0,
+            components.month ?? 0,
+            components.day ?? 0
+        )
+    }
+
     private func mondayOpenTime() -> String {
         var components = DateComponents()
         components.year = 2026
@@ -645,22 +657,23 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(waitForText(app, "Monday 9:00 to 17:00"))
         XCTAssertFalse(app.buttons["Add Monday, 9:00 to 17:00"].exists)
 
-        let closedField = app.textFields["Closed date (YYYY-MM-DD)"]
-        XCTAssertTrue(scrollUntilHittable(app, closedField), "closed date field not reachable")
-        closedField.tap()
-        app.typeText("bad")
-        hideKeyboard(app)
+        let fromPicker = app.datePickers["From"]
+        XCTAssertTrue(scrollUntilHittable(app, fromPicker), "from time picker not reachable")
+        XCTAssertGreaterThanOrEqual(fromPicker.frame.height, 43.5)
+        let toPicker = app.datePickers["To"]
+        XCTAssertTrue(scrollUntilHittable(app, toPicker), "to time picker not reachable")
+        XCTAssertGreaterThanOrEqual(toPicker.frame.height, 43.5)
+
+        let closedPicker = app.datePickers["Closed date"]
+        XCTAssertTrue(scrollUntilHittable(app, closedPicker), "closed date picker not reachable")
+        XCTAssertGreaterThanOrEqual(closedPicker.frame.height, 43.5)
         let addClosed = app.buttons["Add closed date"]
         XCTAssertTrue(scrollUntilHittable(app, addClosed), "Add closed date not reachable")
         addClosed.tap()
-        XCTAssertTrue(waitForText(app, "Type the date as YYYY-MM-DD."))
-
-        XCTAssertTrue(scrollUntilHittable(app, closedField, up: false) || scrollUntilHittable(app, closedField))
-        replaceText(closedField, with: "2027-01-01", app: app)
-        hideKeyboard(app)
+        XCTAssertTrue(waitForText(app, todayText()))
         XCTAssertTrue(scrollUntilHittable(app, addClosed), "Add closed date not reachable again")
         addClosed.tap()
-        XCTAssertTrue(waitForText(app, "2027-01-01"))
+        XCTAssertTrue(waitForText(app, "That date is already closed."))
 
         enterPIN(app, "123456", suffix: "easy")
         XCTAssertTrue(waitForText(app, "Choose 6 numbers that are harder to guess."))
