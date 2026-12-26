@@ -199,6 +199,21 @@ final class SetupUITests: XCTestCase {
         return clearOfKeyboard(app, element)
     }
 
+    private func scrollAboveFooter(_ app: XCUIApplication, _ element: XCUIElement) -> Bool {
+        for _ in 0..<8 {
+            guard element.exists, element.isHittable else { return false }
+            let back = app.buttons["Back"]
+            let footerTop = back.exists ? back.frame.minY : app.windows.firstMatch.frame.maxY
+            if element.frame.maxY <= footerTop - 20 { return true }
+            dragUp(app)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        guard element.exists, element.isHittable else { return false }
+        let back = app.buttons["Back"]
+        let footerTop = back.exists ? back.frame.minY : app.windows.firstMatch.frame.maxY
+        return element.frame.maxY <= footerTop - 20
+    }
+
     private func waitForValue(_ element: XCUIElement, _ expected: String, timeout: TimeInterval = 3) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -865,8 +880,10 @@ final class SetupUITests: XCTestCase {
             XCTAssertTrue(waitForText(timeApp, Words.hoursTitle), "\(suffix): missing hours step")
             let from = setupPicker(timeApp, id: "setup-from", label: "From")
             XCTAssertTrue(scrollUntilHittable(timeApp, from), "\(suffix): From picker not reachable")
+            XCTAssertTrue(scrollAboveFooter(timeApp, from), "\(suffix): From picker is under the footer")
             tapPicker(from)
             Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(waitForText(timeApp, Words.hoursTitle), "\(suffix): left the hours step")
             attachScreenshot(timeApp, named: "setup-time-picker-\(suffix)")
             timeApp.terminate()
 
@@ -874,8 +891,10 @@ final class SetupUITests: XCTestCase {
             XCTAssertTrue(waitForText(dateApp, Words.hoursTitle), "\(suffix): missing hours step")
             let closed = setupPicker(dateApp, id: "setup-closed-date", label: "Closed date")
             XCTAssertTrue(scrollUntilHittable(dateApp, closed), "\(suffix): closed date picker not reachable")
+            XCTAssertTrue(scrollAboveFooter(dateApp, closed), "\(suffix): closed date picker is under the footer")
             tapPicker(closed)
             Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(waitForText(dateApp, Words.hoursTitle), "\(suffix): left the hours step")
             attachScreenshot(dateApp, named: "setup-closed-date-picker-\(suffix)")
             dateApp.terminate()
         }

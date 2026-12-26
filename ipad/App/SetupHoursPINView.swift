@@ -356,8 +356,6 @@ private struct SetupPickerField: View {
         .accessibilityIdentifier(identifier)
         .popover(isPresented: $isShowing) {
             picker
-                .labelsHidden()
-                .padding()
                 .presentationCompactAdaptation(.popover)
         }
     }
@@ -368,9 +366,14 @@ private struct SetupPickerField: View {
         case .time:
             DatePicker(title, selection: $date, displayedComponents: .hourAndMinute)
                 .datePickerStyle(.wheel)
+                .labelsHidden()
+                .padding()
         case .date:
             DatePicker(title, selection: $date, displayedComponents: .date)
                 .datePickerStyle(.graphical)
+                .labelsHidden()
+                .frame(width: 360)
+                .padding()
         }
     }
 }
