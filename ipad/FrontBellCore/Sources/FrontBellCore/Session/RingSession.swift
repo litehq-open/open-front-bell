@@ -11,6 +11,11 @@ import Observation
     }
 
     public private(set) var state: State = .idle
+    /// The id of the ring in progress. Details left while it rings carry it.
+    public private(set) var currentRingID: UUID?
+    /// The details screens ask the session to wait before returning to First while
+    /// someone is typing or within 90 seconds of their last touch.
+    public var shouldHoldReturn: (() -> Bool)?
     private let bell: any BellRinging
     private let system: (any ConnectedSystem)?
     private let time: any TimeSource
@@ -47,6 +52,7 @@ import Observation
         stop()
         state = .idle
         currentCompany = nil
+        currentRingID = nil
         lastTap = nil // After Cancel, the right company must ring at the first tap.
     }
 
@@ -71,6 +77,7 @@ import Observation
 
         let token = generation
         let id = UUID()
+        currentRingID = id
         let deadline = now.addingTimeInterval(TimeInterval(waitSeconds))
         let rangAt = now
 
@@ -196,9 +203,18 @@ import Observation
         let newToken = generation
         returnWork = Task {
             do { try await time.sleep(for: .seconds(seconds)) } catch { return }
+            while true {
+                guard newToken == generation else { return }
+                if shouldHoldReturn?() == true {
+                    do { try await time.sleep(for: .seconds(1)) } catch { return }
+                    continue
+                }
+                break
+            }
             guard newToken == generation else { return }
             state = .idle
             currentCompany = nil
+            currentRingID = nil
         }
     }
 }
