@@ -17,18 +17,24 @@ public actor TapoRinger: BellRinging {
     public struct RingSettings: Sendable, Equatable {
         public var sound: String
         public var volume: TapoVolume
-        /// nil keeps ringing until `stop`; 0 rings once; positive rings for
-        /// that many seconds.
-        public var seconds: Int?
+        /// How long one press rings, 1 to 60 seconds. Always sent to the bell, so a bell can
+        /// never keep ringing because the iPad went away before it could say stop.
+        public var seconds: Int {
+            didSet { seconds = Self.allowed(seconds) }
+        }
+
+        public static let defaultSeconds = 10
+
+        private static func allowed(_ seconds: Int) -> Int { min(max(seconds, 1), 60) }
 
         public init(
             sound: String = "Doorbell Ring 1",
             volume: TapoVolume = .normal,
-            seconds: Int? = nil
+            seconds: Int = RingSettings.defaultSeconds
         ) {
             self.sound = sound
             self.volume = volume
-            self.seconds = seconds
+            self.seconds = Self.allowed(seconds)
         }
     }
 

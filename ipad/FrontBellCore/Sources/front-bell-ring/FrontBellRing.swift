@@ -181,8 +181,8 @@ private struct Command {
                     settings.volume = volume
                 case "--seconds":
                     let text = value()
-                    guard let seconds = Int(text), seconds >= 0 else {
-                        fputs("Seconds must be zero or more.\n", stderr)
+                    guard let seconds = Int(text), (1...60).contains(seconds) else {
+                        fputs("Seconds must be 1 to 60.\n", stderr)
                         exit(2)
                     }
                     settings.seconds = seconds

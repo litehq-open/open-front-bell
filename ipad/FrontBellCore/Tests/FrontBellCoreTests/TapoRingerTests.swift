@@ -46,7 +46,7 @@ struct TapoRingerTests {
         #expect(server.encryptedRequests == 1)
         #expect(server.playAttemptCount == 1)
         #expect(server.plays == [
-            PretendH100.PlayCall(sound: "Doorbell Ring 1", volume: "normal", seconds: nil),
+            PretendH100.PlayCall(sound: "Doorbell Ring 1", volume: "normal", seconds: 10),
         ])
         #expect(server.isInAlarm)
     }
@@ -362,4 +362,13 @@ struct TapoRingerTests {
             try await ringer.prepare(bellID: "missing-bell", timeout: 0.5)
         }
     }
+}
+
+@Test func ringSettingsNeverRingWithoutAnEnd() {
+    #expect(TapoRinger.RingSettings().seconds == 10)
+    #expect(TapoRinger.RingSettings(seconds: 0).seconds == 1)
+    #expect(TapoRinger.RingSettings(seconds: 600).seconds == 60)
+    var settings = TapoRinger.RingSettings()
+    settings.seconds = -5
+    #expect(settings.seconds == 1)
 }
