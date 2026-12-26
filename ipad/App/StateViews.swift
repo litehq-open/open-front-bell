@@ -131,7 +131,7 @@ struct RingingView: View {
         OwnerStateScreen(
             buildingName: buildingName,
             theme: theme,
-            symbol: "bell",
+            symbol: "bell.fill",
             title: RingingView.title(company: company),
             message: RingingView.message,
             pulses: true,
@@ -221,7 +221,7 @@ struct NoAnswerView: View {
         OwnerStateScreen(
             buildingName: buildingName,
             theme: theme,
-            symbol: "bell",
+            symbol: "bell.fill",
             title: NoAnswerView.title,
             message: NoAnswerView.message(company: company),
             pulses: false,
