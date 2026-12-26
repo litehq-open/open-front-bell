@@ -359,3 +359,33 @@ private func makeForm(
     #expect(details.email == "alex@example.com")
     #expect(details.message == "Please call tomorrow.")
 }
+
+@Test @MainActor func detailsFormForgetsWhatWasTypedOnceItIsSentOrWaiting() async {
+    for result in [DetailsSaveResult.sent, .waiting] {
+        let recorder = SaveRecorder()
+        await recorder.setResults([result])
+        let form = makeForm(clock: detailsClock(), recorder: recorder)
+        form.name = "Alex Reed"
+        form.phone = "021 000 0000"
+        form.email = "alex@example.com"
+        await form.send()
+        #expect(form.phase == (result == .sent ? .sent : .waiting))
+        #expect(form.name == "")
+        #expect(form.phone == "")
+        #expect(form.email == "")
+        #expect(await recorder.calls.count == 1)
+    }
+}
+
+@Test @MainActor func detailsFormLeftOpenWithTheCursorInAFieldNoLongerHoldsTheScreen() async {
+    let clock = detailsClock()
+    let form = makeForm(clock: clock, recorder: SaveRecorder())
+    form.setTyping(true)
+    form.name = "Alex Reed"
+    await settle()
+    #expect(form.holdsAutoReturn)
+    clock.advance(by: 90)
+    await settle()
+    #expect(form.name == "")
+    #expect(!form.holdsAutoReturn)
+}

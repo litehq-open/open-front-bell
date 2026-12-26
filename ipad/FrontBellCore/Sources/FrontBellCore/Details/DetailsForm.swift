@@ -243,20 +243,19 @@ public enum DetailsSaveResult: Equatable, Sendable {
         guard token == sendToken else { return }
         isSaving = false
         switch result {
-        case .sent: phase = .sent
-        case .waiting: phase = .waiting
+        case .sent:
+            forgetTyped()
+            phase = .sent
+        case .waiting:
+            forgetTyped()
+            phase = .waiting
         case .failed: phase = .couldNotSave
         }
     }
 
     /// Forgets everything typed and goes back to an empty form, unsent.
     public func clear() {
-        clearing = true
-        name = ""
-        phone = ""
-        email = ""
-        message = ""
-        clearing = false
+        forgetTyped()
         phase = .editing
         isTyping = false
         isSaving = false
@@ -328,14 +327,22 @@ public enum DetailsSaveResult: Equatable, Sendable {
         }
     }
 
-    private func idleClear() {
-        guard !clearing else { return }
+    /// Empties the fields without counting as a touch.
+    private func forgetTyped() {
         clearing = true
         name = ""
         phone = ""
         email = ""
         message = ""
         clearing = false
+    }
+
+    /// 90 seconds without a touch means the visitor has left, even when a field still has the
+    /// cursor. The typed words go, and the screen may return to First by itself again.
+    private func idleClear() {
+        guard !clearing else { return }
+        forgetTyped()
+        isTyping = false
         phase = .editing
         lastTouch = nil
         idleTask = nil
