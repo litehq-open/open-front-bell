@@ -480,7 +480,7 @@ struct CompanyCard: View {
                             Text("Ring")
                                 .lookFont(.cardAction)
                         }
-                        .foregroundStyle(theme.owner)
+                        .foregroundStyle(theme.onCard)
                         .fixedSize()
                     }
                 }
@@ -488,9 +488,7 @@ struct CompanyCard: View {
         }
         .buttonStyle(CardButtonStyle(theme: theme, enabled: enabled, height: height))
         .disabled(!enabled)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(Formatting.cardLabel(company, ringing: showsAction))
-        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -528,15 +526,13 @@ struct CompanyRow: View {
                         Text("Ring")
                             .lookFont(.cardAction)
                     }
-                    .foregroundStyle(theme.owner)
+                    .foregroundStyle(theme.onCard)
                     .fixedSize()
                 }
             }
         }
         .buttonStyle(ListRowButtonStyle(enabled: enabled))
         .disabled(!enabled)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(Formatting.cardLabel(company, ringing: showsAction))
-        .accessibilityAddTraits(.isButton)
     }
 }

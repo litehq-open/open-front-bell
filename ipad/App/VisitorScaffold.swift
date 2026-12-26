@@ -5,7 +5,7 @@ import FrontBellCore
 struct LogoView: View {
     let logoURL: URL?
     let buildingName: String
-    let owner: Color
+    let letterColor: Color
 
     var body: some View {
         Group {
@@ -30,7 +30,7 @@ struct LogoView: View {
             Rectangle().fill(Look.card)
             Text(initial)
                 .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(owner)
+                .foregroundStyle(letterColor)
         }
     }
 
@@ -100,7 +100,7 @@ struct VisitorHeader: View {
 
     private var topRow: some View {
         HStack(alignment: .center, spacing: 12) {
-            LogoView(logoURL: logoURL, buildingName: buildingName, owner: theme.owner)
+            LogoView(logoURL: logoURL, buildingName: buildingName, letterColor: theme.onCard)
             Text(buildingName)
                 .lookFont(.headerName)
                 .foregroundStyle(foreground)
