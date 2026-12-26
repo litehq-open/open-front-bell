@@ -6,6 +6,8 @@ import Security
 public enum SecretKey: String, Sendable, CaseIterable {
     case deviceLink = "device-link"
     case outboxKey = "outbox-key"
+    case doorPIN = "door-pin"
+    case doorPINAttempts = "door-pin-attempts"
 }
 
 public enum KeyStorageError: Error, Equatable, Sendable {
