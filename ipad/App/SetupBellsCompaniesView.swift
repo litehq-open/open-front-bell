@@ -118,17 +118,11 @@ struct SetupBellsCompaniesView: View {
                 Button {
                     findBells()
                 } label: {
-                    HStack(spacing: Look.listSpacing) {
-                        Text("Find bells")
-                        if flow.isFindingBells {
-                            ProgressView()
-                                .tint(Look.white)
-                        }
-                    }
+                    Text(flow.isFindingBells ? "Looking for bells…" : "Find bells")
                 }
                 .buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: flow.setup.color)))
                 .disabled(flow.isFindingBells || trimmedEmail.isEmpty || password.isEmpty)
-                .accessibilityLabel("Find bells")
+                .accessibilityLabel(flow.isFindingBells ? "Looking for bells…" : "Find bells")
 
                 if let problem = flow.bellProblem {
                     SetupMessageText(text: problem.message)
