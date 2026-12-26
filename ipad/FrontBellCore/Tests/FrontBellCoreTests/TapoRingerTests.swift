@@ -1,0 +1,365 @@
+import Foundation
+import Testing
+@testable import FrontBellCore
+
+@Suite("Ringing through the BellRinging seam")
+struct TapoRingerTests {
+
+    private func makeFinder(
+        account: TapoAccount = TapoTestValues.account,
+        storage: InMemoryKeyStorage,
+        network: FixedNetwork = FixedNetwork(address: "127.120.0.2", prefixLength: 30)
+    ) -> BellFinder {
+        BellFinder(
+            account: account,
+            keyStorage: storage,
+            transport: URLSessionTapoTransport(),
+            localNetwork: network)
+    }
+
+    @Test("a pre-warmed ring is one request and finishes under a second")
+    func prewarmedRing() async throws {
+        let server = try PretendH100(name: "Front Desk")
+        defer { server.stop() }
+        let storage = InMemoryKeyStorage()
+        let finder = makeFinder(storage: storage)
+        let address = try #require(server.tapoAddress)
+        try await finder.remember(bellID: server.deviceID, address: address)
+        let ringer = TapoRinger(
+            account: TapoTestValues.account, finder: finder,
+            transport: URLSessionTapoTransport())
+
+        try await ringer.prepare(bellID: server.deviceID)
+        #expect(server.handshake1Requests == 1)
+        #expect(server.handshake2Requests == 1)
+
+        server.resetCounts()
+        let ringable: any BellRinging = ringer
+        let start = Date()
+        let outcome = await ringable.ring(bellID: server.deviceID, timeout: .seconds(2))
+        let elapsed = Date().timeIntervalSince(start)
+
+        #expect(outcome == .rang)
+        #expect(elapsed < 1.0)
+        #expect(server.handshake1Requests == 0)
+        #expect(server.handshake2Requests == 0)
+        #expect(server.encryptedRequests == 1)
+        #expect(server.playAttemptCount == 1)
+        #expect(server.plays == [
+            PretendH100.PlayCall(sound: "Doorbell Ring 1", volume: "normal", seconds: nil),
+        ])
+        #expect(server.isInAlarm)
+    }
+
+    @Test("ring settings choose the sound, volume and seconds")
+    func settings() async throws {
+        let server = try PretendH100()
+        defer { server.stop() }
+        let storage = InMemoryKeyStorage()
+        let finder = makeFinder(storage: storage)
+        try await finder.remember(
+            bellID: server.deviceID, address: try #require(server.tapoAddress))
+        let ringer = TapoRinger(
+            account: TapoTestValues.account, finder: finder,
+            transport: URLSessionTapoTransport())
+        let settings = TapoRinger.RingSettings(
+            sound: "Doorbell Ring 3", volume: .high, seconds: 5)
+        await ringer.setSettings(settings)
+        #expect(await ringer.currentSettings() == settings)
+
+        let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(2))
+        #expect(outcome == .rang)
+        #expect(server.plays == [
+            PretendH100.PlayCall(sound: "Doorbell Ring 3", volume: "high", seconds: 5),
+        ])
+    }
+
+    @Test("a session that ended signs in again by itself")
+    func sessionEnded() async throws {
+        let server = try PretendH100()
+        defer { server.stop() }
+        let storage = InMemoryKeyStorage()
+        let finder = makeFinder(storage: storage)
+        try await finder.remember(
+            bellID: server.deviceID, address: try #require(server.tapoAddress))
+        let ringer = TapoRinger(
+            account: TapoTestValues.account, finder: finder,
+            transport: URLSessionTapoTransport())
+        try await ringer.prepare(bellID: server.deviceID)
+
+        let styles: [PretendH100.SessionEndStyle] = [
+            .http401, .http403, .encryptedError(9999), .encryptedError(-40401),
+        ]
+        for style in styles {
+            server.endSessions(style: style)
+            let before = server.handshake1Requests
+            let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(2))
+            #expect(outcome == .rang)
+            #expect(server.handshake1Requests == before + 1)
+        }
+        #expect(server.plays.count == styles.count)
+        #expect(server.playAttemptCount == styles.count)
+        #expect(server.isInAlarm)
+    }
+
+    @Test("a restarted bell is signed in to again and rung once")
+    func bellRestarted() async throws {
+        let server = try PretendH100()
+        defer { server.stop() }
+        let storage = InMemoryKeyStorage()
+        let finder = makeFinder(storage: storage)
+        try await finder.remember(
+            bellID: server.deviceID, address: try #require(server.tapoAddress))
+        let ringer = TapoRinger(
+            account: TapoTestValues.account, finder: finder,
+            transport: URLSessionTapoTransport())
+        try await ringer.prepare(bellID: server.deviceID)
+        #expect(server.handshake1Requests == 1)
+
+        server.restart()
+        let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(2))
+        #expect(outcome == .rang)
+        #expect(server.handshake1Requests == 2)
+        #expect(server.playAttemptCount == 1)
+        #expect(server.plays.count == 1)
+        #expect(server.isInAlarm)
+    }
+
+    @Test("when the bell's address changed it searches once and uses the new address")
+    func addressChanged() async throws {
+        let old = try PretendH100(deviceID: "bell-that-moved", name: "Front Desk")
+        let port: UInt16 = 8080
+        let router = LoopbackRouterTransport(routes: ["127.88.0.1": old.port])
+        let storage = InMemoryKeyStorage()
+        let network = FixedNetwork(address: "127.88.0.6", prefixLength: 29)
+        let finder = BellFinder(
+            account: TapoTestValues.account,
+            keyStorage: storage,
+            transport: router,
+            localNetwork: network,
+            port: port)
+        let found = try await finder.discover()
+        #expect(found.count == 1)
+        let oldAddress = try #require(TapoAddress(host: "127.88.0.1", port: port))
+        #expect(try await finder.savedAddress(for: "bell-that-moved") == oldAddress)
+        let ringer = TapoRinger(
+            account: TapoTestValues.account, finder: finder, transport: router)
+        try await ringer.prepare(bellID: "bell-that-moved")
+        old.stop()
+        router.remove(host: "127.88.0.1")
+
+        let moved = try PretendH100(deviceID: "bell-that-moved", name: "Front Desk")
+        defer { moved.stop() }
+        router.setPort(moved.port, for: "127.88.0.2")
+        let movedAddress = try #require(TapoAddress(host: "127.88.0.2", port: port))
+
+        let outcome = await ringer.ring(bellID: "bell-that-moved", timeout: .seconds(3))
+        #expect(outcome == .rang)
+        #expect(try await finder.savedAddress(for: "bell-that-moved") == movedAddress)
+        #expect(moved.handshake1Requests >= 1)
+        #expect(moved.playAttemptCount == 1)
+        #expect(moved.plays.count == 1)
+        #expect(moved.isInAlarm)
+    }
+
+    @Test("two bells ring at once without waiting for each other")
+    func twoBellsAtOnce() async throws {
+        let slow = try PretendH100(
+            deviceID: "0000000000000000000000000000000a", name: "Front Desk")
+        let fast = try PretendH100(
+            deviceID: "0000000000000000000000000000000b", name: "Back Office")
+        defer { slow.stop(); fast.stop() }
+        let storage = InMemoryKeyStorage()
+        let finder = makeFinder(storage: storage)
+        try await finder.remember(
+            bellID: slow.deviceID, address: try #require(slow.tapoAddress))
+        try await finder.remember(
+            bellID: fast.deviceID, address: try #require(fast.tapoAddress))
+        let ringer = TapoRinger(
+            account: TapoTestValues.account, finder: finder,
+            transport: URLSessionTapoTransport())
+        await ringer.prepareAll()
+        #expect(slow.handshake1Requests == 1)
+        #expect(fast.handshake1Requests == 1)
+
+        slow.setPlayDelay(0.4)
+        let slowStart = Date()
+        async let slowOutcome = ringer.ring(bellID: slow.deviceID, timeout: .seconds(2))
+        try? await Task.sleep(for: .milliseconds(80))
+
+        let fastStart = Date()
+        let fastOutcome = await ringer.ring(bellID: fast.deviceID, timeout: .seconds(1))
+        let fastElapsed = Date().timeIntervalSince(fastStart)
+        let first = await slowOutcome
+        let slowElapsed = Date().timeIntervalSince(slowStart)
+
+        #expect(fastOutcome == .rang)
+        #expect(fastElapsed < 0.25)
+        #expect(first == .rang)
+        #expect(slowElapsed >= 0.3)
+        #expect(slow.isInAlarm)
+        #expect(fast.isInAlarm)
+        #expect(slow.plays.count == 1)
+        #expect(fast.plays.count == 1)
+        #expect(slow.maxConcurrentEncryptedRequests == 1)
+        #expect(fast.maxConcurrentEncryptedRequests == 1)
+    }
+
+    @Test("a refused ring is failed and never tried twice")
+    func refusedRing() async throws {
+        let server = try PretendH100()
+        defer { server.stop() }
+        let storage = InMemoryKeyStorage()
+        let finder = makeFinder(storage: storage)
+        try await finder.remember(
+            bellID: server.deviceID, address: try #require(server.tapoAddress))
+        let ringer = TapoRinger(
+            account: TapoTestValues.account, finder: finder,
+            transport: URLSessionTapoTransport())
+        try await ringer.prepare(bellID: server.deviceID)
+
+        server.setPlayErrorCode(-1001)
+        let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(2))
+        #expect(outcome == .failed)
+        #expect(server.playAttemptCount == 1)
+        #expect(server.plays.isEmpty)
+        #expect(!server.isInAlarm)
+
+        server.setPlayErrorCode(-1501)
+        server.resetCounts()
+        let second = await ringer.ring(bellID: server.deviceID, timeout: .seconds(2))
+        #expect(second == .failed)
+        #expect(server.playAttemptCount == 1)
+        #expect(server.plays.isEmpty)
+    }
+
+    @Test("a damaged answer is failed, never retried and never called rang")
+    func damagedAnswer() async throws {
+        let server = try PretendH100()
+        defer { server.stop() }
+        let storage = InMemoryKeyStorage()
+        let finder = makeFinder(storage: storage)
+        try await finder.remember(
+            bellID: server.deviceID, address: try #require(server.tapoAddress))
+        let ringer = TapoRinger(
+            account: TapoTestValues.account, finder: finder,
+            transport: URLSessionTapoTransport())
+        try await ringer.prepare(bellID: server.deviceID)
+
+        server.damageNextResponseSignature()
+        let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(2))
+        #expect(outcome == .failed)
+        #expect(server.playAttemptCount == 1)
+        #expect(server.plays.count == 1)
+    }
+
+    @Test("no answer is failed and never tried twice")
+    func noAnswer() async throws {
+        let server = try PretendH100()
+        defer { server.stop() }
+        let storage = InMemoryKeyStorage()
+        let finder = makeFinder(storage: storage)
+        try await finder.remember(
+            bellID: server.deviceID, address: try #require(server.tapoAddress))
+        let ringer = TapoRinger(
+            account: TapoTestValues.account, finder: finder,
+            transport: URLSessionTapoTransport())
+        try await ringer.prepare(bellID: server.deviceID)
+
+        server.dropNextEncryptedResponse()
+        let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(2))
+        #expect(outcome == .failed)
+        #expect(server.playAttemptCount == 1)
+        #expect(server.plays.count == 1)
+    }
+
+    @Test("a slow bell fails within the given timeout and is not retried")
+    func slowRing() async throws {
+        let server = try PretendH100()
+        defer { server.stop() }
+        let storage = InMemoryKeyStorage()
+        let finder = makeFinder(storage: storage)
+        try await finder.remember(
+            bellID: server.deviceID, address: try #require(server.tapoAddress))
+        let ringer = TapoRinger(
+            account: TapoTestValues.account, finder: finder,
+            transport: URLSessionTapoTransport())
+        try await ringer.prepare(bellID: server.deviceID)
+
+        server.setPlayDelay(0.5)
+        let start = Date()
+        let outcome = await ringer.ring(
+            bellID: server.deviceID, timeout: .milliseconds(150))
+        let elapsed = Date().timeIntervalSince(start)
+        #expect(outcome == .failed)
+        #expect(elapsed < 0.4)
+        try? await Task.sleep(for: .milliseconds(250))
+        #expect(server.playAttemptCount <= 1)
+    }
+
+    @Test("a locked bell and a wrong account fail without ringing")
+    func lockedAndWrongAccount() async throws {
+        let locked = try PretendH100(mode: .tpapOnly)
+        defer { locked.stop() }
+        let storage = InMemoryKeyStorage()
+        let finder = makeFinder(storage: storage)
+        try await finder.remember(
+            bellID: locked.deviceID, address: try #require(locked.tapoAddress))
+        let ringer = TapoRinger(
+            account: TapoTestValues.account, finder: finder,
+            transport: URLSessionTapoTransport())
+        let lockedOutcome = await ringer.ring(
+            bellID: locked.deviceID, timeout: .seconds(2))
+        #expect(lockedOutcome == .failed)
+        #expect(locked.handshake1Requests == 1)
+        #expect(locked.handshake2Requests == 0)
+        #expect(locked.playAttemptCount == 0)
+
+        let server = try PretendH100()
+        defer { server.stop() }
+        let wrongStorage = InMemoryKeyStorage()
+        let wrongFinder = makeFinder(
+            account: TapoTestValues.wrongAccount, storage: wrongStorage)
+        try await wrongFinder.remember(
+            bellID: server.deviceID, address: try #require(server.tapoAddress))
+        let wrongRinger = TapoRinger(
+            account: TapoTestValues.wrongAccount, finder: wrongFinder,
+            transport: URLSessionTapoTransport())
+        let wrongOutcome = await wrongRinger.ring(
+            bellID: server.deviceID, timeout: .seconds(2))
+        #expect(wrongOutcome == .failed)
+        #expect(server.handshake1Requests == 1)
+        #expect(server.handshake2Requests == 0)
+        #expect(server.playAttemptCount == 0)
+    }
+
+    @Test("a bell whose saved address is gone and cannot be found fails cleanly")
+    func unreachableAndNotFound() async throws {
+        let gone = try PretendH100()
+        let address = try #require(gone.tapoAddress)
+        let port = gone.port
+        gone.stop()
+
+        let storage = InMemoryKeyStorage()
+        let finder = BellFinder(
+            account: TapoTestValues.account,
+            keyStorage: storage,
+            transport: URLSessionTapoTransport(),
+            localNetwork: FixedNetwork(address: "127.0.0.2", prefixLength: 30),
+            port: port)
+        try await finder.remember(bellID: "missing-bell", address: address)
+        let ringer = TapoRinger(
+            account: TapoTestValues.account, finder: finder,
+            transport: URLSessionTapoTransport())
+        let start = Date()
+        let outcome = await ringer.ring(
+            bellID: "missing-bell", timeout: .seconds(1))
+        let elapsed = Date().timeIntervalSince(start)
+        #expect(outcome == .failed)
+        #expect(elapsed < 1.0)
+
+        await expectTapoError(.notReachable) {
+            try await ringer.prepare(bellID: "missing-bell", timeout: 0.5)
+        }
+    }
+}
