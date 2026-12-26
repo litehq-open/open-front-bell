@@ -123,6 +123,7 @@ struct SetupHoursPINView: View {
                         .datePickerStyle(.compact)
                         .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight, alignment: .leading)
                         .accessibilityLabel("From")
+                        .accessibilityIdentifier("setup-from")
                     }
                     SetupLabeledField("To", focused: false) {
                         DatePicker(
@@ -134,6 +135,7 @@ struct SetupHoursPINView: View {
                         .datePickerStyle(.compact)
                         .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight, alignment: .leading)
                         .accessibilityLabel("To")
+                        .accessibilityIdentifier("setup-to")
                     }
                 }
 
@@ -200,6 +202,7 @@ struct SetupHoursPINView: View {
                     .datePickerStyle(.compact)
                     .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight, alignment: .leading)
                     .accessibilityLabel("Closed date")
+                    .accessibilityIdentifier("setup-closed-date")
             }
 
             Button("Add closed date") {

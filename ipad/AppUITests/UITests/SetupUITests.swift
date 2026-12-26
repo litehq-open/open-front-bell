@@ -378,6 +378,22 @@ final class SetupUITests: XCTestCase {
         return part.replacingOccurrences(of: "_", with: " ")
     }
 
+    private func setupPicker(_ app: XCUIApplication, id: String, label: String) -> XCUIElement {
+        let byId = app.descendants(matching: .any).matching(identifier: id).firstMatch
+        if byId.exists { return byId }
+        let predicate = NSPredicate(
+            format: "label == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
+            label,
+            label + ",",
+            label + " "
+        )
+        let byDatePicker = app.datePickers.matching(predicate).firstMatch
+        if byDatePicker.exists { return byDatePicker }
+        let byButton = app.buttons.matching(predicate).firstMatch
+        if byButton.exists { return byButton }
+        return app.descendants(matching: .any).matching(predicate).firstMatch
+    }
+
     private func tapPicker(_ element: XCUIElement) {
         let frame = element.frame
         let x = frame.width > 100 ? min(0.5, 50 / frame.width) : 0.5
@@ -663,14 +679,14 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(waitForText(app, "Monday 9:00 to 17:00"))
         XCTAssertFalse(app.buttons["Add Monday, 9:00 to 17:00"].exists)
 
-        let fromPicker = app.datePickers["From"]
+        let fromPicker = setupPicker(app, id: "setup-from", label: "From")
         XCTAssertTrue(scrollUntilHittable(app, fromPicker), "from time picker not reachable")
         XCTAssertGreaterThanOrEqual(fromPicker.frame.height, 43.5)
-        let toPicker = app.datePickers["To"]
+        let toPicker = setupPicker(app, id: "setup-to", label: "To")
         XCTAssertTrue(scrollUntilHittable(app, toPicker), "to time picker not reachable")
         XCTAssertGreaterThanOrEqual(toPicker.frame.height, 43.5)
 
-        let closedPicker = app.datePickers["Closed date"]
+        let closedPicker = setupPicker(app, id: "setup-closed-date", label: "Closed date")
         XCTAssertTrue(scrollUntilHittable(app, closedPicker), "closed date picker not reachable")
         XCTAssertGreaterThanOrEqual(closedPicker.frame.height, 43.5)
         let addClosed = app.buttons["Add closed date"]
@@ -847,7 +863,7 @@ final class SetupUITests: XCTestCase {
         for (suffix, orientation, _) in orientations {
             let timeApp = launch(["--setup-reset", "--setup-companies", "1"], orientation: orientation)
             XCTAssertTrue(waitForText(timeApp, Words.hoursTitle), "\(suffix): missing hours step")
-            let from = timeApp.datePickers["From"]
+            let from = setupPicker(timeApp, id: "setup-from", label: "From")
             XCTAssertTrue(scrollUntilHittable(timeApp, from), "\(suffix): From picker not reachable")
             tapPicker(from)
             Thread.sleep(forTimeInterval: 1)
@@ -856,7 +872,7 @@ final class SetupUITests: XCTestCase {
 
             let dateApp = launch(["--setup-reset", "--setup-companies", "1"], orientation: orientation)
             XCTAssertTrue(waitForText(dateApp, Words.hoursTitle), "\(suffix): missing hours step")
-            let closed = dateApp.datePickers["Closed date"]
+            let closed = setupPicker(dateApp, id: "setup-closed-date", label: "Closed date")
             XCTAssertTrue(scrollUntilHittable(dateApp, closed), "\(suffix): closed date picker not reachable")
             tapPicker(closed)
             Thread.sleep(forTimeInterval: 1)
