@@ -68,21 +68,23 @@ struct TapoBellTests {
         let secondRefresh = try await bell.refresh()
         #expect(secondRefresh.isRinging == false)
 
-        try await bell.ring(sound: "Alarm 1", volume: .mute, seconds: 0)
+        try await bell.ring(sound: "Alarm 1", volume: .mute, seconds: 1)
         #expect(server.plays.last == PretendH100.PlayCall(
-            sound: "Alarm 1", volume: "mute", seconds: 0))
+            sound: "Alarm 1", volume: "mute", seconds: 1))
 
         try await bell.ring(sound: "Alarm 1", volume: .normal)
         #expect(server.plays.last == PretendH100.PlayCall(
-            sound: "Alarm 1", volume: "normal", seconds: nil))
+            sound: "Alarm 1", volume: "normal", seconds: 10))
 
         try await bell.ring(sound: "", volume: .low, seconds: 1)
         #expect(server.plays.last == PretendH100.PlayCall(
             sound: nil, volume: "low", seconds: 1))
 
         let attempts = server.playAttemptCount
-        await expectTapoError(.refused) {
-            try await bell.ring(sound: "Alarm 1", volume: .normal, seconds: -1)
+        for seconds in [-1, 0, 61] {
+            await expectTapoError(.refused) {
+                try await bell.ring(sound: "Alarm 1", volume: .normal, seconds: seconds)
+            }
         }
         #expect(server.playAttemptCount == attempts)
     }
@@ -102,7 +104,7 @@ struct TapoBellTests {
             address: try #require(back.tapoAddress),
             account: TapoTestValues.account, transport: transport)
 
-        try await frontBell.ring(sound: "Doorbell Ring 1", volume: .normal, seconds: nil)
+        try await frontBell.ring(sound: "Doorbell Ring 1", volume: .normal)
         #expect(front.isInAlarm)
         #expect(!back.isInAlarm)
         let frontInfo = try await frontBell.refresh()
@@ -111,7 +113,7 @@ struct TapoBellTests {
         #expect(backInfo.isRinging == false)
         #expect(await backBell.isRinging == false)
 
-        try await backBell.ring(sound: "Doorbell Ring 2", volume: .normal, seconds: nil)
+        try await backBell.ring(sound: "Doorbell Ring 2", volume: .normal)
         #expect(front.isInAlarm)
         #expect(back.isInAlarm)
 

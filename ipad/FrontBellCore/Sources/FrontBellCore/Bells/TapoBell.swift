@@ -90,15 +90,15 @@ public actor TapoBell {
         return updated
     }
 
-    /// Rings the bell. `seconds` nil means keep ringing until `stop`; 0 means
-    /// once; a positive number is how many seconds to ring.
+    /// Rings the bell for 1 to 60 seconds, or until `stop`. The length always
+    /// goes with the ring, so a bell stops by itself if the app goes away.
     public func ring(
         sound: String,
         volume: TapoVolume = .normal,
-        seconds: Int? = nil,
+        seconds: Int = TapoRinger.RingSettings.defaultSeconds,
         timeout: TimeInterval = 5
     ) async throws {
-        if let seconds, seconds < 0 { throw TapoBellError.refused }
+        guard TapoRinger.RingSettings.allowedSeconds.contains(seconds) else { throw TapoBellError.refused }
         let request = TapoRequest.playAlarm(
             sound: sound.isEmpty ? nil : sound, volume: volume, seconds: seconds)
         _ = try await connection.request(request, timeout: timeout)

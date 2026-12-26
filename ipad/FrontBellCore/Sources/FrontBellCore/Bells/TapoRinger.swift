@@ -24,8 +24,11 @@ public actor TapoRinger: BellRinging {
         }
 
         public static let defaultSeconds = 10
+        public static let allowedSeconds = 1...60
 
-        private static func allowed(_ seconds: Int) -> Int { min(max(seconds, 1), 60) }
+        private static func allowed(_ seconds: Int) -> Int {
+            min(max(seconds, allowedSeconds.lowerBound), allowedSeconds.upperBound)
+        }
 
         public init(
             sound: String = "Doorbell Ring 1",
