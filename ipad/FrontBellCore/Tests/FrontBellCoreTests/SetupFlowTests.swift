@@ -76,7 +76,7 @@ private func makeFlow(
     parts.flow.useOnItsOwn()
 
     parts.flow.setWelcome("Welcome to Harbour House")
-    parts.flow.advance()
+    await parts.flow.advance()
     #expect(parts.flow.screen == .step(.nameAndLook))
     await parts.flow.waitForPendingSaves()
     #expect(await parts.store.setup == nil)
@@ -112,8 +112,20 @@ private func makeFlow(
     parts.flow.setBuildingName("Harbour House")
     #expect(parts.flow.canContinue(from: .nameAndLook))
 
-    parts.flow.advance()
+    await parts.flow.advance()
     #expect(parts.flow.screen == .step(.companiesAndBells))
+}
+
+@MainActor
+@Test func advanceWaitsForQueuedSaveAndStaysPutWhenSaveFails() async throws {
+    let parts = makeFlow()
+    await parts.flow.open()
+    parts.flow.useOnItsOwn()
+    parts.flow.setBuildingName("Harbour House")
+
+    await parts.flow.advance()
+    #expect(parts.flow.screen == .step(.companiesAndBells))
+    #expect(await parts.store.setup?.buildingName == "Harbour House")
 }
 
 @MainActor
@@ -154,7 +166,7 @@ private func makeFlow(
     await parts.flow.waitForPendingSaves()
 
     #expect(parts.flow.progress.isFinished)
-    parts.flow.advance()
+    await parts.flow.advance()
     #expect(parts.flow.screen == .ready)
     await parts.flow.openFrontDoor()
     #expect(parts.flow.opensVisitor)
@@ -260,7 +272,7 @@ private func makeFlow(
     let parts = makeFlow()
     await parts.flow.open()
     parts.flow.setBuildingName("Harbour House")
-    parts.flow.advance()
+    await parts.flow.advance()
 
     parts.flow.skipBellsForNow()
     #expect(parts.flow.bellsSkipped)
@@ -271,7 +283,7 @@ private func makeFlow(
     #expect(parts.flow.companyBellLabel(company) == "No bell yet")
     #expect(parts.flow.progress.companiesWithoutBell.map(\.id) == [company.id])
     #expect(parts.flow.canContinue(from: .companiesAndBells))
-    parts.flow.advance()
+    await parts.flow.advance()
     #expect(parts.flow.screen == .step(.hoursAndPIN))
 }
 
@@ -352,8 +364,8 @@ private func makeFlow(
     let parts = makeFlow()
     await parts.flow.open()
     parts.flow.setBuildingName("Harbour House")
-    parts.flow.advance()
-    parts.flow.advance()
+    await parts.flow.advance()
+    await parts.flow.advance()
 
     #expect(parts.flow.offeredHours == [
         OpenHours(day: .mon, from: "09:00", to: "17:00"),
@@ -398,8 +410,8 @@ private func makeFlow(
     parts.flow.setBuildingName("Harbour House")
     #expect(parts.flow.addCompany(name: "Northwind Studio") == nil)
     #expect(parts.flow.addOfferedHours(for: .mon) == nil)
-    parts.flow.advance()
-    parts.flow.advance()
+    await parts.flow.advance()
+    await parts.flow.advance()
     #expect(parts.flow.screen == .step(.hoursAndPIN))
 
     let mismatch = await parts.flow.setPIN(goodPIN, confirmation: "482914")
@@ -420,7 +432,7 @@ private func makeFlow(
 
     let refusesPIN = parts.flow.canContinue(from: .hoursAndPIN)
     #expect(refusesPIN)
-    parts.flow.advance()
+    await parts.flow.advance()
     #expect(parts.flow.screen == .ready)
 
     let setupFile = try Data(contentsOf: parts.store.fileURL)
@@ -433,13 +445,13 @@ private func makeFlow(
     await parts.flow.open()
     parts.flow.setBuildingName("Harbour House")
     #expect(parts.flow.addCompany(name: "Northwind Studio") == nil)
-    parts.flow.advance()
-    parts.flow.advance()
+    await parts.flow.advance()
+    await parts.flow.advance()
     #expect(parts.flow.screen == .step(.hoursAndPIN))
     #expect(!parts.flow.canContinue(from: .hoursAndPIN))
 
     #expect(parts.flow.addOfferedHours(for: .mon) == nil)
     #expect(!parts.flow.canContinue(from: .hoursAndPIN))
-    parts.flow.advance()
+    await parts.flow.advance()
     #expect(parts.flow.screen == .step(.hoursAndPIN))
 }

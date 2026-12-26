@@ -89,7 +89,7 @@ struct SetupNameLookView: View {
                 Button("Back") { flow.goBack() }
                     .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
             } trailing: {
-                Button("Continue") { flow.advance() }
+                Button("Continue") { Task { await flow.advance() } }
                     .buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: flow.setup.color)))
                     .disabled(!flow.canContinue(from: .nameAndLook))
             }

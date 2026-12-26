@@ -128,6 +128,7 @@ public final class SetupFlow {
     public private(set) var hasPIN = false
     public private(set) var stepMessage: String?
     public private(set) var saveProblem: String?
+    public private(set) var isAdvancing = false
 
     public private(set) var foundBells: [SetupBell] = []
     public private(set) var isFindingBells = false
@@ -221,7 +222,12 @@ public final class SetupFlow {
     }
 
     /// Goes on from the current step, using the same progress rules as a restart.
-    public func advance() {
+    public func advance() async {
+        guard !isAdvancing else { return }
+        isAdvancing = true
+        defer { isAdvancing = false }
+        await waitForPendingSaves()
+        guard saveProblem == nil else { return }
         refreshProgress()
         if case .start = screen {
             if progress.isFinished {

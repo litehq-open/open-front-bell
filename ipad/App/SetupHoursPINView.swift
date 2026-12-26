@@ -46,7 +46,7 @@ struct SetupHoursPINView: View {
                 Button("Back") { flow.goBack() }
                     .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
             } trailing: {
-                Button("Finish") { flow.advance() }
+                Button("Finish") { Task { await flow.advance() } }
                     .buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: flow.setup.color)))
                     .disabled(!flow.canContinue(from: .hoursAndPIN))
             }
