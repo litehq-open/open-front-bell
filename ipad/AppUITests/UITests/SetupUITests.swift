@@ -378,6 +378,12 @@ final class SetupUITests: XCTestCase {
         return part.replacingOccurrences(of: "_", with: " ")
     }
 
+    private func tapPicker(_ element: XCUIElement) {
+        let frame = element.frame
+        let x = frame.width > 100 ? min(0.5, 50 / frame.width) : 0.5
+        element.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).tap()
+    }
+
     private func todayText() -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
@@ -834,6 +840,28 @@ final class SetupUITests: XCTestCase {
             XCTAssertTrue(app.buttons["Open the front door"].waitForExistence(timeout: 3))
             attachScreenshot(app, named: "setup-ready-\(suffix)")
             app.terminate()
+        }
+    }
+
+    func testScreenshotSetupPickers() {
+        for (suffix, orientation, _) in orientations {
+            let timeApp = launch(["--setup-reset", "--setup-companies", "1"], orientation: orientation)
+            XCTAssertTrue(waitForText(timeApp, Words.hoursTitle), "\(suffix): missing hours step")
+            let from = timeApp.datePickers["From"]
+            XCTAssertTrue(scrollUntilHittable(timeApp, from), "\(suffix): From picker not reachable")
+            tapPicker(from)
+            Thread.sleep(forTimeInterval: 1)
+            attachScreenshot(timeApp, named: "setup-time-picker-\(suffix)")
+            timeApp.terminate()
+
+            let dateApp = launch(["--setup-reset", "--setup-companies", "1"], orientation: orientation)
+            XCTAssertTrue(waitForText(dateApp, Words.hoursTitle), "\(suffix): missing hours step")
+            let closed = dateApp.datePickers["Closed date"]
+            XCTAssertTrue(scrollUntilHittable(dateApp, closed), "\(suffix): closed date picker not reachable")
+            tapPicker(closed)
+            Thread.sleep(forTimeInterval: 1)
+            attachScreenshot(dateApp, named: "setup-closed-date-picker-\(suffix)")
+            dateApp.terminate()
         }
     }
 

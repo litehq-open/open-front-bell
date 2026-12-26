@@ -22,8 +22,8 @@ Screenshots from the interface tests are written to `ipad/shots/` (ignored by gi
 `one`, `four`, `eight`, `twelve`, `thirty`, `find` and `find-nothing` upright and
 sideways, plus `first-accessibility-upright` and `thirty-accessibility-upright`.
 The set-up screens add `setup-name-look`, `setup-bells-found`, `setup-bells-locked`,
-`setup-bells-none`, `setup-companies`, `setup-hours`, `setup-pin` and `setup-ready`,
-upright and sideways.
+`setup-bells-none`, `setup-companies`, `setup-hours`, `setup-pin`, `setup-ready`,
+`setup-time-picker` and `setup-closed-date-picker`, upright and sideways.
 The details screens add `ringing-details`, `details-keyboard`, `details-sent`,
 `details-waiting`, `details-could-not-save`, `no-answer-details`,
 `details-after-hours` and `ringing-no-details`, upright and sideways.
