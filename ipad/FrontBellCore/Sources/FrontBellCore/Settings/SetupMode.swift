@@ -47,10 +47,11 @@ public struct SetupModeSwitcher: Sendable {
 
     /// Leaves the connected system. Clears its link, settings and waiting details; the PIN stays.
     public func didLeaveSystem() async throws {
-        try keyStorage.delete(.deviceLink)
         await settings.forget()
         if let outbox {
             await outbox.clear()
         }
+        // Last, so a failure or a restart half way leaves the iPad connected and this can run again.
+        try keyStorage.delete(.deviceLink)
     }
 }

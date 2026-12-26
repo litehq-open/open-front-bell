@@ -88,3 +88,34 @@ private func modeDirectory() -> URL {
     try await switcher.didLeaveSystem()
     #expect(try await pin.verify("482913") == .correct)
 }
+
+/// Key storage whose door link cannot be deleted until it is allowed.
+private final class StuckLinkStorage: KeyStorage, @unchecked Sendable {
+    private let inner = InMemoryKeyStorage()
+    var isStuck = true
+    func save(_ data: Data, for key: SecretKey) throws { try inner.save(data, for: key) }
+    func load(_ key: SecretKey) throws -> Data? { try inner.load(key) }
+    func delete(_ key: SecretKey) throws {
+        if isStuck, key == .deviceLink { throw KeyStorageError.keychain(-1) }
+        try inner.delete(key)
+    }
+}
+
+@Test func leavingCanBeRepeatedWhenTheLinkCouldNotBeDeleted() async throws {
+    let directory = modeDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let storage = StuckLinkStorage()
+    try storage.save(Data("link".utf8), for: .deviceLink)
+    let outbox = DetailsOutbox(keyStorage: storage, directory: directory, time: FakeTime())
+    _ = try await outbox.add(VisitorDetails(companyID: "1", leftAt: Date(timeIntervalSince1970: 0), name: "Visitor"))
+    let switcher = SetupModeSwitcher(
+        keyStorage: storage, ownSetup: OwnSetupStore(directory: directory),
+        settings: SettingsStore(directory: directory), outbox: outbox
+    )
+    await #expect(throws: KeyStorageError.self) { try await switcher.didLeaveSystem() }
+    #expect(await outbox.waitingCount == 0, "nothing private stays behind without its link")
+    #expect(try storage.load(.deviceLink) != nil, "still connected, so leaving can be tried again")
+    storage.isStuck = false
+    try await switcher.didLeaveSystem()
+    #expect(try storage.load(.deviceLink) == nil)
+}
