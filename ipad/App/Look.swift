@@ -118,8 +118,27 @@ enum Look {
     static let outerCircleSize: CGFloat = 250
     static let innerCircleSize: CGFloat = 164
     static let checkCircleSize: CGFloat = 88
+    static let symbolSize: CGFloat = 76
     static let cardMaxHeight: CGFloat = 220
     static let largeCardMaxHeight: CGFloat = 260
+
+    // MARK: Details
+
+    static let detailsSymbolOuterSize: CGFloat = 140
+    static let detailsSymbolInnerSize: CGFloat = 92
+    static let detailsSymbolGlyphSize: CGFloat = 44
+    static let detailsCompactSymbolOuterSize: CGFloat = 72
+    static let detailsCompactSymbolInnerSize: CGFloat = 48
+    static let detailsCompactSymbolGlyphSize: CGFloat = 24
+    static let detailsOwnerPadding: CGFloat = 24
+    static let detailsCompactPadding: CGFloat = 16
+    static let detailsCompactSpacing: CGFloat = 8
+    static let detailsFieldSpacing: CGFloat = 8
+    static let detailsFieldVerticalPadding: CGFloat = 12
+    static let detailsMessageMinHeight: CGFloat = 120
+    static let detailsFormMaxWidth: CGFloat = 720
+    static let detailsDisabledOpacity: Double = 0.45
+    static let detailsKeyboardMinHeight: CGFloat = 120
 
     // MARK: Spacing
 

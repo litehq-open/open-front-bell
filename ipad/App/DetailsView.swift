@@ -1,0 +1,536 @@
+import SwiftUI
+import FrontBellCore
+
+/// The words the Details area uses. Kept together so screens and tests read the same.
+enum DetailsWords {
+    static let ringingHeading = "Tell them who's here."
+    static let ringingWords = "If you'd like to, while you wait. The bell is already ringing."
+    static let otherHeading = "Leave your details."
+
+    static func otherWords(company: Company) -> String {
+        "So \(company.name) can get back to you."
+    }
+
+    static let sent = "Thanks, your details are sent."
+    static let waiting = "Thanks. We'll send your details as soon as the connection is back."
+    static let couldNotSave = "We couldn't save your details. Please tell someone when the door opens."
+
+    static let send = "Send"
+    static let privacy = "Privacy"
+    static let close = "Close"
+    static let back = "Back"
+
+    static func afterHoursTitle(company: Company) -> String {
+        "Leave your details for \(company.name)"
+    }
+
+    static func fieldTitle(_ field: DetailsForm.Field) -> String {
+        switch field {
+        case .name: return "Name"
+        case .phone: return "Phone"
+        case .email: return "Email"
+        case .message: return "Message"
+        }
+    }
+
+    /// What VoiceOver says for a field: its label, and "needed" when it is needed.
+    static func accessibilityLabel(_ field: DetailsForm.Field, needed: Bool) -> String {
+        let title = fieldTitle(field)
+        return needed ? "\(title), needed" : title
+    }
+}
+
+/// Ringing, No answer or Bell problem while the Details area is showing.
+@MainActor
+enum DetailsRingState {
+    case ringing(Company)
+    case noAnswer(Company)
+    case bellProblem(Company)
+
+    init?(_ state: RingSession.State) {
+        switch state {
+        case .ringing(let company): self = .ringing(company)
+        case .noAnswer(let company): self = .noAnswer(company)
+        case .bellProblem(let company): self = .bellProblem(company)
+        case .idle, .coming: return nil
+        }
+    }
+
+    var company: Company {
+        switch self {
+        case .ringing(let company), .noAnswer(let company), .bellProblem(let company):
+            return company
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .ringing, .noAnswer: return "bell.fill"
+        case .bellProblem: return "bell.slash"
+        }
+    }
+
+    var pulses: Bool {
+        if case .ringing = self { return true }
+        return false
+    }
+
+    var title: String {
+        switch self {
+        case .ringing(let company): return RingingView.title(company: company)
+        case .noAnswer: return NoAnswerView.title
+        case .bellProblem: return BellProblemView.title
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .ringing: return RingingView.message
+        case .noAnswer(let company): return NoAnswerView.message(company: company)
+        case .bellProblem: return BellProblemView.message
+        }
+    }
+
+    var detailsHeading: String {
+        if case .ringing = self { return DetailsWords.ringingHeading }
+        return DetailsWords.otherHeading
+    }
+
+    var detailsWords: String {
+        if case .ringing = self { return DetailsWords.ringingWords }
+        return DetailsWords.otherWords(company: company)
+    }
+}
+
+/// Bell and words with the Details form. Upright they are on top and the form below;
+/// on its side the bell is left and the form right. The keyboard never flips it.
+struct DetailsStateScreen: View {
+    let state: DetailsRingState
+    let buildingName: String
+    let theme: Theme
+    let form: DetailsForm
+    let onCancel: () -> Void
+    let onRingAgain: () -> Void
+    let onChooseAnother: () -> Void
+
+    @State private var windowSize = CGSize.zero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { geometry in
+            // The keyboard shortens the screen, not its shape.
+            let screenSize = windowSize == .zero ? geometry.size : windowSize
+            let wide = screenSize.width > screenSize.height
+            let keyboardShown = geometry.size.height < screenSize.height - Look.detailsKeyboardMinHeight
+            let compact = keyboardShown
+            Group {
+                if wide {
+                    HStack(spacing: 0) {
+                        ownerPanel(compact: compact)
+                            .frame(width: Look.panelWidth)
+                        formPanel
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        ownerBlock(compact: compact)
+                        formPanel
+                    }
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .background(
+            GeometryReader { full in
+                Color.clear.preference(key: WindowSizeKey.self, value: full.size)
+            }
+            .ignoresSafeArea(.keyboard)
+        )
+        .onPreferenceChange(WindowSizeKey.self) { size in
+            if size.width > 0, size.height > 0, size != windowSize {
+                windowSize = size
+            }
+        }
+        .background(Look.background.ignoresSafeArea())
+    }
+
+    private var formPanel: some View {
+        DetailsFormPanel(
+            form: form,
+            theme: theme,
+            heading: state.detailsHeading,
+            words: state.detailsWords,
+            privacyText: nil
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func ownerPanel(compact: Bool) -> some View {
+        ScrollView {
+            ownerContent(compact: compact, wide: true)
+                .padding(compact ? Look.detailsCompactPadding : Look.panelPadding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(theme.owner.ignoresSafeArea())
+    }
+
+    private func ownerBlock(compact: Bool) -> some View {
+        ownerContent(compact: compact, wide: false)
+            .padding(compact ? Look.detailsCompactPadding : Look.screenPadding)
+            .frame(maxWidth: .infinity)
+            .background(theme.owner.ignoresSafeArea(edges: .top))
+    }
+
+    private func ownerContent(compact: Bool, wide: Bool) -> some View {
+        let textAlignment: TextAlignment = wide ? .leading : .center
+        let frameAlignment: Alignment = wide ? .leading : .center
+        let spacing = compact ? Look.detailsCompactSpacing : Look.sectionSpacing
+        return VStack(alignment: wide ? .leading : .center, spacing: spacing) {
+            Text(buildingName)
+                .lookFont(.headerName)
+                .foregroundStyle(theme.onOwner)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            PulsingSymbol(
+                symbol: state.symbol,
+                color: theme.onOwner,
+                pulses: state.pulses && !reduceMotion,
+                outerSize: compact ? Look.detailsCompactSymbolOuterSize : Look.detailsSymbolOuterSize,
+                innerSize: compact ? Look.detailsCompactSymbolInnerSize : Look.detailsSymbolInnerSize,
+                glyphSize: compact ? Look.detailsCompactSymbolGlyphSize : Look.detailsSymbolGlyphSize
+            )
+            .frame(maxWidth: .infinity, alignment: frameAlignment)
+            VStack(alignment: wide ? .leading : .center, spacing: Look.titleToBodySpacing) {
+                Text(state.title)
+                    .lookFont(.stateTitle)
+                    .foregroundStyle(theme.onOwner)
+                    .multilineTextAlignment(textAlignment)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Text(state.message)
+                    .lookFont(.stateBody)
+                    .foregroundStyle(theme.onOwner)
+                    .multilineTextAlignment(textAlignment)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: frameAlignment)
+            actionButtons
+                .frame(maxWidth: .infinity, alignment: frameAlignment)
+        }
+    }
+
+    private var actions: [StateAction] {
+        switch state {
+        case .ringing:
+            return [StateAction(title: "Cancel", filled: false, action: onCancel)]
+        case .noAnswer, .bellProblem:
+            return [
+                StateAction(title: "Ring again", filled: false, action: onRingAgain),
+                StateAction(title: "Choose another company", filled: true, action: onChooseAnother),
+            ]
+        }
+    }
+
+    private var actionButtons: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Look.buttonSpacing) { buttons }
+            VStack(spacing: Look.buttonSpacing) { buttons }
+        }
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        ForEach(Array(actions.enumerated()), id: \.offset) { item in
+            let action = item.element
+            if action.filled {
+                Button(action.title, action: action.action)
+                    .buttonStyle(OnOwnerFilledButtonStyle())
+            } else {
+                Button(action.title, action: action.action)
+                    .buttonStyle(OnOwnerOutlineButtonStyle(theme: theme))
+            }
+        }
+    }
+}
+
+/// The Details form: labels above the fields, the right keyboard for each field,
+/// and the sent, waiting and could-not-save words in place of the fields.
+struct DetailsFormPanel: View {
+    @Bindable var form: DetailsForm
+    let theme: Theme
+    let heading: String?
+    let words: String?
+    let privacyText: String?
+
+    @State private var showsPrivacy = false
+    @FocusState private var focusedField: DetailsForm.Field?
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: Look.sectionSpacing) {
+                    panelContent
+                }
+                .padding(Look.cardsPadding)
+                .frame(maxWidth: Look.detailsFormMaxWidth, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onChange(of: focusedField) { _, field in
+                form.setTyping(field != nil)
+                if let field {
+                    withAnimation {
+                        proxy.scrollTo(field, anchor: .center)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Look.background)
+        .onDisappear {
+            if focusedField != nil {
+                focusedField = nil
+            }
+            form.setTyping(false)
+        }
+        .sheet(isPresented: $showsPrivacy) {
+            PrivacySheet(text: privacyText ?? "", theme: theme)
+        }
+    }
+
+    @ViewBuilder
+    private var panelContent: some View {
+        switch form.phase {
+        case .sent:
+            statusText(DetailsWords.sent)
+        case .waiting:
+            statusText(DetailsWords.waiting)
+        case .couldNotSave:
+            statusText(DetailsWords.couldNotSave)
+        case .editing:
+            if let heading, !heading.isEmpty {
+                VStack(alignment: .leading, spacing: Look.titleToBodySpacing) {
+                    Text(heading)
+                        .lookFont(.companyName)
+                        .foregroundStyle(Look.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    if let words, !words.isEmpty {
+                        Text(words)
+                            .lookFont(.body)
+                            .foregroundStyle(Look.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            fields
+            sendButton
+            if let privacyText, !privacyText.isEmpty {
+                privacyButton
+            }
+        }
+    }
+
+    private func statusText(_ text: String) -> some View {
+        Text(text)
+            .lookFont(.stateBody)
+            .foregroundStyle(Look.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var fields: some View {
+        VStack(alignment: .leading, spacing: Look.sectionSpacing) {
+            ForEach(form.shownFields) { field in
+                VStack(alignment: .leading, spacing: Look.detailsFieldSpacing) {
+                    Text(DetailsWords.fieldTitle(field))
+                        .lookFont(.body)
+                        .foregroundStyle(Look.text)
+                        .accessibilityHidden(true)
+                    fieldInput(field)
+                }
+                .id(field)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func fieldInput(_ field: DetailsForm.Field) -> some View {
+        switch field {
+        case .name:
+            inputChrome(
+                field,
+                TextField("", text: binding(for: field))
+                    .textContentType(.name)
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled()
+                    .submitLabel(.next)
+            )
+            .keyboardType(.default)
+        case .phone:
+            inputChrome(
+                field,
+                TextField("", text: binding(for: field))
+                    .textContentType(.telephoneNumber)
+            )
+            .keyboardType(.phonePad)
+        case .email:
+            inputChrome(
+                field,
+                TextField("", text: binding(for: field))
+                    .textContentType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+            )
+            .keyboardType(.emailAddress)
+        case .message:
+            inputChrome(
+                field,
+                TextField("", text: binding(for: field), axis: .vertical)
+                    .lineLimit(4...8)
+                    .textInputAutocapitalization(.sentences),
+                multiline: true
+            )
+        }
+    }
+
+    private func inputChrome<Content: View>(
+        _ field: DetailsForm.Field,
+        _ content: Content,
+        multiline: Bool = false
+    ) -> some View {
+        content
+            .lookFont(.body)
+            .foregroundStyle(Look.text)
+            .padding(.horizontal, Look.cardPadding)
+            .padding(.vertical, Look.detailsFieldVerticalPadding)
+            .frame(
+                maxWidth: .infinity,
+                minHeight: multiline ? Look.detailsMessageMinHeight : Look.targetHeight,
+                alignment: multiline ? .topLeading : .leading
+            )
+            .background(Look.card)
+            .clipShape(RoundedRectangle(cornerRadius: Look.corner))
+            .overlay(
+                RoundedRectangle(cornerRadius: Look.corner)
+                    .strokeBorder(
+                        focusedField == field ? Look.text : Look.searchBorder,
+                        lineWidth: focusedField == field ? Look.pressedBorderWidth : Look.borderWidth
+                    )
+            )
+            .focused($focusedField, equals: field)
+            .accessibilityLabel(
+                DetailsWords.accessibilityLabel(field, needed: form.isNeeded(field))
+            )
+    }
+
+    private func binding(for field: DetailsForm.Field) -> Binding<String> {
+        switch field {
+        case .name: return $form.name
+        case .phone: return $form.phone
+        case .email: return $form.email
+        case .message: return $form.message
+        }
+    }
+
+    private var sendButton: some View {
+        Button(DetailsWords.send) {
+            focusedField = nil
+            form.setTyping(false)
+            Task { await form.send() }
+        }
+        .buttonStyle(PrimaryButtonStyle(theme: theme))
+        .disabled(!form.canSend)
+        .opacity(form.canSend ? 1 : Look.detailsDisabledOpacity)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var privacyButton: some View {
+        Button(DetailsWords.privacy) {
+            focusedField = nil
+            showsPrivacy = true
+        }
+        .buttonStyle(SecondaryButtonStyle())
+    }
+}
+
+/// The privacy text in a sheet, opened from the link in the after-hours form.
+struct PrivacySheet: View {
+    let text: String
+    let theme: Theme
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Look.sectionSpacing) {
+                Text(DetailsWords.privacy)
+                    .lookFont(.companyName)
+                    .foregroundStyle(Look.text)
+                    .accessibilityAddTraits(.isHeader)
+                Text(text)
+                    .lookFont(.body)
+                    .foregroundStyle(Look.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(DetailsWords.close) {
+                    dismiss()
+                }
+                .buttonStyle(PrimaryButtonStyle(theme: theme))
+            }
+            .padding(Look.blockPadding)
+            .frame(maxWidth: Look.stateMaxWidth, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .background(Look.background.ignoresSafeArea())
+    }
+}
+
+/// After hours: leave details for one company. The cards on Closed open this screen.
+struct AfterHoursDetailsView: View {
+    let company: Company
+    let form: DetailsForm
+    let buildingName: String
+    let theme: Theme
+    let privacyText: String?
+    let onBack: () -> Void
+
+    static func title(company: Company) -> String {
+        DetailsWords.afterHoursTitle(company: company)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Look.titleToBodySpacing) {
+                HStack(alignment: .center, spacing: Look.headerSpacing) {
+                    Text(buildingName)
+                        .lookFont(.headerName)
+                        .foregroundStyle(Look.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(DetailsWords.back) {
+                        onBack()
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
+                Text(AfterHoursDetailsView.title(company: company))
+                    .lookFont(.title)
+                    .foregroundStyle(Look.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            .padding(.horizontal, Look.cardsPadding)
+            .padding(.top, Look.cardsPadding)
+            .frame(maxWidth: Look.detailsFormMaxWidth, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+            DetailsFormPanel(
+                form: form,
+                theme: theme,
+                heading: nil,
+                words: nil,
+                privacyText: privacyText
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Look.background.ignoresSafeArea())
+    }
+}
