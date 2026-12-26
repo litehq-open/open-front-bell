@@ -22,6 +22,7 @@ struct FirstView: View {
     @State private var query = ""
     @State private var shouldFocusSearch = false
     @State private var touchCount = 0
+    @State private var windowSize = CGSize.zero
     @FocusState private var searchFocused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -36,21 +37,29 @@ struct FirstView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let wide = geometry.size.width > geometry.size.height
+            // The keyboard shortens the space the screen has, not the shape of the
+            // screen. Keep upright/sideways stable while the visitor types.
+            let screenSize = windowSize == .zero ? geometry.size : windowSize
+            let wide = screenSize.width > screenSize.height
             let scrolls = dynamicTypeSize > .large
             let layout = DirectoryLayout(
                 settings: settings,
                 wide: wide,
                 accessibility: dynamicTypeSize.isAccessibilitySize
             )
-            Group {
-                if mode == .find {
-                    findScreen(layout: layout, wide: wide, scrolls: scrolls)
-                } else {
-                    firstScreen(layout: layout, wide: wide, scrolls: scrolls)
-                }
+            screen(layout: layout, wide: wide && !scrolls, scrolls: scrolls)
+                .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .background(
+            GeometryReader { full in
+                Color.clear.preference(key: WindowSizeKey.self, value: full.size)
             }
-            .frame(width: geometry.size.width, height: geometry.size.height)
+            .ignoresSafeArea(.keyboard)
+        )
+        .onPreferenceChange(WindowSizeKey.self) { size in
+            if size.width > 0, size.height > 0, size != windowSize {
+                windowSize = size
+            }
         }
         .background(Look.background.ignoresSafeArea())
         .simultaneousGesture(
@@ -60,7 +69,6 @@ struct FirstView: View {
         .task(id: idleResetKey) { await idleReset() }
         .onChange(of: query) { _, newValue in
             if mode == .first && !newValue.isEmpty {
-                shouldFocusSearch = true
                 searchFocused = true
                 mode = .find
             }
@@ -72,26 +80,15 @@ struct FirstView: View {
         }
     }
 
-    // MARK: First screen
-
+    /// The header and the content, in the same structure for First and Find so the
+    /// search field keeps its identity and the keyboard stays open while typing.
     @ViewBuilder
-    private func firstScreen(layout: DirectoryLayout, wide: Bool, scrolls: Bool) -> some View {
-        let header = VisitorHeader(
-            buildingName: settings.buildingName,
-            logoURL: settings.logoURL,
-            time: time,
-            theme: theme,
-            title: FirstView.title,
-            words: FirstView.explanation,
-            hoursLine: hoursLine,
-            wide: wide && !scrolls,
-            dark: false
-        )
+    private func screen(layout: DirectoryLayout, wide: Bool, scrolls: Bool) -> some View {
         if scrolls {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    header
-                    firstContent(layout: layout, scrolls: true)
+                    header(wide: wide)
+                    content(layout: layout, scrolls: true)
                         .padding(.horizontal, Look.cardsPadding)
                         .padding(.top, Look.sectionSpacing)
                         .padding(.bottom, Look.cardsPadding)
@@ -99,17 +96,17 @@ struct FirstView: View {
             }
         } else if wide {
             HStack(alignment: .top, spacing: 0) {
-                header
+                header(wide: wide)
                 GeometryReader { _ in
-                    firstContent(layout: layout, scrolls: false)
+                    content(layout: layout, scrolls: false)
                         .padding(Look.cardsPadding)
                 }
             }
         } else {
             VStack(alignment: .leading, spacing: 0) {
-                header
+                header(wide: wide)
                 GeometryReader { _ in
-                    firstContent(layout: layout, scrolls: false)
+                    content(layout: layout, scrolls: false)
                         .padding(.horizontal, Look.cardsPadding)
                         .padding(.top, Look.sectionSpacing)
                         .padding(.bottom, Look.cardsPadding)
@@ -118,157 +115,140 @@ struct FirstView: View {
         }
     }
 
-    @ViewBuilder
-    private func firstContent(layout: DirectoryLayout, scrolls: Bool) -> some View {
-        if layout.kind == .fullList {
-            fullListContent(layout: layout, scrolls: scrolls)
+    private func header(wide: Bool) -> VisitorHeader {
+        let isFind = mode == .find
+        let title: String
+        let words: String
+        let back: (() -> Void)?
+        if isFind {
+            title = FirstView.findTitle
+            words = FirstView.findExplanation
+            back = backToFirst
         } else {
-            VStack(alignment: .leading, spacing: Look.gridSpacing) {
-                noticeView
-                if layout.showsSearch {
-                    SearchField(text: $query, focus: $searchFocused)
-                }
-                if layout.kind == .mostVisited {
-                    Text(FirstView.mostVisitedHeading)
-                        .lookFont(.headerName)
-                        .foregroundStyle(Look.text)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                if scrolls {
-                    CompanyGrid(
-                        companies: layout.companies,
-                        enabled: true,
-                        theme: theme,
-                        columns: layout.columns,
-                        nameSize: layout.nameSize,
-                        rowHeight: nil,
-                        showsAction: true,
-                        onRing: ring
-                    )
-                } else {
-                    GeometryReader { geometry in
-                        CompanyGrid(
-                            companies: layout.companies,
-                            enabled: true,
-                            theme: theme,
-                            columns: layout.columns,
-                            nameSize: layout.nameSize,
-                            rowHeight: gridRowHeight(
-                                available: geometry.size.height,
-                                count: layout.companies.count,
-                                columns: layout.columns
-                            ),
-                            showsAction: true,
-                            onRing: ring
-                        )
-                    }
-                }
-                if layout.kind == .mostVisited {
-                    Button("See all \(layout.total) companies") {
-                        openFind(focus: false)
-                    }
-                    .buttonStyle(SecondaryButtonStyle(fillsWidth: true))
-                }
-                footer
-            }
+            title = FirstView.title
+            words = FirstView.explanation
+            back = nil
         }
-    }
-
-    @ViewBuilder
-    private func fullListContent(layout: DirectoryLayout, scrolls: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Look.gridSpacing) {
-            noticeView
-            SearchField(text: $query, focus: $searchFocused)
-            if scrolls {
-                rows(layout.companies)
-                footer
-            } else {
-                ScrollView {
-                    rows(layout.companies)
-                }
-                footer
-            }
-        }
-    }
-
-    // MARK: Find a company
-
-    @ViewBuilder
-    private func findScreen(layout: DirectoryLayout, wide: Bool, scrolls: Bool) -> some View {
-        let header = VisitorHeader(
+        return VisitorHeader(
             buildingName: settings.buildingName,
             logoURL: settings.logoURL,
             time: time,
             theme: theme,
-            title: FirstView.findTitle,
-            words: FirstView.findExplanation,
+            title: title,
+            words: words,
             hoursLine: hoursLine,
-            wide: wide && !scrolls,
+            wide: wide,
             dark: false,
-            onBack: backToFirst
+            onBack: back
         )
-        if scrolls {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    header
-                    findContent(scrolls: true)
-                        .padding(.horizontal, Look.cardsPadding)
-                        .padding(.top, Look.sectionSpacing)
-                        .padding(.bottom, Look.cardsPadding)
-                }
+    }
+
+    /// One content stack for First and Find, so the search field keeps its identity
+    /// and the keyboard stays open while the visitor types.
+    @ViewBuilder
+    private func content(layout: DirectoryLayout, scrolls: Bool) -> some View {
+        let showsSearch = mode == .find || layout.showsSearch
+        VStack(alignment: .leading, spacing: Look.gridSpacing) {
+            noticeView
+            if showsSearch {
+                SearchField(text: $query, focus: $searchFocused)
+                    .onAppear {
+                        if shouldFocusSearch {
+                            searchFocused = true
+                            shouldFocusSearch = false
+                        }
+                    }
             }
-        } else if wide {
-            HStack(alignment: .top, spacing: 0) {
-                header
-                GeometryReader { _ in
-                    findContent(scrolls: false)
-                        .padding(Look.cardsPadding)
-                }
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
-                header
-                GeometryReader { _ in
-                    findContent(scrolls: false)
-                        .padding(.horizontal, Look.cardsPadding)
-                        .padding(.top, Look.sectionSpacing)
-                        .padding(.bottom, Look.cardsPadding)
-                }
+            if mode == .find {
+                findResults(scrolls: scrolls)
+            } else if layout.kind == .fullList {
+                fullListResults(layout: layout, scrolls: scrolls)
+            } else {
+                firstResults(layout: layout, scrolls: scrolls)
             }
         }
     }
 
     @ViewBuilder
-    private func findContent(scrolls: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Look.gridSpacing) {
-            noticeView
-            SearchField(text: $query, focus: $searchFocused)
-                .onAppear {
-                    if shouldFocusSearch {
-                        searchFocused = true
-                        shouldFocusSearch = false
-                    }
-                }
-            if filtered.isEmpty && !CompanySearch.normalized(query).isEmpty {
-                if scrolls {
-                    nothingFound
-                } else {
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        nothingFound
-                        Spacer(minLength: 0)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            } else if scrolls {
-                rows(filtered)
-                footer
-            } else {
-                ScrollView {
-                    rows(filtered)
-                }
-                footer
+    private func firstResults(layout: DirectoryLayout, scrolls: Bool) -> some View {
+        if layout.kind == .mostVisited {
+            Text(FirstView.mostVisitedHeading)
+                .lookFont(.headerName)
+                .foregroundStyle(Look.text)
+                .accessibilityAddTraits(.isHeader)
+        }
+        if scrolls {
+            CompanyGrid(
+                companies: layout.companies,
+                enabled: true,
+                theme: theme,
+                columns: layout.columns,
+                nameSize: layout.nameSize,
+                rowHeight: nil,
+                showsAction: true,
+                onRing: ring
+            )
+        } else {
+            GeometryReader { geometry in
+                CompanyGrid(
+                    companies: layout.companies,
+                    enabled: true,
+                    theme: theme,
+                    columns: layout.columns,
+                    nameSize: layout.nameSize,
+                    rowHeight: gridRowHeight(
+                        available: geometry.size.height,
+                        count: layout.companies.count,
+                        columns: layout.columns
+                    ),
+                    showsAction: true,
+                    onRing: ring
+                )
             }
+        }
+        if layout.kind == .mostVisited {
+            Button("See all \(layout.total) companies") {
+                openFind(focus: false)
+            }
+            .buttonStyle(SecondaryButtonStyle(fillsWidth: true))
+        }
+        footer
+    }
+
+    @ViewBuilder
+    private func fullListResults(layout: DirectoryLayout, scrolls: Bool) -> some View {
+        if scrolls {
+            rows(layout.companies)
+            footer
+        } else {
+            ScrollView {
+                rows(layout.companies)
+            }
+            footer
+        }
+    }
+
+    @ViewBuilder
+    private func findResults(scrolls: Bool) -> some View {
+        if filtered.isEmpty && !CompanySearch.normalized(query).isEmpty {
+            if scrolls {
+                nothingFound
+            } else {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    nothingFound
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else if scrolls {
+            rows(filtered)
+            footer
+        } else {
+            ScrollView {
+                rows(filtered)
+            }
+            footer
         }
     }
 
@@ -368,6 +348,18 @@ struct FirstView: View {
             shouldFocusSearch = false
             searchFocused = false
             mode = .first
+        }
+    }
+}
+
+/// The size of the screen with the keyboard left out of it.
+private struct WindowSizeKey: PreferenceKey {
+    static let defaultValue = CGSize.zero
+
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
+        let next = nextValue()
+        if next.width > 0, next.height > 0 {
+            value = next
         }
     }
 }
