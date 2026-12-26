@@ -117,7 +117,7 @@ private func makeFlow(
 }
 
 @MainActor
-@Test func advanceWaitsForQueuedSaveAndStaysPutWhenSaveFails() async throws {
+@Test func advanceWaitsForQueuedSaveBeforeMovingOn() async throws {
     let parts = makeFlow()
     await parts.flow.open()
     parts.flow.useOnItsOwn()
@@ -126,6 +126,117 @@ private func makeFlow(
     await parts.flow.advance()
     #expect(parts.flow.screen == .step(.companiesAndBells))
     #expect(await parts.store.setup?.buildingName == "Harbour House")
+}
+
+private actor FailingSetupStore: SetupStoring {
+    var setup: OwnSetup? { nil }
+
+    func save(_ newSetup: OwnSetup) async throws {
+        throw OwnSetupError.invalid
+    }
+
+    func forget() async {}
+}
+
+private actor GatedSetupStore: SetupStoring {
+    private var saved: OwnSetup?
+    private var waiting: CheckedContinuation<Void, Never>?
+    private var isOpen = false
+
+    var setup: OwnSetup? { saved }
+
+    func save(_ newSetup: OwnSetup) async throws {
+        if !isOpen {
+            await withCheckedContinuation { continuation in
+                waiting = continuation
+            }
+        }
+        saved = newSetup
+    }
+
+    func open() {
+        isOpen = true
+        waiting?.resume()
+        waiting = nil
+    }
+
+    func forget() async {
+        saved = nil
+    }
+}
+
+@MainActor
+private func makeFlow(setupStore: any SetupStoring) -> SetupFlow {
+    let keyStorage = InMemoryKeyStorage()
+    let pin = DoorPIN(keyStorage: keyStorage, time: FakeTime())
+    return SetupFlow(
+        store: setupStore,
+        pin: pin,
+        keyStorage: keyStorage,
+        findBells: { _ in [] },
+        testBell: { _ in .rang }
+    )
+}
+
+@MainActor
+@Test func failedSaveStaysOnTheSameStepAndShowsTheSaveMessage() async {
+    let flow = makeFlow(setupStore: FailingSetupStore())
+    await flow.open()
+    flow.useOnItsOwn()
+    flow.setBuildingName("Harbour House")
+
+    await flow.advance()
+
+    #expect(flow.screen == .step(.nameAndLook))
+    #expect(flow.saveProblem == "Your changes could not be saved. Try again.")
+    #expect(flow.savedSetup == nil)
+}
+
+@MainActor
+@Test func secondAdvanceWhileSaveIsPendingDoesNothing() async {
+    let store = GatedSetupStore()
+    let flow = makeFlow(setupStore: store)
+    await flow.open()
+    flow.useOnItsOwn()
+    flow.setBuildingName("Harbour House")
+
+    let first = Task { await flow.advance() }
+    for _ in 0..<1000 {
+        if flow.isAdvancing { break }
+        await Task.yield()
+    }
+    #expect(flow.isAdvancing)
+
+    await flow.advance()
+    #expect(flow.screen == .step(.nameAndLook))
+    #expect(flow.isAdvancing)
+
+    await store.open()
+    await first.value
+    #expect(flow.screen == .step(.companiesAndBells))
+    #expect(await store.setup?.buildingName == "Harbour House")
+}
+
+@Test func pickerValuesKeepTheStoredFormats() {
+    let utc = TimeZone(identifier: "UTC")!
+    let auckland = TimeZone(identifier: "Pacific/Auckland")!
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = utc
+    let morning = calendar.date(
+        from: DateComponents(year: 2026, month: 12, day: 26, hour: 9, minute: 5)
+    )!
+    let evening = calendar.date(
+        from: DateComponents(year: 2026, month: 12, day: 26, hour: 17, minute: 0)
+    )!
+    let newYear = calendar.date(
+        from: DateComponents(year: 2027, month: 1, day: 1, hour: 12, minute: 0)
+    )!
+
+    #expect(SetupFieldValues.timeText(from: morning, timeZone: utc) == "09:05")
+    #expect(SetupFieldValues.timeText(from: evening, timeZone: utc) == "17:00")
+    #expect(SetupFieldValues.timeText(from: morning, timeZone: auckland) == "22:05")
+    #expect(SetupFieldValues.dateText(from: newYear, timeZone: utc) == "2027-01-01")
+    #expect(SetupFieldValues.dateText(from: newYear, timeZone: auckland) == "2027-01-02")
 }
 
 @MainActor

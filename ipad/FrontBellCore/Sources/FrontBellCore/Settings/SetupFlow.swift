@@ -97,6 +97,35 @@ public extension SetupProblem {
     }
 }
 
+/// Turns the iPad's own date and time pickers into the stored formats:
+/// opening hours as "HH:MM" and closed dates as "YYYY-MM-DD".
+public enum SetupFieldValues {
+    public static func timeText(from date: Date, timeZone: TimeZone = .current) -> String {
+        let parts = calendar(for: timeZone).dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
+    public static func dateText(from date: Date, timeZone: TimeZone = .current) -> String {
+        let parts = calendar(for: timeZone).dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    private static func calendar(for timeZone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }
+}
+
+/// What `SetupFlow` needs from the saved set-up store, so tests can hold or fail a save.
+public protocol SetupStoring: Sendable {
+    var setup: OwnSetup? { get async }
+    func save(_ newSetup: OwnSetup) async throws
+    func forget() async
+}
+
+extension OwnSetupStore: SetupStoring {}
+
 /// The set-up on its own: a small observable model for the screens. Every rule
 /// comes from `OwnSetupStore`, `SetupEditing`, `SetupProgress`, `DoorPIN` and
 /// the bell closures; nothing is copied here.
@@ -141,7 +170,7 @@ public final class SetupFlow {
 
     public private(set) var opensVisitor = false
 
-    @ObservationIgnored private let store: OwnSetupStore
+    @ObservationIgnored private let store: any SetupStoring
     @ObservationIgnored private let pin: DoorPIN
     @ObservationIgnored private let keyStorage: any KeyStorage
     @ObservationIgnored private let findBellsClosure: @Sendable (TapoAccount) async throws -> [SetupBell]
@@ -151,7 +180,7 @@ public final class SetupFlow {
     @ObservationIgnored private var saveGeneration = 0
 
     public init(
-        store: OwnSetupStore,
+        store: any SetupStoring,
         pin: DoorPIN,
         keyStorage: any KeyStorage,
         findBells: @escaping @Sendable (TapoAccount) async throws -> [SetupBell],
