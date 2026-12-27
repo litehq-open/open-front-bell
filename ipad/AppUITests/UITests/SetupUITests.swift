@@ -46,13 +46,14 @@ final class SetupUITests: XCTestCase {
         return app
     }
 
-    private func waitForWindow(_ app: XCUIApplication, landscape: Bool, timeout: TimeInterval = 5) {
+    private func waitForWindow(_ app: XCUIApplication, landscape: Bool, timeout: TimeInterval = 20) {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             let frame = app.windows.firstMatch.frame
             if frame.width > 0, (frame.width > frame.height) == landscape { return }
             Thread.sleep(forTimeInterval: 0.1)
         }
+        XCTFail("Window did not settle in \(landscape ? "landscape" : "portrait")")
     }
 
     private func waitForText(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5) -> Bool {
@@ -215,17 +216,38 @@ final class SetupUITests: XCTestCase {
     }
 
     private func openMenu(_ app: XCUIApplication, _ menu: XCUIElement, expecting item: XCUIElement) {
-        var frame = menu.frame
-        for _ in 0..<20 {
-            Thread.sleep(forTimeInterval: 0.1)
-            let next = menu.frame
-            if next == frame { break }
-            frame = next
+        for attempt in 0..<4 {
+            let deadline = Date().addingTimeInterval(20)
+            var stableSince: Date?
+            var previousFrame = CGRect.null
+            while Date() < deadline {
+                guard menu.exists, menu.isHittable else {
+                    stableSince = nil
+                    Thread.sleep(forTimeInterval: 0.1)
+                    continue
+                }
+                let frame = menu.frame
+                if frame == previousFrame {
+                    if stableSince == nil { stableSince = Date() }
+                    if Date().timeIntervalSince(stableSince!) >= 0.5 { break }
+                } else {
+                    previousFrame = frame
+                    stableSince = nil
+                }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            XCTAssertTrue(menu.exists && menu.isHittable, "Menu button did not become hittable")
+            XCTAssertNotNil(stableSince, "Menu button frame did not settle")
+            menu.tap()
+            if item.waitForExistence(timeout: 10) { return }
+            if menu.exists && menu.isHittable {
+                menu.tap()
+            } else {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.95)).tap()
+            }
+            if attempt < 3 { Thread.sleep(forTimeInterval: 0.2) }
         }
-        menu.tap()
-        if item.waitForExistence(timeout: 3) { return }
-        menu.tap()
-        _ = item.waitForExistence(timeout: 3)
+        XCTAssertTrue(item.exists, "Menu entry did not appear after 4 attempts")
     }
 
     private func waitForValue(_ element: XCUIElement, _ expected: String, timeout: TimeInterval = 3) -> Bool {
