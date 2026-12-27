@@ -12,6 +12,8 @@ builds can also run the sample companies with a pretend bell through
 ipad/bin/build
 ```
 
+On GitHub the tests that only take pictures are left out (`IPAD_SCREENSHOTS=0`). Run the command above on your own Mac to get them.
+
 This needs Xcode with an iPad simulator and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 It runs `xcodegen generate`, then `xcodebuild test` on the simulator named
 "iPad (A16)" (set `IPAD_SIMULATOR` to use another one), with signing off and

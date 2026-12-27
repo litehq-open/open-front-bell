@@ -27,12 +27,12 @@ jobs:
       - run: swift test --package-path ipad/FrontBellCore
   ipad-app:
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: { persist-credentials: false }
       - run: brew install xcodegen
+      # The picture tests run on a real Mac before a release (ipad/bin/build);
+      # GitHub's shared Macs are too slow for them.
       - run: ipad/bin/build
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with: { name: screenshots, path: ipad/shots, retention-days: 14, if-no-files-found: ignore }
+        env: { IPAD_SCREENSHOTS: "0" }
