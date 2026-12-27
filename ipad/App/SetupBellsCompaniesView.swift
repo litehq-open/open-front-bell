@@ -314,7 +314,7 @@ struct SetupBellsCompaniesView: View {
                     .disabled(!choice.isAvailable)
             }
         } label: {
-            SetupMenuLabel(title: "Choose bell")
+            SetupMenuLabel(title: bellLabel == SetupFlow.noBellText ? "Choose bell" : bellLabel)
         }
         .accessibilityLabel("Choose bell for \(company.name)")
         .accessibilityValue(bellLabel)

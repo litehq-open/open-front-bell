@@ -214,6 +214,20 @@ final class SetupUITests: XCTestCase {
         return element.frame.maxY <= footerTop - 20
     }
 
+    private func openMenu(_ app: XCUIApplication, _ menu: XCUIElement, expecting item: XCUIElement) {
+        var frame = menu.frame
+        for _ in 0..<20 {
+            Thread.sleep(forTimeInterval: 0.1)
+            let next = menu.frame
+            if next == frame { break }
+            frame = next
+        }
+        menu.tap()
+        if item.waitForExistence(timeout: 3) { return }
+        menu.tap()
+        _ = item.waitForExistence(timeout: 3)
+    }
+
     private func waitForValue(_ element: XCUIElement, _ expected: String, timeout: TimeInterval = 3) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -612,8 +626,8 @@ final class SetupUITests: XCTestCase {
         let choose = app.buttons["Choose bell for \(Sample.company)"]
         XCTAssertTrue(scrollUntilHittable(app, choose), "Choose bell not reachable")
         XCTAssertEqual(choose.value as? String, "No bell yet")
-        choose.tap()
         let bellA = app.buttons["Bell A"]
+        openMenu(app, choose, expecting: bellA)
         XCTAssertTrue(bellA.waitForExistence(timeout: 3))
         bellA.tap()
         XCTAssertTrue(waitForValue(choose, "Bell A"))
@@ -621,8 +635,8 @@ final class SetupUITests: XCTestCase {
         addCompany(app, named: Sample.companyTwo, suffix: "companies")
         let chooseTwo = app.buttons["Choose bell for \(Sample.companyTwo)"]
         XCTAssertTrue(scrollUntilHittable(app, chooseTwo), "Choose bell for second company not reachable")
-        chooseTwo.tap()
         let used = app.buttons["Bell A (used by \(Sample.company))"]
+        openMenu(app, chooseTwo, expecting: used)
         XCTAssertTrue(used.waitForExistence(timeout: 3), "missing bell in-use label")
         XCTAssertFalse(used.isEnabled, "a bell in use should not be selectable")
         let bellB = app.buttons["Bell B"]
@@ -759,8 +773,8 @@ final class SetupUITests: XCTestCase {
         addCompany(app, named: Sample.company, whereToFind: Sample.whereToFind, suffix: "visitor")
         let choose = app.buttons["Choose bell for \(Sample.company)"]
         XCTAssertTrue(scrollUntilHittable(app, choose), "Choose bell not reachable")
-        choose.tap()
         let bellA = app.buttons["Bell A"]
+        openMenu(app, choose, expecting: bellA)
         XCTAssertTrue(bellA.waitForExistence(timeout: 3))
         bellA.tap()
         XCTAssertTrue(waitForValue(choose, "Bell A"))
@@ -826,8 +840,8 @@ final class SetupUITests: XCTestCase {
 
             let bellMenu = app.buttons["Bell for this company"]
             XCTAssertTrue(scrollUntilHittable(app, bellMenu), "\(suffix): bell menu not reachable")
-            bellMenu.tap()
             let bellA = app.buttons["Bell A"]
+            openMenu(app, bellMenu, expecting: bellA)
             XCTAssertTrue(bellA.waitForExistence(timeout: 3), "\(suffix): missing Bell A in menu")
             bellA.tap()
             addCompany(app, named: Sample.company, whereToFind: Sample.whereToFind, suffix: suffix)
