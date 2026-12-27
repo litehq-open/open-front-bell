@@ -1,5 +1,7 @@
 #!/bin/bash
 # Builds the iPad app, runs every test, and writes screenshots to ipad/shots/.
+# IPAD_SCREENSHOTS=0 leaves out the tests that only take pictures (testScreenshot...).
+# GitHub uses that: its shared Macs are too slow for them.
 set -euo pipefail
 
 IPAD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -38,7 +40,23 @@ ATTACHMENTS="$DERIVED/Attachments"
 SHOTS="$IPAD_DIR/shots"
 rm -rf "$RESULT" "$ATTACHMENTS"
 
+SKIP=()
+if [ "${IPAD_SCREENSHOTS:-1}" = 0 ]; then
+    for file in AppUITests/UITests/*.swift; do
+        class="$(sed -n 's/.*class \([A-Za-z0-9_]*\).*: .*TestCase.*/\1/p' "$file" | head -1)"
+        [ -n "$class" ] || continue
+        while read -r method; do
+            [ -n "$method" ] && SKIP+=("-skip-testing:OpenFrontBellUITests/$class/$method")
+        done < <(sed -n 's/.*func \(testScreenshot[A-Za-z0-9_]*\)(.*/\1/p' "$file")
+    done
+    echo "Leaving out ${#SKIP[@]} picture tests."
+fi
+
 xcodebuild test \
+    ${SKIP[@]+"${SKIP[@]}"} \
+    -test-timeouts-enabled YES \
+    -default-test-execution-time-allowance 300 \
+    -maximum-test-execution-time-allowance 600 \
     -project OpenFrontBell.xcodeproj \
     -scheme OpenFrontBell \
     -configuration Debug \
@@ -46,6 +64,11 @@ xcodebuild test \
     -derivedDataPath "$DERIVED" \
     -resultBundlePath "$RESULT" \
     CODE_SIGNING_ALLOWED=NO
+
+if [ "${IPAD_SCREENSHOTS:-1}" = 0 ]; then
+    echo "Tests passed. No screenshots were taken."
+    exit 0
+fi
 
 rm -rf "$SHOTS" "$ATTACHMENTS"
 mkdir -p "$SHOTS"
