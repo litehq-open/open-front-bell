@@ -337,7 +337,7 @@ final class SetupUITests: XCTestCase {
             Sample.email,
             "\(suffix): email field did not receive the text. \(screenSummary(app))"
         )
-        hideKeyboard(app)
+        email.typeText(XCUIKeyboardKey.return.rawValue)
 
         let password = app.secureTextFields["Bell account password"]
         XCTAssertTrue(password.waitForExistence(timeout: 3), "\(suffix): missing password field")
@@ -346,7 +346,7 @@ final class SetupUITests: XCTestCase {
         password.tap()
         waitForKeyboard(app, field: password)
         app.typeText(Sample.password)
-        hideKeyboard(app)
+        password.typeText(XCUIKeyboardKey.return.rawValue)
 
         let find = app.buttons["Find bells"]
         XCTAssertTrue(find.waitForExistence(timeout: 3), "\(suffix): missing Find bells")
@@ -581,32 +581,40 @@ final class SetupUITests: XCTestCase {
 
     // MARK: Bells and companies
 
-    func testBellProblemsUsePlainWordsAndClearThePassword() {
-        let problems: [(mode: String, message: String)] = [
-            ("wrong-password", Words.wrongPassword),
-            ("locked", Words.locked),
-            ("none", Words.noneFound),
-            ("denied", Words.denied),
-        ]
-        for problem in problems {
-            let app = launch(["--setup-reset", "--finder", problem.mode])
-            goToStepTwo(app, suffix: problem.mode)
-            let emptyValue = findBells(app, suffix: problem.mode)
-            XCTAssertTrue(
-                waitForText(app, problem.message, timeout: 5),
-                "\(problem.mode): missing \(problem.message). \(screenSummary(app))"
-            )
-            let password = app.secureTextFields["Bell account password"]
-            XCTAssertTrue(password.waitForExistence(timeout: 3), "\(problem.mode): password field should stay")
-            XCTAssertEqual(
-                password.value as? String ?? "",
-                emptyValue ?? "",
-                "\(problem.mode): typed password should be cleared"
-            )
-            XCTAssertFalse(app.buttons["Test Bell A"].exists, "\(problem.mode): should not list bells")
-            XCTAssertTrue(app.buttons["Skip bells for now"].exists, "\(problem.mode): missing skip button")
-            app.terminate()
-        }
+    func testWrongPasswordProblemUsesPlainWordsAndClearsThePassword() {
+        assertBellProblem(mode: "wrong-password", message: Words.wrongPassword)
+    }
+
+    func testLockedProblemUsesPlainWordsAndClearsThePassword() {
+        assertBellProblem(mode: "locked", message: Words.locked)
+    }
+
+    func testNoBellsProblemUsesPlainWordsAndClearsThePassword() {
+        assertBellProblem(mode: "none", message: Words.noneFound)
+    }
+
+    func testDeniedProblemUsesPlainWordsAndClearsThePassword() {
+        assertBellProblem(mode: "denied", message: Words.denied)
+    }
+
+    private func assertBellProblem(mode: String, message: String) {
+        let app = launch(["--setup-reset", "--finder", mode])
+        goToStepTwo(app, suffix: mode)
+        let emptyValue = findBells(app, suffix: mode)
+        XCTAssertTrue(
+            waitForText(app, message, timeout: 5),
+            "\(mode): missing \(message). \(screenSummary(app))"
+        )
+        let password = app.secureTextFields["Bell account password"]
+        XCTAssertTrue(password.waitForExistence(timeout: 3), "\(mode): password field should stay")
+        XCTAssertEqual(
+            password.value as? String ?? "",
+            emptyValue ?? "",
+            "\(mode): typed password should be cleared"
+        )
+        XCTAssertFalse(app.buttons["Test Bell A"].exists, "\(mode): should not list bells")
+        XCTAssertTrue(app.buttons["Skip bells for now"].exists, "\(mode): missing skip button")
+        app.terminate()
     }
 
     func testBellsFoundTestSkipAndCompanyBellMenu() {
