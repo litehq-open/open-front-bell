@@ -16,6 +16,20 @@
 - The names, emails or phone numbers of people who work in the building.
 - Bell passwords. They are typed into the iPad and stay in its keychain.
 
+## The phone page
+
+Someone in the company with permission uses this page on a phone. The connected system decides who to alert when a ring arrives.
+
+To approve an iPad, a signed-in person types the 6-number code shown on the iPad. A code lasts 10 minutes and works once. The system limits attempts. If the system sends `approve_url`, it must use HTTPS on the same host. The page never shows `claim_token` or a device key.
+
+A new ring shows the company, where the visitor is, when it rang, and what happened to the bell: `rang`, `failed` or `none`. The page offers “On my way” (`coming`) and “Can't come now” (`cannot_come`). The iPad asks `GET /rings/{ring_id}` every 2 seconds to read the answer. The page does not show a ring as answered until the system has stored the answer.
+
+The page shows details left by visitors: their name and any phone, email or message they chose to leave. It shows the ring they came from, if any. Never put visitor details in logs (rule 4).
+
+The page lists connected iPads without showing their keys. The pretend system shows the first 8 characters of each key's hash. The page can switch off one iPad or all iPads. The system then answers `401` for that key, and the iPad goes back to set-up (rule 2).
+
+The pretend system's page at `/` (see `pretend-system/README.md`) is the plain reference. A real phone page needs the same actions, not the same look.
+
 ## Rules for a connected system
 
 1. Keys belong to one iPad and can be switched off one at a time. Store only a hash.
