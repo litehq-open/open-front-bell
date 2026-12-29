@@ -116,6 +116,7 @@ final class AppRuntime {
     }
 
     func closeSettings() async {
+        settingsFlow?.close()
         guard let setup = await store.setup else { settingsFlow = nil; return }
         settingsFlow = nil
         enterVisitor(with: setup)
