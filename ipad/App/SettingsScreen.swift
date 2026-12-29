@@ -4,6 +4,7 @@ import FrontBellCore
 struct SettingsScreen: View {
     let flow: SettingsFlow
     let onDone: () -> Void
+    let onDisconnect: () -> Void
     @State private var pinText = ""
     @State private var name = ""
     @State private var welcome = ""
@@ -22,6 +23,7 @@ struct SettingsScreen: View {
     @State private var renameID: String?
     @State private var companyToRemove: Company?
     @State private var showsTimeZonePicker = false
+    @State private var confirmsDisconnect = false
 
     private var colorBinding: Binding<Color> {
         Binding(
@@ -82,7 +84,7 @@ struct SettingsScreen: View {
                                 localMessage = saved ? nil : flow.message
                             }
                         }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
-                    }
+                    }.disabled(flow.mode.isReadOnly(.look))
                     section("Companies and bells") {
                         Button("Find bells") { Task { await flow.findBells() } }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                         if let problem = flow.bellProblem { Text(problem.message).lookFont(.small) }
@@ -122,7 +124,7 @@ struct SettingsScreen: View {
                             Task { localMessage = await flow.edit(result); if localMessage == nil { addCompanyName = ""; addCompanyWhere = "" } }
                         }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                         if let outcome = flow.lastTestOutcome { Text(outcome == .rang ? "It rang." : "The bell did not ring.").lookFont(.small) }
-                    }
+                    }.disabled(flow.mode.isReadOnly(.companies))
                     section("Opening hours and closed dates") {
                         ForEach(Array(flow.setup.hours.enumerated()), id: \.offset) { index, hours in
                             HStack {
@@ -163,11 +165,15 @@ struct SettingsScreen: View {
                         ForEach(flow.setup.closedDates, id: \.self) { date in
                             HStack { Text(date).lookFont(.body); Button("Remove") { Task { localMessage = await flow.edit(SetupEditing.removeClosedDate(date, from: flow.setup)) } } }
                         }
-                    }
+                    }.disabled(flow.mode.isReadOnly(.hours))
                     section("Change PIN") {
                         SecureField("New 6-number PIN", text: $newPIN).keyboardType(.numberPad).privacySensitive().onChange(of: newPIN) { _, _ in flow.touch() }
                         SecureField("Type the PIN again", text: $confirmPIN).keyboardType(.numberPad).privacySensitive().onChange(of: confirmPIN) { _, _ in flow.touch() }
                         Button("Change PIN") { let a = newPIN, b = confirmPIN; newPIN = ""; confirmPIN = ""; Task { localMessage = await flow.changePIN(a, confirmation: b) } }
+                            .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                    }
+                    if flow.mode == .connected {
+                        Button("Disconnect from this system") { confirmsDisconnect = true }
                             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                     }
                     if let message = flow.message ?? localMessage { Text(message).lookFont(.body).foregroundStyle(Look.secondText) }
@@ -185,6 +191,12 @@ struct SettingsScreen: View {
                 Task { localMessage = await flow.edit(SetupEditing.removeCompany(id: company.id, from: flow.setup)) }
             }
             Button("Cancel", role: .cancel) { companyToRemove = nil }
+        }
+        .alert("Disconnect from this system?", isPresented: $confirmsDisconnect) {
+            Button("Disconnect", role: .destructive) { onDisconnect() }
+            Button("Cancel", role: .cancel) { confirmsDisconnect = false }
+        } message: {
+            Text("This iPad will return to the start screen.")
         }
         .sheet(isPresented: $showsTimeZonePicker) {
             SetupTimeZonePicker(

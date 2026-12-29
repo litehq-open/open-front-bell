@@ -139,3 +139,13 @@ private let connectDoneJSON = #"{"device_key":"\#(deviceKey)","door_name":"Front
     #expect(try await second.stored() == nil)
     #expect(try storage.load(.deviceLink) == nil)
 }
+
+@Test func modeAtStartUsesStoredLink() async throws {
+    let storage = InMemoryKeyStorage()
+    let link = DeviceLink(keyStorage: storage, time: FakeTime(), transport: FakeTransport { _ in reply(204) })
+    #expect(try await link.modeAtStart() == .onItsOwn)
+    try storage.save(try JSONEncoder().encode(DeviceLinkRecord(
+        address: "system.example", doorName: "Harbour House", key: String(repeating: "k", count: 32)
+    )), for: .deviceLink)
+    #expect(try await link.modeAtStart() == .connected)
+}

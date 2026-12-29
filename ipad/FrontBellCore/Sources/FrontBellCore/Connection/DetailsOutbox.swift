@@ -154,6 +154,43 @@ public actor DetailsOutbox {
         return sentAny ? .sent : .empty
     }
 
+    /// Sends queued details without sleeping for a retry. Used by the periodic
+    /// health tick so an offline system cannot delay the next health message.
+    public func flushOnce(using client: SystemClient) async throws -> OutboxResult {
+        try loadIfNeeded()
+        guard activeFlush == nil else { return .busy }
+        flushCounter += 1
+        let thisFlush = flushCounter
+        activeFlush = thisFlush
+        defer { if activeFlush == thisFlush { activeFlush = nil } }
+        let flushGeneration = generation
+        if purgeOld() { try? writeToDisk() }
+        var sentAny = false
+        while let entry = entries.first {
+            if generation != flushGeneration { return .stopped }
+            do {
+                try await client.send(details: entry.details, id: entry.id)
+                if generation != flushGeneration { return .stopped }
+                removeEntry(id: entry.id)
+                try writeToDisk()
+                sentAny = true
+            } catch SystemError.gone {
+                if generation != flushGeneration { return .stopped }
+                removeEntry(id: entry.id)
+                try writeToDisk()
+                return .companyGone
+            } catch SystemError.invalid {
+                if generation != flushGeneration { return .stopped }
+                removeEntry(id: entry.id)
+                try writeToDisk()
+                return .invalid
+            } catch SystemError.unavailable, SystemError.tooMany {
+                return sentAny ? .sent : .stopped
+            }
+        }
+        return sentAny ? .sent : .empty
+    }
+
     /// Forgets every waiting detail and the key that opens the file.
     public func clear() {
         generation += 1

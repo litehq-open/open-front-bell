@@ -17,6 +17,9 @@ struct LaunchOptions: Sendable {
     var setupReset = false
     var finderMode: SetupFinderMode?
     var setupCompanyCount: Int?
+    var pretendConnect = false
+    var pretendApprovalPage = false
+    var pretendConnectedRuntime = false
 
     static var current: LaunchOptions {
         parse(CommandLine.arguments)
@@ -85,6 +88,13 @@ struct LaunchOptions: Sendable {
                     options.setupCompanyCount = count
                     index += 1
                 }
+            case "--connect-pretend":
+                options.pretendConnect = true
+            case "--connect-approve-page":
+                options.pretendConnect = true
+                options.pretendApprovalPage = true
+            case "--connected-pretend":
+                options.pretendConnectedRuntime = true
             default:
                 break
             }
@@ -183,6 +193,32 @@ struct LaunchOptions: Sendable {
             time: time,
             prefill: prefill
         )
+    }
+}
+
+struct PretendConnectTransport: HTTPTransport, Sendable {
+    let approvalPage: Bool
+
+    func execute(_ request: HTTPRequest, timeout: TimeInterval) async throws -> HTTPReply {
+        if request.url.path.hasSuffix("/connect") {
+            let approval = approvalPage ? #",\"approve_url\":\"https://system.example/approve\""# : ""
+            let body = Data("{\"code\":\"731204\",\"claim_token\":\"\(String(repeating: "c", count: 32))\",\"expires_in\":600,\"interval_seconds\":2\(approval)}".utf8)
+            return HTTPReply(status: 201, body: body)
+        }
+        return HTTPReply(status: 202)
+    }
+}
+
+struct PretendConnectedTransport: HTTPTransport, Sendable {
+    func execute(_ request: HTTPRequest, timeout: TimeInterval) async throws -> HTTPReply {
+        if request.url.path.hasSuffix("/settings") {
+            let body = #"{"building_name":"Harbour House","time_zone":"Pacific/Auckland","hours":[{"day":"mon","from":"00:00","to":"24:00"},{"day":"tue","from":"00:00","to":"24:00"},{"day":"wed","from":"00:00","to":"24:00"},{"day":"thu","from":"00:00","to":"24:00"},{"day":"fri","from":"00:00","to":"24:00"},{"day":"sat","from":"00:00","to":"24:00"},{"day":"sun","from":"00:00","to":"24:00"}],"companies":[{"id":"company-one","name":"Harbour Legal","where":"Suite 1"}]}"#
+            return HTTPReply(status: 200, body: Data(body.utf8))
+        }
+        if request.url.path.contains("/rings/") {
+            return HTTPReply(status: 200, body: Data(#"{"state":"waiting"}"#.utf8))
+        }
+        return HTTPReply(status: 204)
     }
 }
 

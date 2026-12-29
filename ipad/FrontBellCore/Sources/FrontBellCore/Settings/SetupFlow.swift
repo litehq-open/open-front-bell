@@ -231,6 +231,11 @@ public final class SetupFlow {
         }
     }
 
+    /// Returns to the first screen after disconnecting from a system.
+    public func returnToStartScreen() {
+        screen = .start
+    }
+
     public func showConnectNotice() {
         screen = .connectNotice
     }
