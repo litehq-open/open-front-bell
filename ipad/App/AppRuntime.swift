@@ -93,7 +93,7 @@ final class AppRuntime {
         }
 #if DEBUG
         if launch.seedConnected {
-            try? await SettingsStore().forget()
+            await SettingsStore().forget()
             let record = DeviceLinkRecord(address: "system.example", doorName: "Harbour House", key: String(repeating: "k", count: 32))
             if let data = try? JSONEncoder().encode(record) { try? keyStorage.save(data, for: .deviceLink) }
             try? keyStorage.delete(.doorPIN)
@@ -378,9 +378,8 @@ final class AppRuntime {
         if let account = try? TapoAccount.load(from: keyStorage) {
             let finder = BellFinder(account: account, keyStorage: keyStorage)
             for saved in (try? await finder.savedBells()) ?? [] {
-                let id = await saved.id
-                let name = await saved.name
-                let health = await HealthScheduler.bellHealth(bellID: id, name: name) { [ringer] in
+                let id = saved.id
+                let health = await HealthScheduler.bellHealth(bellID: id) { [ringer] in
                     guard let ringer else { throw TapoBellError.notReachable }
                     try await ringer.prepare(bellID: id)
                 }
