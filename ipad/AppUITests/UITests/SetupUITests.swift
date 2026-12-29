@@ -691,6 +691,7 @@ final class SetupUITests: XCTestCase {
         removeTwo.tap()
         let alert = app.alerts["Remove \(Sample.companyRenamed)?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3), "missing remove confirmation")
+        XCTAssertTrue(alert.staticTexts["Their bell can be used by another company."].exists)
         XCTAssertTrue(alert.buttons["Remove"].exists)
         XCTAssertTrue(alert.buttons["Cancel"].exists)
         alert.buttons["Cancel"].tap()
