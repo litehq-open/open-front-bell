@@ -25,6 +25,7 @@ struct RootView: View {
                 }
             }
         }
+        .transaction { $0.disablesAnimations = runtime.noAnimations }
         .background(Look.background.ignoresSafeArea())
         .task { await runtime.start() }
         .onChange(of: scenePhase) { _, phase in

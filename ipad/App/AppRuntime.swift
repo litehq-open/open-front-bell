@@ -13,6 +13,7 @@ enum SetupFinderMode: String, Sendable, CaseIterable {
 
 /// How the app was asked to start. A release build always starts with `.standard`.
 struct AppLaunch: Sendable {
+    var noAnimations = false
     var samples: AppConfiguration?
     var resetSetup = false
     var finderMode: SetupFinderMode?
@@ -41,6 +42,7 @@ final class AppRuntime {
     @ObservationIgnored let keyStorage: any KeyStorage
     @ObservationIgnored let pin: DoorPIN
     @ObservationIgnored private let launch: AppLaunch
+    var noAnimations: Bool { launch.noAnimations }
     @ObservationIgnored private var started = false
     @ObservationIgnored private var ringer: TapoRinger?
     @ObservationIgnored private var prepareTask: Task<Void, Never>?
