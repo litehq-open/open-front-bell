@@ -99,10 +99,10 @@ struct VisitorRoot: View {
                             theme: model.theme,
                             time: Formatting.timeString(model.now, timeZone: zone),
                             hoursLine: model.bellHoursLine,
-                            onOpenSettings: onOpenSettings,
                             onRing: { company in
                                 model.ring(company)
-                            }
+                            },
+                            onOpenSettings: onOpenSettings
                         )
                     } else if let company = model.afterHoursCompany, let form = model.afterHoursForm {
                         AfterHoursDetailsView(

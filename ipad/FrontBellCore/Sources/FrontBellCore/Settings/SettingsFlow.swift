@@ -8,7 +8,7 @@ public final class SettingsFlow {
     public private(set) var setup: OwnSetup
     public private(set) var gate: Gate = .locked
     public private(set) var message: String?
-    public private(set) var savedPIN = ""
+    private var savedPIN = ""
     public private(set) var foundBells: [SetupBell] = []
     public private(set) var bellProblem: SetupBellProblem?
     public private(set) var testingBellID: String?

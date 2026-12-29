@@ -847,10 +847,7 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 5))
         let building = app.textFields["Building name"]
         XCTAssertTrue(building.waitForExistence(timeout: 3))
-        building.tap()
-        building.press(forDuration: 1)
-        if app.menuItems["Select All"].waitForExistence(timeout: 1) { app.menuItems["Select All"].tap() }
-        building.typeText("Harbour House East")
+        replaceText(building, with: "Harbour House East", app: app)
         app.buttons["Save name and look"].tap()
         app.buttons["Done"].tap()
         XCTAssertTrue(app.staticTexts["Harbour House East"].waitForExistence(timeout: 5))
@@ -862,6 +859,23 @@ final class SetupUITests: XCTestCase {
             relaunched.buttons["Ring \(Sample.company), \(Sample.whereToFind)"].waitForExistence(timeout: 5)
         )
         XCTAssertFalse(relaunched.staticTexts[Words.startTitle].exists)
+
+        let relaunchedLogo = relaunched.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.06))
+        relaunchedLogo.press(forDuration: 5.1)
+        XCTAssertTrue(relaunched.staticTexts["Enter your PIN"].waitForExistence(timeout: 5))
+        for attempt in 0..<5 {
+            let entry = relaunched.secureTextFields["Enter your 6-number PIN"]
+            XCTAssertTrue(entry.waitForExistence(timeout: 3))
+            entry.tap()
+            entry.typeText("111111")
+            relaunched.buttons["Continue"].tap()
+            if attempt < 4 {
+                XCTAssertTrue(relaunched.staticTexts["Wrong PIN. \(4 - attempt) tries left."].waitForExistence(timeout: 3))
+            }
+        }
+        let waitMessage = relaunched.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Try again in ")).firstMatch
+        XCTAssertTrue(waitMessage.waitForExistence(timeout: 3))
+        XCTAssertFalse(relaunched.buttons["Continue"].isEnabled)
     }
 
     // MARK: Screenshots

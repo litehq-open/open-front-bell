@@ -6,7 +6,6 @@ struct SettingsScreen: View {
     let onDone: () -> Void
     @State private var pinText = ""
     @State private var name = ""
-    @State private var color = ""
     @State private var welcome = ""
     @State private var notice = ""
     @State private var newPIN = ""
@@ -14,9 +13,23 @@ struct SettingsScreen: View {
     @State private var localMessage: String?
     @State private var companyName = ""
     @State private var companyWhere = ""
-    @State private var zone = ""
-    @State private var closedDate = ""
+    @State private var closedDate = Date()
+    @State private var selectedDay: Weekday = .mon
+    @State private var fromDate = SettingsScreen.defaultTime(hour: 9)
+    @State private var toDate = SettingsScreen.defaultTime(hour: 17)
     @State private var renameID: String?
+    @State private var showsTimeZonePicker = false
+
+    private var colorBinding: Binding<Color> {
+        Binding(
+            get: { Look.ownerRGB(flow.setup.color).color },
+            set: { color in
+                Task {
+                    localMessage = await flow.edit { $0.color = RGB(color: color).hex }
+                }
+            }
+        )
+    }
 
     var body: some View {
         ScrollView {
@@ -37,12 +50,33 @@ struct SettingsScreen: View {
                 } else {
                     section("Name and look") {
                         field("Building name", text: $name)
-                        field("Owner colour", text: $color)
+                        SetupLabeledField("Color", focused: false) {
+                            ColorPicker("", selection: colorBinding, supportsOpacity: false)
+                                .labelsHidden()
+                                .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight, alignment: .leading)
+                                .accessibilityLabel("Color")
+                        }
                         field("Welcome words", text: $welcome)
                         field("Notice", text: $notice)
-                        field("Time zone", text: $zone)
-                        Button("Save name and look") { Task { _ = await flow.edit { $0.buildingName = name; $0.color = color; $0.welcome = welcome.isEmpty ? nil : welcome; $0.notice = notice.isEmpty ? nil : notice; $0.timeZone = zone } } }
-                            .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                        VStack(alignment: .leading, spacing: Look.detailsFieldSpacing) {
+                            Text("Time zone").lookFont(.body).accessibilityHidden(true)
+                            Button { showsTimeZonePicker = true } label: {
+                                SetupMenuLabel(title: SetupTimeZone.name(for: flow.setup.timeZone))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Time zone")
+                            .accessibilityValue(SetupTimeZone.name(for: flow.setup.timeZone))
+                        }
+                        Button("Save name and look") {
+                            Task {
+                                let saved = await flow.edit {
+                                    $0.buildingName = name
+                                    $0.welcome = welcome.isEmpty ? nil : welcome
+                                    $0.notice = notice.isEmpty ? nil : notice
+                                }
+                                localMessage = saved ? nil : flow.message
+                            }
+                        }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                     }
                     section("Companies and bells") {
                         Button("Find bells") { Task { await flow.findBells() } }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
@@ -52,23 +86,29 @@ struct SettingsScreen: View {
                                 Text(company.name).lookFont(.body)
                                 Text(company.whereToFind ?? "No location set").lookFont(.small)
                                 Menu {
-                                    Button(SetupFlow.noBellText) { Task { _ = await flow.edit(SetupEditing.assignBell(nil, to: company.id, in: flow.setup)) } }
+                                    Button(SetupFlow.noBellText) { Task { localMessage = await flow.edit(SetupEditing.assignBell(nil, to: company.id, in: flow.setup)) } }
                                     ForEach(flow.bellChoices(for: company.id)) { choice in
-                                        Button(choice.name) { Task { _ = await flow.edit(SetupEditing.assignBell(choice.id, to: company.id, in: flow.setup)) } }.disabled(!choice.isAvailable)
+                                        Button(choice.name) { Task { localMessage = await flow.edit(SetupEditing.assignBell(choice.id, to: company.id, in: flow.setup)) } }.disabled(!choice.isAvailable)
                                     }
                                 } label: { Text(company.bellID.flatMap { id in flow.foundBells.first(where: { $0.id == id })?.name } ?? SetupFlow.noBellText) }
                                 HStack {
-                                    Button("Rename") { companyName = company.name; renameID = company.id }
+                                    Button("Rename") {
+                                        companyName = company.name
+                                        companyWhere = company.whereToFind ?? ""
+                                        renameID = company.id
+                                    }
                                     Button("Test bell") { if let id = company.bellID { Task { await flow.testBell(id) } } }.disabled(company.bellID == nil)
-                                    Button("Remove") { Task { _ = await flow.edit(SetupEditing.removeCompany(id: company.id, from: flow.setup)) } }
+                                    Button("Remove") { Task { localMessage = await flow.edit(SetupEditing.removeCompany(id: company.id, from: flow.setup)) } }
                                 }
                                 if renameID == company.id {
                                     field("Company name", text: $companyName)
                                     field("Where to find them", text: $companyWhere)
                                     Button("Save company") { Task {
-                                        localMessage = await flow.edit(SetupEditing.renameCompany(id: company.id, to: companyName, in: flow.setup))
-                                        if localMessage == nil { localMessage = await flow.edit(SetupEditing.setWhereToFind(companyWhere, for: company.id, in: flow.setup)) }
-                                        renameID = nil
+                                        let renamed = await flow.edit(SetupEditing.renameCompany(id: company.id, to: companyName, in: flow.setup))
+                                        if renamed == nil {
+                                            localMessage = await flow.edit(SetupEditing.setWhereToFind(companyWhere, for: company.id, in: flow.setup))
+                                            if localMessage == nil { renameID = nil }
+                                        } else { localMessage = renamed }
                                     } }
                                 }
                             }.padding(.vertical, 4)
@@ -82,19 +122,44 @@ struct SettingsScreen: View {
                         if let outcome = flow.lastTestOutcome { Text(outcome == .rang ? "It rang." : "The bell did not ring.").lookFont(.small) }
                     }
                     section("Opening hours and closed dates") {
-                        ForEach(Array(flow.setup.hours.enumerated()), id: \.offset) { _, hours in
+                        ForEach(Array(flow.setup.hours.enumerated()), id: \.offset) { index, hours in
                             HStack {
                                 Text("\(hours.day.rawValue) \(hours.from) to \(hours.to)").lookFont(.body)
-                                Button("Remove") { let index = flow.setup.hours.firstIndex(of: hours) ?? 0; Task { _ = await flow.edit(SetupEditing.removeHours(at: index, from: flow.setup)) } }
+                                Button("Remove") { Task { localMessage = await flow.edit(SetupEditing.removeHours(at: index, from: flow.setup)) } }
                             }
                         }
-                        ForEach(SetupFlow.offeredWeekdays, id: \.day) { hours in
-                            Button("Add \(hours.day.rawValue), 9:00 to 17:00") { Task { _ = await flow.edit(SetupEditing.addHours(day: hours.day, from: hours.from, to: hours.to, to: flow.setup)) } }
+                        VStack(alignment: .leading, spacing: Look.fieldGroupSpacing) {
+                            Text("Add another time").lookFont(.listName)
+                            SetupLabeledField("Day", focused: false) {
+                                Menu {
+                                    ForEach(Weekday.allCases, id: \.rawValue) { day in
+                                        Button(weekdayName(day)) { selectedDay = day }
+                                    }
+                                } label: { SetupMenuLabel(title: weekdayName(selectedDay)) }
+                                .accessibilityLabel("Day")
+                                .accessibilityValue(weekdayName(selectedDay))
+                            }
+                            HStack(spacing: Look.buttonSpacing) {
+                                SetupLabeledField("From", focused: false) {
+                                    SetupPickerField(title: "From", value: displayTime(SetupFieldValues.timeText(from: fromDate)), identifier: "settings-from", date: $fromDate, kind: .time)
+                                }
+                                SetupLabeledField("To", focused: false) {
+                                    SetupPickerField(title: "To", value: displayTime(SetupFieldValues.timeText(from: toDate)), identifier: "settings-to", date: $toDate, kind: .time)
+                                }
+                            }
+                            Button("Add time") {
+                                Task { localMessage = await flow.edit(SetupEditing.addHours(day: selectedDay, from: SetupFieldValues.timeText(from: fromDate), to: SetupFieldValues.timeText(from: toDate), to: flow.setup)) }
+                            }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                         }
-                        field("Closed date (YYYY-MM-DD)", text: $closedDate)
-                        Button("Add closed date") { Task { localMessage = await flow.edit(SetupEditing.addClosedDate(closedDate, to: flow.setup)); if localMessage == nil { closedDate = "" } } }
+                        ForEach(SetupFlow.offeredWeekdays, id: \.day) { hours in
+                            Button("Add \(hours.day.rawValue), 9:00 to 17:00") { Task { localMessage = await flow.edit(SetupEditing.addHours(day: hours.day, from: hours.from, to: hours.to, to: flow.setup)) } }
+                        }
+                        SetupLabeledField("Closed date", focused: false) {
+                            SetupPickerField(title: "Closed date", value: SetupFieldValues.dateText(from: closedDate), identifier: "settings-closed-date", date: $closedDate, kind: .date)
+                        }
+                        Button("Add closed date") { Task { localMessage = await flow.edit(SetupEditing.addClosedDate(SetupFieldValues.dateText(from: closedDate), to: flow.setup)) } }
                         ForEach(flow.setup.closedDates, id: \.self) { date in
-                            HStack { Text(date).lookFont(.body); Button("Remove") { Task { _ = await flow.edit(SetupEditing.removeClosedDate(date, from: flow.setup)) } } }
+                            HStack { Text(date).lookFont(.body); Button("Remove") { Task { localMessage = await flow.edit(SetupEditing.removeClosedDate(date, from: flow.setup)) } } }
                         }
                     }
                     section("Change PIN") {
@@ -110,10 +175,24 @@ struct SettingsScreen: View {
             .padding(Look.blockPadding)
         }
         .background(Look.background.ignoresSafeArea())
+        .sheet(isPresented: $showsTimeZonePicker) {
+            SetupTimeZonePicker(
+                selectedIdentifier: flow.setup.timeZone,
+                onChoose: { identifier in
+                    Task {
+                        let saved = await flow.edit { $0.timeZone = identifier }
+                        localMessage = saved ? nil : flow.message
+                        showsTimeZonePicker = false
+                    }
+                },
+                onClose: { showsTimeZonePicker = false }
+            )
+        }
         .task {
             await flow.refreshWait()
-            name = flow.setup.buildingName; color = flow.setup.color ?? OwnSetup.defaultColor
-            welcome = flow.setup.welcome ?? ""; notice = flow.setup.notice ?? ""; zone = flow.setup.timeZone
+            name = flow.setup.buildingName
+            welcome = flow.setup.welcome ?? ""
+            notice = flow.setup.notice ?? ""
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 await flow.refreshWait()
@@ -127,5 +206,12 @@ struct SettingsScreen: View {
     }
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Look.fieldGroupSpacing) { Text(title).lookFont(.companyName).accessibilityAddTraits(.isHeader); content() }
+    }
+    private func weekdayName(_ day: Weekday) -> String {
+        ["mon": "Monday", "tue": "Tuesday", "wed": "Wednesday", "thu": "Thursday", "fri": "Friday", "sat": "Saturday", "sun": "Sunday"][day.rawValue] ?? day.rawValue
+    }
+    private func displayTime(_ time: String) -> String { time.hasPrefix("0") ? String(time.dropFirst()) : time }
+    private static func defaultTime(hour: Int) -> Date {
+        Calendar.current.date(from: DateComponents(hour: hour)) ?? Date()
     }
 }
