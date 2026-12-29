@@ -671,7 +671,7 @@ final class SetupUITests: XCTestCase {
         let renameTwo = renames.element(boundBy: 1)
         XCTAssertTrue(scrollUntilHittable(app, renameTwo), "Rename not reachable")
         renameTwo.tap()
-        let addCompanyField = app.textFields["Company name"]
+        let addCompanyField = app.textFields["Company name (needed)"]
         XCTAssertTrue(addCompanyField.exists, "Add company field should remain separate from Rename")
         XCTAssertEqual(addCompanyField.value as? String, "", "Rename should not fill the Add company form")
         let renameField = app.textFields["Rename company"]
