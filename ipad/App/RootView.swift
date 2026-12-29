@@ -33,6 +33,7 @@ struct RootView: View {
         .task { await runtime.start() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { runtime.sceneBecameActive() }
+            else if runtime.settingsFlow != nil { Task { await runtime.closeSettings() } }
         }
         .onChange(of: currentTitle) { _, title in
             UIAccessibility.post(notification: .announcement, argument: title)

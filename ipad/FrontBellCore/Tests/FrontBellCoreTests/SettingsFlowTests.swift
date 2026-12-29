@@ -74,3 +74,72 @@ private actor SettingsTestStore: SetupStoring {
     #expect(!(await flow.edit { $0.buildingName = "Harbour House East" }))
     #expect(flow.setup.buildingName == "Harbour House")
 }
+
+@MainActor
+@Test func settingsIdleClosesPINAndTouchResetsThirtySeconds() async throws {
+    let time = FakeTime()
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let pin = DoorPIN(keyStorage: InMemoryKeyStorage(), time: time)
+    try await pin.set("482913")
+    let flow = SettingsFlow(setup: setup, store: SettingsTestStore(setup), pin: pin, time: time)
+    time.advance(by: 29)
+    #expect(!flow.checkIdle())
+    flow.touch()
+    time.advance(by: 29)
+    #expect(!flow.checkIdle())
+    time.advance(by: 1)
+    #expect(flow.checkIdle())
+    #expect(flow.isClosed)
+}
+
+@MainActor
+@Test func settingsIdleClosesOpenSettingsAndTouchResetsTwoMinutes() async throws {
+    let time = FakeTime()
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let pin = DoorPIN(keyStorage: InMemoryKeyStorage(), time: time)
+    try await pin.set("482913")
+    let flow = SettingsFlow(setup: setup, store: SettingsTestStore(setup), pin: pin, time: time)
+    #expect(await flow.unlock("482913") == .open)
+    time.advance(by: 119)
+    #expect(!flow.checkIdle())
+    flow.touch()
+    time.advance(by: 119)
+    #expect(!flow.checkIdle())
+    time.advance(by: 1)
+    #expect(flow.checkIdle())
+    #expect(flow.isClosed)
+}
+
+@MainActor
+@Test func backgroundCloseWorksFromPINAndSettings() async throws {
+    let time = FakeTime()
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let pin = DoorPIN(keyStorage: InMemoryKeyStorage(), time: time)
+    try await pin.set("482913")
+    let locked = SettingsFlow(setup: setup, store: SettingsTestStore(setup), pin: pin, time: time)
+    locked.close()
+    #expect(locked.isClosed)
+    #expect(locked.gate == .locked)
+    let open = SettingsFlow(setup: setup, store: SettingsTestStore(setup), pin: pin, time: time)
+    #expect(await open.unlock("482913") == .open)
+    open.close()
+    #expect(open.isClosed)
+    #expect(open.gate == .locked)
+}
+
+@MainActor
+@Test func combinedCompanyEditSavesTogetherAndRefusalLeavesBothFieldsUnchanged() async throws {
+    let time = FakeTime()
+    let pin = DoorPIN(keyStorage: InMemoryKeyStorage(), time: time)
+    try await pin.set("482913")
+    let initial = OwnSetup(buildingName: "Harbour House", companies: [Company(id: "one", name: "Northlight Studio", whereToFind: "Suite 1")])
+    let flow = SettingsFlow(setup: initial, store: SettingsTestStore(initial), pin: pin, time: time)
+    #expect(await flow.unlock("482913") == .open)
+    #expect(await flow.edit(SetupEditing.editCompany(id: "one", name: "Northlight Workshop", whereToFind: "Suite 2", in: flow.setup)) == nil)
+    #expect(flow.setup.companies[0].name == "Northlight Workshop")
+    #expect(flow.setup.companies[0].whereToFind == "Suite 2")
+    let refused = await flow.edit(SetupEditing.editCompany(id: "one", name: "Northlight Studio East", whereToFind: String(repeating: "w", count: 81), in: flow.setup))
+    #expect(refused == SetupProblem.whereTooLong.message)
+    #expect(flow.setup.companies[0].name == "Northlight Workshop")
+    #expect(flow.setup.companies[0].whereToFind == "Suite 2")
+}

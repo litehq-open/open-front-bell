@@ -671,6 +671,9 @@ final class SetupUITests: XCTestCase {
         let renameTwo = renames.element(boundBy: 1)
         XCTAssertTrue(scrollUntilHittable(app, renameTwo), "Rename not reachable")
         renameTwo.tap()
+        let addCompanyField = app.textFields["Company name"]
+        XCTAssertTrue(addCompanyField.exists, "Add company field should remain separate from Rename")
+        XCTAssertEqual(addCompanyField.value as? String, "", "Rename should not fill the Add company form")
         let renameField = app.textFields["Rename company"]
         XCTAssertTrue(renameField.waitForExistence(timeout: 3))
         replaceText(renameField, with: Sample.companyRenamed, app: app)
@@ -688,7 +691,8 @@ final class SetupUITests: XCTestCase {
         removeTwo.tap()
         let alert = app.alerts["Remove \(Sample.companyRenamed)?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3), "missing remove confirmation")
-        XCTAssertTrue(alert.staticTexts["Their bell can be used by another company."].exists)
+        XCTAssertTrue(alert.buttons["Remove"].exists)
+        XCTAssertTrue(alert.buttons["Cancel"].exists)
         alert.buttons["Cancel"].tap()
         XCTAssertTrue(waitForText(app, Sample.companyRenamed), "Cancel should keep the company")
 

@@ -19,12 +19,34 @@ public final class SettingsFlow {
     private let findBellsClosure: @Sendable (TapoAccount) async throws -> [SetupBell]
     private let testBellClosure: @Sendable (String) async -> BellOutcome
     private let keyStorage: any KeyStorage
+    private let time: any TimeSource
+    private var lastTouch: Date
+    public private(set) var isClosed = false
 
     public init(setup: OwnSetup, store: any SetupStoring, pin: DoorPIN, keyStorage: any KeyStorage = InMemoryKeyStorage(), mode: SetupMode = .onItsOwn,
                 findBells: @escaping @Sendable (TapoAccount) async throws -> [SetupBell] = { _ in [] },
-                testBell: @escaping @Sendable (String) async -> BellOutcome = { _ in .failed }) {
+                testBell: @escaping @Sendable (String) async -> BellOutcome = { _ in .failed },
+                time: any TimeSource = SystemTime()) {
         self.setup = setup; self.store = store; self.pin = pin; self.mode = mode
         self.keyStorage = keyStorage; self.findBellsClosure = findBells; self.testBellClosure = testBell
+        self.time = time; self.lastTouch = time.now()
+    }
+
+    public func touch() { guard !isClosed else { return }; lastTouch = time.now() }
+
+    /// Returns true once the idle limit has closed this settings session.
+    @discardableResult public func checkIdle() -> Bool {
+        guard !isClosed else { return true }
+        let limit: TimeInterval = gate == .open ? 120 : 30
+        guard time.now().timeIntervalSince(lastTouch) >= limit else { return false }
+        close()
+        return true
+    }
+
+    public func close() {
+        isClosed = true
+        gate = .locked
+        savedPIN = ""
     }
 
     public func findBells() async {
@@ -55,9 +77,10 @@ public final class SettingsFlow {
     }
 
     @discardableResult public func unlock(_ entered: String) async -> Gate {
+        touch()
         do {
             switch try await pin.verify(entered) {
-            case .correct: savedPIN = entered; gate = .open; message = nil
+            case .correct: savedPIN = entered; gate = .open; message = nil; touch()
             case .wrong(let tries): gate = .wrong(triesLeft: tries); message = "Wrong PIN. \(tries) tries left."
             case .lockedOut(let seconds): gate = .waiting(seconds: seconds); message = "Try again in \(seconds) seconds."
             }
