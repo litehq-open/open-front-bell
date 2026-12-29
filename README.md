@@ -2,13 +2,13 @@
 
 A free iPad app for a locked front door. Visitors tap the company they came to see, a bell rings in that office, and someone comes to open the door. No typing.
 
-**Status: early work. Nothing here is ready to use at a real door, and no bell has been tested yet.**
+**Status: early work. Nothing here is ready at a real door. The app rings a TP-Link Tapo H100, but it has not yet been heard ringing a real bell from the iPad app. On 26 December 2026, commands from a computer on the same Wi-Fi were accepted by two real H100 bells.**
 
 ## What it does
 
 - Shows a list of companies on an iPad beside the door.
-- Rings a Wi-Fi bell inside that company's office, over your own network, even when the internet is down.
-- Works on its own with no account, or connects to your own software for phone alerts and "leave your details".
+- Rings a Wi-Fi bell over your local network. Ringing with the internet unplugged has not been checked yet.
+- Works on its own with no account. Connecting to your own software is described in `guide/`, but is not in the app yet.
 
 ## What's inside
 
@@ -23,13 +23,15 @@ A free iPad app for a locked front door. Visitors tap the company they came to s
 
 | Bell | Result |
 |---|---|
-| TP-Link Tapo H100, a plug-in chime | Planned as the first test |
+| TP-Link Tapo H100, a plug-in chime | Commands from a computer on the same Wi-Fi were accepted by two real H100 bells on 26 December 2026. See [what was tried](docs/bells.md). |
+
+Checks with the internet unplugged and after a power cut are still open.
 
 The app does not unlock doors. A bell must never be wired to a lock.
 
 ## Privacy
 
-On its own, the app asks visitors for nothing. When connected, it gets company names and bell settings, never a list of the people who work there. Anything a visitor types is deleted from the iPad once the connected system confirms it.
+On its own, the app asks visitors for nothing. The following describes a connection the app does not have yet: it gets company names and bell settings, never a list of the people who work there. Anything a visitor types is deleted from the iPad once the connected system confirms it.
 
 ## Help
 
