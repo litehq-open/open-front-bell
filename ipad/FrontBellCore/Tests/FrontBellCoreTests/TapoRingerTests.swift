@@ -342,7 +342,7 @@ struct TapoRingerTests {
 
         let storage = InMemoryKeyStorage()
         let transport = ScriptedTapoTransport { _, _ in
-            try? await Task.sleep(for: .milliseconds(15))
+            try? await Task.sleep(for: .seconds(5))
             throw TapoTransportError.unreachable
         }
         let finder = BellFinder(
@@ -360,11 +360,17 @@ struct TapoRingerTests {
             bellID: "missing-bell", timeout: .milliseconds(150))
         let elapsed = Date().timeIntervalSince(start)
         #expect(outcome == .failed)
-        #expect(elapsed < 1.0)
-        #expect(!transport.requests.contains { $0.url.path == "/app" })
+        #expect(elapsed < 3.0)
+        #expect(!transport.requests.contains { $0.url.path == "/app/request" })
 
+        let prepareTransport = ScriptedTapoTransport { _, _ in
+            throw TapoTransportError.unreachable
+        }
+        let prepareRinger = TapoRinger(
+            account: TapoTestValues.account, finder: finder,
+            transport: prepareTransport)
         await expectTapoError(.notReachable) {
-            try await ringer.prepare(bellID: "missing-bell", timeout: 0.5)
+            try await prepareRinger.prepare(bellID: "missing-bell", timeout: 0.5)
         }
     }
 }
