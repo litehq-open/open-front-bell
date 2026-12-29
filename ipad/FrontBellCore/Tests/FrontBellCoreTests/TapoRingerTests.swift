@@ -40,7 +40,7 @@ struct TapoRingerTests {
         let elapsed = Date().timeIntervalSince(start)
 
         #expect(outcome == .rang)
-        #expect(elapsed < 3.0)
+        #expect(elapsed < 1.5)
         #expect(server.handshake1Requests == 0)
         #expect(server.handshake2Requests == 0)
         #expect(server.encryptedRequests == 1)
@@ -341,22 +341,27 @@ struct TapoRingerTests {
         gone.stop()
 
         let storage = InMemoryKeyStorage()
+        let transport = ScriptedTapoTransport { _, _ in
+            try? await Task.sleep(for: .milliseconds(15))
+            throw TapoTransportError.unreachable
+        }
         let finder = BellFinder(
             account: TapoTestValues.account,
             keyStorage: storage,
-            transport: URLSessionTapoTransport(),
-            localNetwork: FixedNetwork(address: "127.0.0.2", prefixLength: 30),
+            transport: transport,
+            localNetwork: FixedNetwork(address: "127.0.0.2", prefixLength: 20),
             port: port)
         try await finder.remember(bellID: "missing-bell", address: address)
         let ringer = TapoRinger(
             account: TapoTestValues.account, finder: finder,
-            transport: URLSessionTapoTransport())
+            transport: transport)
         let start = Date()
         let outcome = await ringer.ring(
             bellID: "missing-bell", timeout: .milliseconds(150))
         let elapsed = Date().timeIntervalSince(start)
         #expect(outcome == .failed)
-        #expect(elapsed < 3.0)
+        #expect(elapsed < 1.0)
+        #expect(!transport.requests.contains { $0.url.path == "/app" })
 
         await expectTapoError(.notReachable) {
             try await ringer.prepare(bellID: "missing-bell", timeout: 0.5)
