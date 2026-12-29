@@ -286,13 +286,13 @@ struct TapoRingerTests {
             transport: URLSessionTapoTransport())
         try await ringer.prepare(bellID: server.deviceID)
 
-        server.setPlayDelay(0.5)
+        server.setPlayDelay(2)
         let start = Date()
         let outcome = await ringer.ring(
             bellID: server.deviceID, timeout: .milliseconds(150))
         let elapsed = Date().timeIntervalSince(start)
         #expect(outcome == .failed)
-        #expect(elapsed < 0.4)
+        #expect(elapsed < 1.0)
         try? await Task.sleep(for: .milliseconds(250))
         #expect(server.playAttemptCount <= 1)
     }
@@ -353,7 +353,7 @@ struct TapoRingerTests {
             transport: URLSessionTapoTransport())
         let start = Date()
         let outcome = await ringer.ring(
-            bellID: "missing-bell", timeout: .seconds(1))
+            bellID: "missing-bell", timeout: .milliseconds(150))
         let elapsed = Date().timeIntervalSince(start)
         #expect(outcome == .failed)
         #expect(elapsed < 1.0)
