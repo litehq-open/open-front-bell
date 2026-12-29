@@ -37,6 +37,7 @@ final class AppRuntime {
     private(set) var stage: Stage = .loading
     private(set) var setupFlow: SetupFlow?
     private(set) var visitorModel: AppModel?
+    private(set) var settingsFlow: SettingsFlow?
 
     @ObservationIgnored let store: OwnSetupStore
     @ObservationIgnored let keyStorage: any KeyStorage
@@ -102,6 +103,25 @@ final class AppRuntime {
         guard stage == .visitor else { return }
         visitorModel?.refresh()
         prepareBells()
+    }
+
+    func openSettings() async {
+        guard let setup = await store.setup else { return }
+        let storage = keyStorage
+        let flow = SettingsFlow(
+            setup: setup, store: store, pin: pin, keyStorage: storage,
+            findBells: { account in try await Self.realFind(account: account, keyStorage: storage) },
+            testBell: { id in await Self.realTest(bellID: id, keyStorage: storage) }
+        )
+        await flow.refreshWait()
+        settingsFlow = flow
+    }
+
+    func closeSettings() async {
+        settingsFlow?.close()
+        guard let setup = await store.setup else { settingsFlow = nil; return }
+        settingsFlow = nil
+        enterVisitor(with: setup)
     }
 
     private func makeSetupFlow() -> SetupFlow {

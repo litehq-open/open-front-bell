@@ -17,6 +17,7 @@ struct FirstView: View {
     let time: String
     let hoursLine: String?
     let onRing: (Company) -> Void
+    var onOpenSettings: (() -> Void)? = nil
 
     @State private var mode: Mode = .first
     @State private var query = ""
@@ -139,7 +140,8 @@ struct FirstView: View {
             hoursLine: hoursLine,
             wide: wide,
             dark: false,
-            onBack: back
+            onBack: back,
+            onOpenSettings: onOpenSettings
         )
     }
 

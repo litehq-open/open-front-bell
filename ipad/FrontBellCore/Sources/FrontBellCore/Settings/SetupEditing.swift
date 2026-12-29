@@ -80,6 +80,13 @@ public enum SetupEditing {
     }
 
     public static func renameCompany(id: String, to newName: String, in setup: OwnSetup) -> SetupEditResult {
+        guard let company = setup.companies.first(where: { $0.id == id }) else {
+            return .refused(.companyNotFound(id: id))
+        }
+        return editCompany(id: id, name: newName, whereToFind: company.whereToFind, in: setup)
+    }
+
+    public static func editCompany(id: String, name newName: String, whereToFind: String?, in setup: OwnSetup) -> SetupEditResult {
         guard let index = setup.companies.firstIndex(where: { $0.id == id }) else {
             return .refused(.companyNotFound(id: id))
         }
@@ -89,8 +96,22 @@ public enum SetupEditing {
         if let duplicate = duplicateCompanyName(name, ignoringID: id, in: setup) {
             return .refused(.duplicateCompanyName(existingID: duplicate.id, existingName: duplicate.name))
         }
+        let whereText = trimmedOptional(whereToFind)
+        if let whereText, whereText.count > maxWhereLength { return .refused(.whereTooLong) }
         var updated = setup
         updated.companies[index].name = name
+        updated.companies[index].whereToFind = whereText
+        return .done(updated)
+    }
+
+    public static func setWhereToFind(_ value: String?, for id: String, in setup: OwnSetup) -> SetupEditResult {
+        guard let index = setup.companies.firstIndex(where: { $0.id == id }) else {
+            return .refused(.companyNotFound(id: id))
+        }
+        let text = trimmedOptional(value)
+        if let text, text.count > maxWhereLength { return .refused(.whereTooLong) }
+        var updated = setup
+        updated.companies[index].whereToFind = text
         return .done(updated)
     }
 

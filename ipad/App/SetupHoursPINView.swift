@@ -319,7 +319,7 @@ struct SetupHoursPINView: View {
 }
 
 /// A 44-point field that opens the iPad's own date or time picker in a popover.
-private struct SetupPickerField: View {
+struct SetupPickerField: View {
     enum Kind {
         case time
         case date

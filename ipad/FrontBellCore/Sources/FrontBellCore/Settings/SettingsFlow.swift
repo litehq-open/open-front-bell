@@ -1,0 +1,124 @@
+import Foundation
+import Observation
+
+/// PIN gate and editor for the saved on-its-own setup.
+@MainActor @Observable
+public final class SettingsFlow {
+    public enum Gate: Equatable, Sendable { case locked, wrong(triesLeft: Int), waiting(seconds: Int), open }
+    public private(set) var setup: OwnSetup
+    public private(set) var gate: Gate = .locked
+    public private(set) var message: String?
+    private var savedPIN = ""
+    public private(set) var foundBells: [SetupBell] = []
+    public private(set) var bellProblem: SetupBellProblem?
+    public private(set) var testingBellID: String?
+    public private(set) var lastTestOutcome: BellOutcome?
+    public let mode: SetupMode
+    private let store: any SetupStoring
+    private let pin: DoorPIN
+    private let findBellsClosure: @Sendable (TapoAccount) async throws -> [SetupBell]
+    private let testBellClosure: @Sendable (String) async -> BellOutcome
+    private let keyStorage: any KeyStorage
+    private let time: any TimeSource
+    private var lastTouch: Date
+    public private(set) var isClosed = false
+
+    public init(setup: OwnSetup, store: any SetupStoring, pin: DoorPIN, keyStorage: any KeyStorage = InMemoryKeyStorage(), mode: SetupMode = .onItsOwn,
+                findBells: @escaping @Sendable (TapoAccount) async throws -> [SetupBell] = { _ in [] },
+                testBell: @escaping @Sendable (String) async -> BellOutcome = { _ in .failed },
+                time: any TimeSource = SystemTime()) {
+        self.setup = setup; self.store = store; self.pin = pin; self.mode = mode
+        self.keyStorage = keyStorage; self.findBellsClosure = findBells; self.testBellClosure = testBell
+        self.time = time; self.lastTouch = time.now()
+    }
+
+    public func touch() { guard !isClosed else { return }; lastTouch = time.now() }
+
+    /// Returns true once the idle limit has closed this settings session.
+    @discardableResult public func checkIdle() -> Bool {
+        guard !isClosed else { return true }
+        let limit: TimeInterval = gate == .open ? 120 : 30
+        guard time.now().timeIntervalSince(lastTouch) >= limit else { return false }
+        close()
+        return true
+    }
+
+    public func close() {
+        isClosed = true
+        gate = .locked
+        savedPIN = ""
+    }
+
+    public func findBells() async {
+        bellProblem = nil
+        guard let account = try? TapoAccount.load(from: keyStorage) else { bellProblem = .failed; return }
+        do { foundBells = try await findBellsClosure(account).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }; if foundBells.isEmpty { bellProblem = .noneFound } }
+        catch let error as TapoBellError { bellProblem = error == .wrongSignIn ? .wrongEmailOrPassword : (error == .locked ? .locked : .failed) }
+        catch { bellProblem = .failed }
+    }
+
+    public func testBell(_ id: String) async {
+        testingBellID = id; lastTestOutcome = nil
+        let outcome = await testBellClosure(id)
+        if testingBellID == id { testingBellID = nil; lastTestOutcome = outcome }
+    }
+
+    public func bellChoices(for companyID: String) -> [SetupBellChoice] {
+        foundBells.map { bell in
+            let used = setup.companies.first { $0.id != companyID && $0.bellID == bell.id }
+            return SetupBellChoice(id: bell.id, name: bell.name, usedByCompanyName: used?.name, isAvailable: used == nil)
+        }
+    }
+
+    public func refreshWait() async {
+        let seconds = (try? await pin.remainingWaitSeconds()) ?? 0
+        if seconds > 0 { gate = .waiting(seconds: seconds) }
+        else if case .waiting = gate { gate = .locked }
+    }
+
+    @discardableResult public func unlock(_ entered: String) async -> Gate {
+        touch()
+        do {
+            switch try await pin.verify(entered) {
+            case .correct: savedPIN = entered; gate = .open; message = nil; touch()
+            case .wrong(let tries): gate = .wrong(triesLeft: tries); message = "Wrong PIN. \(tries) tries left."
+            case .lockedOut(let seconds): gate = .waiting(seconds: seconds); message = "Try again in \(seconds) seconds."
+            }
+        } catch { message = "The PIN could not be checked. Try again." }
+        return gate
+    }
+
+    public func changePIN(_ first: String, confirmation: String) async -> String? {
+        guard first == confirmation else { return "The two PINs do not match. Type the same 6 numbers twice." }
+        do {
+            switch try await pin.change(from: savedPIN, to: first) {
+            case .changed: savedPIN = ""; return nil
+            case .wrongCurrentPIN(let tries): return "Wrong PIN. \(tries) tries left."
+            case .lockedOut(let seconds): gate = .waiting(seconds: seconds); return "Try again in \(seconds) seconds."
+            }
+        } catch let error as DoorPINError {
+            switch error {
+            case .notSixDigits: return "Use 6 numbers for the PIN."
+            case .tooEasy: return "Choose 6 numbers that are harder to guess."
+            default: return "The PIN could not be saved. Try again."
+            }
+        } catch { return "The PIN could not be saved. Try again." }
+    }
+
+    @discardableResult public func edit(_ change: (inout OwnSetup) -> Void) async -> Bool {
+        guard mode.canEdit(.look), gate == .open else { return false }
+        var candidate = setup; change(&candidate)
+        guard candidate.isValid else { message = "Your changes could not be saved. Try again."; return false }
+        do { try await store.save(candidate); setup = candidate; message = nil; return true }
+        catch { message = "Your changes could not be saved. Try again."; return false }
+    }
+
+    public func edit(_ result: SetupEditResult) async -> String? {
+        switch result {
+        case .refused(let problem): return problem.message
+        case .done(let candidate):
+            guard await edit({ $0 = candidate }) else { return "Your changes could not be saved. Try again." }
+            return nil
+        }
+    }
+}

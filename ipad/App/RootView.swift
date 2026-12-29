@@ -18,10 +18,14 @@ struct RootView: View {
                     }
                 }
             case .visitor:
-                if let model = runtime.visitorModel,
+                if let settingsFlow = runtime.settingsFlow {
+                    SettingsScreen(flow: settingsFlow) { Task { await runtime.closeSettings() } }
+                } else if let model = runtime.visitorModel,
                    let settings = model.settings,
                    let session = model.session {
-                    VisitorRoot(model: model, settings: settings, session: session)
+                    VisitorRoot(model: model, settings: settings, session: session) {
+                        Task { await runtime.openSettings() }
+                    }
                 }
             }
         }
@@ -30,6 +34,7 @@ struct RootView: View {
         .task { await runtime.start() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { runtime.sceneBecameActive() }
+            else if runtime.settingsFlow != nil { Task { await runtime.closeSettings() } }
         }
         .onChange(of: currentTitle) { _, title in
             UIAccessibility.post(notification: .announcement, argument: title)
@@ -71,6 +76,7 @@ struct VisitorRoot: View {
     let model: AppModel
     let settings: DoorSettings
     let session: RingSession
+    var onOpenSettings: (() -> Void)? = nil
 
     private var zone: TimeZone { model.timeZone }
 
@@ -97,7 +103,8 @@ struct VisitorRoot: View {
                             hoursLine: model.bellHoursLine,
                             onRing: { company in
                                 model.ring(company)
-                            }
+                            },
+                            onOpenSettings: onOpenSettings
                         )
                     } else if let company = model.afterHoursCompany, let form = model.afterHoursForm {
                         AfterHoursDetailsView(
@@ -119,7 +126,8 @@ struct VisitorRoot: View {
                             ),
                             onOpen: model.showsDetails ? { company in
                                 model.openAfterHours(company)
-                            } : nil
+                            } : nil,
+                            onOpenSettings: onOpenSettings
                         )
                     }
                 case .ringing(let company):

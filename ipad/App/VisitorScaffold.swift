@@ -53,6 +53,8 @@ struct VisitorHeader: View {
     let wide: Bool
     let dark: Bool
     var onBack: (() -> Void)? = nil
+    var onOpenSettings: (() -> Void)? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var background: Color { dark ? Look.closed : theme.owner }
     private var foreground: Color { dark ? Look.white : theme.onOwner }
@@ -101,6 +103,10 @@ struct VisitorHeader: View {
     private var topRow: some View {
         HStack(alignment: .center, spacing: 12) {
             LogoView(logoURL: logoURL, buildingName: buildingName, letterColor: theme.onCard)
+                .contentShape(Rectangle())
+                .onLongPressGesture(minimumDuration: 5, maximumDistance: 24) { onOpenSettings?() }
+                .accessibilityAction(named: Text("Open settings")) { onOpenSettings?() }
+                .transaction { if reduceMotion { $0.animation = nil } }
             Text(buildingName)
                 .lookFont(.headerName)
                 .foregroundStyle(foreground)
@@ -113,6 +119,8 @@ struct VisitorHeader: View {
                 .foregroundStyle(foreground)
                 .fixedSize()
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: Text("Open settings")) { onOpenSettings?() }
     }
 
     private var titleAndWords: some View {
