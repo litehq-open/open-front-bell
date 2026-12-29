@@ -94,6 +94,17 @@ public enum SetupEditing {
         return .done(updated)
     }
 
+    public static func setWhereToFind(_ value: String?, for id: String, in setup: OwnSetup) -> SetupEditResult {
+        guard let index = setup.companies.firstIndex(where: { $0.id == id }) else {
+            return .refused(.companyNotFound(id: id))
+        }
+        let text = trimmedOptional(value)
+        if let text, text.count > maxWhereLength { return .refused(.whereTooLong) }
+        var updated = setup
+        updated.companies[index].whereToFind = text
+        return .done(updated)
+    }
+
     public static func removeCompany(id: String, from setup: OwnSetup) -> SetupEditResult {
         guard let index = setup.companies.firstIndex(where: { $0.id == id }) else {
             return .refused(.companyNotFound(id: id))

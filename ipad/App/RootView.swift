@@ -18,10 +18,14 @@ struct RootView: View {
                     }
                 }
             case .visitor:
-                if let model = runtime.visitorModel,
+                if let settingsFlow = runtime.settingsFlow {
+                    SettingsScreen(flow: settingsFlow) { Task { await runtime.closeSettings() } }
+                } else if let model = runtime.visitorModel,
                    let settings = model.settings,
                    let session = model.session {
-                    VisitorRoot(model: model, settings: settings, session: session)
+                    VisitorRoot(model: model, settings: settings, session: session) {
+                        Task { await runtime.openSettings() }
+                    }
                 }
             }
         }
@@ -70,6 +74,7 @@ struct VisitorRoot: View {
     let model: AppModel
     let settings: DoorSettings
     let session: RingSession
+    var onOpenSettings: (() -> Void)? = nil
 
     private var zone: TimeZone { model.timeZone }
 
@@ -94,6 +99,7 @@ struct VisitorRoot: View {
                             theme: model.theme,
                             time: Formatting.timeString(model.now, timeZone: zone),
                             hoursLine: model.bellHoursLine,
+                            onOpenSettings: onOpenSettings,
                             onRing: { company in
                                 model.ring(company)
                             }
@@ -118,7 +124,8 @@ struct VisitorRoot: View {
                             ),
                             onOpen: model.showsDetails ? { company in
                                 model.openAfterHours(company)
-                            } : nil
+                            } : nil,
+                            onOpenSettings: onOpenSettings
                         )
                     }
                 case .ringing(let company):

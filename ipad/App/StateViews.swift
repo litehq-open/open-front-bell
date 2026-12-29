@@ -270,6 +270,7 @@ struct ClosedView: View {
     let time: String
     let nextOpenText: String
     var onOpen: ((Company) -> Void)? = nil
+    var onOpenSettings: (() -> Void)? = nil
 
     static let title = "We're closed right now."
 
@@ -299,7 +300,8 @@ struct ClosedView: View {
                 words: nextOpenText,
                 hoursLine: nil,
                 wide: wide && !scrolls,
-                dark: true
+                dark: true,
+                onOpenSettings: onOpenSettings
             )
             if scrolls {
                 ScrollView {
