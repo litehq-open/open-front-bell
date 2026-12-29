@@ -4,6 +4,7 @@ import FrontBellCore
 
 /// Launch arguments for trying the samples and for the interface tests. Debug builds only.
 struct LaunchOptions: Sendable {
+    var noAnimations = false
     var useSamples = false
     var companyCount: Int?
     var bell = BellOutcome.rang
@@ -27,6 +28,8 @@ struct LaunchOptions: Sendable {
         while index < arguments.count {
             let argument = arguments[index]
             switch argument {
+            case "--no-animations":
+                options.noAnimations = true
             case "--samples":
                 options.useSamples = true
             case "--companies":

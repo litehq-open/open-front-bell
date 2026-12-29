@@ -10,12 +10,16 @@ struct OpenFrontBellApp: App {
         #if DEBUG
         let options = LaunchOptions.current
         launch = AppLaunch(
+            noAnimations: options.noAnimations,
             samples: options.useSamples ? options.configuration : nil,
             resetSetup: options.setupReset,
             finderMode: options.finderMode,
             setupCompanyCount: options.setupCompanyCount,
             fixedTime: options.startTime
         )
+        if options.noAnimations {
+            UIView.setAnimationsEnabled(false)
+        }
         #else
         launch = .standard
         #endif

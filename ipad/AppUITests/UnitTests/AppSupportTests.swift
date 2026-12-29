@@ -77,6 +77,12 @@ struct AppSupportTests {
         #expect(options.startTime == date("2026-01-04T20:41:00Z"))
     }
 
+    @Test func noAnimationsLaunchArgumentIsDebugOnlyAndDefaultsToFalse() {
+        #expect(LaunchOptions.parse(["--no-animations"]).noAnimations)
+        #expect(!LaunchOptions.parse([]).noAnimations)
+        #expect(!AppLaunch.standard.noAnimations)
+    }
+
     @Test func companyCountIsOnlyOneToThirty() {
         #expect(LaunchOptions.parse(["--companies", "1"]).companyCount == 1)
         #expect(LaunchOptions.parse(["--companies", "30"]).companyCount == 30)

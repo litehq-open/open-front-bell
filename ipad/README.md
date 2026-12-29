@@ -38,6 +38,7 @@ the visitor screens for the saved set-up.
 
 | Launch argument | What it does |
 |---|---|
+| `--no-animations` | Disable UIKit and SwiftUI animations (debug builds only). |
 | `--samples` | Use the sample building, companies and pretend bell (debug builds only). |
 | `--companies <1-30>` | Use this many sample companies (debug builds only, needs `--samples`). |
 | `--bell rang\|failed\|none` | What the pretend bell answers (default `rang`). |
