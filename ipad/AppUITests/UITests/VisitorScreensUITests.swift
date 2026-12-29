@@ -96,7 +96,7 @@ final class VisitorScreensUITests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = orientation
         let app = XCUIApplication()
-        app.launchArguments = arguments
+        app.launchArguments = arguments + ["--no-animations"]
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         waitForWindow(app, landscape: orientation.isLandscape)
