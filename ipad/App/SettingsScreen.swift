@@ -25,7 +25,8 @@ struct SettingsScreen: View {
             get: { Look.ownerRGB(flow.setup.color).color },
             set: { color in
                 Task {
-                    localMessage = await flow.edit { $0.color = RGB(color: color).hex }
+                    let saved = await flow.edit { $0.color = RGB(color: color).hex }
+                    localMessage = saved ? nil : flow.message
                 }
             }
         )
