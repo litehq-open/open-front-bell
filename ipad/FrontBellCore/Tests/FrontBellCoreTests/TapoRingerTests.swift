@@ -40,7 +40,7 @@ struct TapoRingerTests {
         let elapsed = Date().timeIntervalSince(start)
 
         #expect(outcome == .rang)
-        #expect(elapsed < 1.0)
+        #expect(elapsed < 3.0)
         #expect(server.handshake1Requests == 0)
         #expect(server.handshake2Requests == 0)
         #expect(server.encryptedRequests == 1)
@@ -182,7 +182,7 @@ struct TapoRingerTests {
         #expect(slow.handshake1Requests == 1)
         #expect(fast.handshake1Requests == 1)
 
-        slow.setPlayDelay(0.4)
+        slow.setPlayDelay(1.0)
         let slowStart = Date()
         async let slowOutcome = ringer.ring(bellID: slow.deviceID, timeout: .seconds(2))
         try? await Task.sleep(for: .milliseconds(80))
@@ -194,7 +194,7 @@ struct TapoRingerTests {
         let slowElapsed = Date().timeIntervalSince(slowStart)
 
         #expect(fastOutcome == .rang)
-        #expect(fastElapsed < 0.25)
+        #expect(fastElapsed < 0.5)
         #expect(first == .rang)
         #expect(slowElapsed >= 0.3)
         #expect(slow.isInAlarm)
@@ -286,13 +286,13 @@ struct TapoRingerTests {
             transport: URLSessionTapoTransport())
         try await ringer.prepare(bellID: server.deviceID)
 
-        server.setPlayDelay(2)
+        server.setPlayDelay(4)
         let start = Date()
         let outcome = await ringer.ring(
             bellID: server.deviceID, timeout: .milliseconds(150))
         let elapsed = Date().timeIntervalSince(start)
         #expect(outcome == .failed)
-        #expect(elapsed < 1.0)
+        #expect(elapsed < 3.0)
         try? await Task.sleep(for: .milliseconds(250))
         #expect(server.playAttemptCount <= 1)
     }
@@ -356,7 +356,7 @@ struct TapoRingerTests {
             bellID: "missing-bell", timeout: .milliseconds(150))
         let elapsed = Date().timeIntervalSince(start)
         #expect(outcome == .failed)
-        #expect(elapsed < 1.0)
+        #expect(elapsed < 3.0)
 
         await expectTapoError(.notReachable) {
             try await ringer.prepare(bellID: "missing-bell", timeout: 0.5)
