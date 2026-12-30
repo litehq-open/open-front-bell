@@ -223,9 +223,10 @@ final class AppRuntime {
     }
 
     func closeSettings() async {
+        guard let flow = settingsFlow else { return }
         let generation = connectionLifecycle.connectionGeneration
         let refreshSequence = connectionLifecycle.settingsRefreshSequence
-        settingsFlow?.close()
+        flow.close()
         settingsFlow = nil
         let settings = await connectedSettings?.settings
         guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else { return }
