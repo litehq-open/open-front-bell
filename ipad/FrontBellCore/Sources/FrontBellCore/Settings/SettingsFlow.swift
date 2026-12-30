@@ -11,6 +11,7 @@ public final class SettingsFlow {
     private var savedPIN = ""
     public private(set) var foundBells: [SetupBell] = []
     public private(set) var bellProblem: SetupBellProblem?
+    public private(set) var bellAccountKeptMessage: String?
     public private(set) var isEnteringAnotherBellAccount = false
     public private(set) var savedBellAccount: Bool
     public private(set) var testingBellID: String?
@@ -72,18 +73,25 @@ public final class SettingsFlow {
 
     public func findBells(account: TapoAccount) async {
         bellProblem = nil
+        bellAccountKeptMessage = nil
         foundBells = []
         testingBellID = nil
         lastTestOutcome = nil
-        do { try account.save(to: keyStorage) }
-        catch { bellProblem = .failed; return }
-        savedBellAccount = true
         do { foundBells = try await findBellsClosure(account).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }; if foundBells.isEmpty { bellProblem = .noneFound } }
         catch let error as TapoBellError {
             bellProblem = error == .wrongSignIn ? .wrongEmailOrPassword : (error == .locked ? .locked : .failed)
+            if savedBellAccount { bellAccountKeptMessage = "The bells keep using the saved bell account." }
+            return
         }
-        catch { bellProblem = .failed }
-        if bellProblem == nil { isEnteringAnotherBellAccount = false }
+        catch {
+            bellProblem = .failed
+            if savedBellAccount { bellAccountKeptMessage = "The bells keep using the saved bell account." }
+            return
+        }
+        do { try account.save(to: keyStorage) }
+        catch { bellProblem = .failed; return }
+        savedBellAccount = true
+        isEnteringAnotherBellAccount = false
     }
 
     public func testBell(_ id: String) async {

@@ -140,7 +140,10 @@ struct SettingsScreen: View {
                             Button("Find bells") { Task { await flow.findBells() } }
                                 .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                         }
-                        if let problem = flow.bellProblem { Text(problem.message).lookFont(.small) }
+                        if let problem = flow.bellProblem {
+                            Text(problem.message).lookFont(.small)
+                            if let message = flow.bellAccountKeptMessage { Text(message).lookFont(.small) }
+                        }
                         ForEach(flow.setup.companies) { company in
                             let choices = flow.bellChoices(for: company.id)
                             VStack(alignment: .leading, spacing: Look.listSpacing) {
