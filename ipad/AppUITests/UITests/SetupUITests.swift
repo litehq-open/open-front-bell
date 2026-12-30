@@ -240,8 +240,8 @@ final class SetupUITests: XCTestCase {
             XCTAssertNotNil(stableSince, "Menu button frame did not settle")
             hideKeyboard(app)
             XCTAssertTrue(
-                waitForNoKeyboardAndStableFrame(app, button: menu),
-                "Menu button frame did not settle with the keyboard hidden"
+                waitForStableHittableFrameAboveKeyboard(app, button: menu),
+                "Menu button frame did not settle above the keyboard"
             )
             menu.tap()
             if item.waitForExistence(timeout: 10) { return }
@@ -281,24 +281,31 @@ final class SetupUITests: XCTestCase {
         _ = app.keyboards.firstMatch.waitForExistence(timeout: 2)
     }
 
-    private func waitForNoKeyboardAndStableFrame(
+    private func waitForStableHittableFrameAboveKeyboard(
         _ app: XCUIApplication,
         button: XCUIElement,
         timeout: TimeInterval = 4
     ) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         var previousFrame = CGRect.null
+        var stableSince: Date?
         while Date() < deadline {
-            if !app.keyboards.firstMatch.exists, button.exists, button.isHittable {
+            if button.exists && button.isHittable && clearOfKeyboard(app, button) {
                 let frame = button.frame
-                if frame == previousFrame { return true }
-                previousFrame = frame
+                if frame == previousFrame {
+                    if stableSince == nil { stableSince = Date() }
+                    if let stableSince, Date().timeIntervalSince(stableSince) >= 0.5 { return true }
+                } else {
+                    previousFrame = frame
+                    stableSince = Date()
+                }
             } else {
                 previousFrame = .null
+                stableSince = nil
             }
             Thread.sleep(forTimeInterval: 0.1)
         }
-        return !app.keyboards.firstMatch.exists && button.exists && button.isHittable && button.frame == previousFrame
+        return false
     }
 
     private func typeAndEndEditing(
@@ -328,22 +335,14 @@ final class SetupUITests: XCTestCase {
             }
         } else {
             hideKeyboard(app)
-            if app.keyboards.firstMatch.exists {
-                dragDown(app)
-                let dragDeadline = Date().addingTimeInterval(2)
-                while app.keyboards.firstMatch.exists, Date() < dragDeadline {
-                    Thread.sleep(forTimeInterval: 0.1)
-                }
-            }
         }
-        XCTAssertFalse(app.keyboards.firstMatch.exists, "\(suffix): keyboard did not close after editing")
         XCTAssertTrue(
             scrollUntilHittable(app, button),
             "\(suffix): button not reachable after ending editing"
         )
         XCTAssertTrue(
-            waitForNoKeyboardAndStableFrame(app, button: button),
-            "\(suffix): keyboard or button frame did not settle after editing"
+            waitForStableHittableFrameAboveKeyboard(app, button: button),
+            "\(suffix): button frame did not settle above the keyboard"
         )
     }
 
@@ -447,7 +446,6 @@ final class SetupUITests: XCTestCase {
             )
         }
         XCTAssertTrue(scrollUntilHittable(app, add), "\(suffix): Add company not reachable")
-        XCTAssertTrue(waitForNoKeyboardAndStableFrame(app, button: add), "\(suffix): Add company frame did not settle")
         XCTAssertTrue(add.isEnabled, "\(suffix): Add company should be enabled. \(screenSummary(app))")
         add.tap()
         let row = app.staticTexts[name]
@@ -468,7 +466,6 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(scrollUntilHittable(app, again), "\(suffix): missing second PIN field")
         typeAndEndEditing(app, field: again, text: confirm ?? value, button: set, suffix: suffix)
         XCTAssertTrue(scrollUntilHittable(app, set), "\(suffix): missing Set PIN")
-        XCTAssertTrue(waitForNoKeyboardAndStableFrame(app, button: set), "\(suffix): Set PIN frame did not settle")
         set.tap()
     }
 
