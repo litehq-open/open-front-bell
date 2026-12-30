@@ -15,6 +15,7 @@ public final class SettingsFlow {
     public private(set) var lastTestOutcome: BellOutcome?
     public let mode: SetupMode
     private let store: any SetupStoring
+    private let ringLengthStore: RingLengthStore
     private let pin: DoorPIN
     private let findBellsClosure: @Sendable (TapoAccount) async throws -> [SetupBell]
     private let testBellClosure: @Sendable (String) async -> BellOutcome
@@ -26,8 +27,9 @@ public final class SettingsFlow {
     public init(setup: OwnSetup, store: any SetupStoring, pin: DoorPIN, keyStorage: any KeyStorage = InMemoryKeyStorage(), mode: SetupMode = .onItsOwn,
                 findBells: @escaping @Sendable (TapoAccount) async throws -> [SetupBell] = { _ in [] },
                 testBell: @escaping @Sendable (String) async -> BellOutcome = { _ in .failed },
-                time: any TimeSource = SystemTime()) {
+                time: any TimeSource = SystemTime(), ringLengthStore: RingLengthStore? = nil) {
         self.setup = setup; self.store = store; self.pin = pin; self.mode = mode
+        self.ringLengthStore = ringLengthStore ?? RingLengthStore(directory: (store as? OwnSetupStore)?.fileURL.deletingLastPathComponent())
         self.keyStorage = keyStorage; self.findBellsClosure = findBells; self.testBellClosure = testBell
         self.time = time; self.lastTouch = time.now()
     }
@@ -123,7 +125,7 @@ public final class SettingsFlow {
         var candidate = setup
         candidate.ringSeconds = seconds
         guard candidate.isValid else { message = "Your changes could not be saved. Try again."; return false }
-        do { try await store.save(candidate); setup = candidate; message = nil; return true }
+        do { try await ringLengthStore.save(seconds); setup = candidate; message = nil; return true }
         catch { message = "Your changes could not be saved. Try again."; return false }
     }
 
