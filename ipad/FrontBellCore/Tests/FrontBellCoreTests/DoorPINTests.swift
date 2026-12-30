@@ -8,25 +8,59 @@ private func storedJSON(_ data: Data) throws -> [String: Any] {
     try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
 }
 
-@Test func pinRefusesAnythingButSixDigitsAndWeakPins() async throws {
+@Test func pinAcceptsFourToTwelveDigitsAndRefusesWeakPins() async throws {
     let pin = DoorPIN(keyStorage: InMemoryKeyStorage(), time: FakeTime())
-    for bad in ["", "12345", "1234567", "12345a", "123 45", "١٢٣٤٥٦"] {
-        await #expect(throws: DoorPINError.notSixDigits) {
+    for bad in ["", "123", "1234567890123", "12345a", "12 45", "١٢٣٤"] {
+        await #expect(throws: DoorPINError.invalidLength) {
             try await pin.set(bad)
         }
     }
     for weak in [
-        "000000", "111111", "999999",
+        "0000", "111111", "999999999999",
         "123456", "234567", "345678", "456789", "567890", "678901", "789012", "890123", "901234", "012345",
         "654321", "543210", "432109", "321098", "210987", "109876", "098765", "987654",
+        "1234", "4321", "123456789012", "210987654321", "8901", "1098",
     ] {
         await #expect(throws: DoorPINError.tooEasy) {
             try await pin.set(weak)
         }
     }
     #expect(try await pin.isSet() == false)
-    try await pin.set(goodPIN)
+    try await pin.set("4829")
+    #expect(try await pin.verify("4829") == .correct)
+    #expect(try await pin.change(from: "4829", to: "482913482913") == .changed)
+    #expect(try await pin.verify("482913482913") == .correct)
+    #expect(try await pin.change(from: "482913482913", to: goodPIN) == .changed)
     #expect(try await pin.isSet())
+}
+
+@Test func anExistingSixDigitPINStillVerifiesAndCanBeChanged() async throws {
+    let storage = InMemoryKeyStorage()
+    let originalInstall = DoorPIN(keyStorage: storage, time: FakeTime())
+    try await originalInstall.set("482913")
+
+    let afterUpgrade = DoorPIN(keyStorage: storage, time: FakeTime())
+    #expect(try await afterUpgrade.verify("482913") == .correct)
+    #expect(try await afterUpgrade.change(from: "482913", to: "4829") == .changed)
+    #expect(try await afterUpgrade.verify("4829") == .correct)
+}
+
+@Test func aStoredWaitWithoutDurationUsesItsLegacyOneMinuteClamp() async throws {
+    struct LegacyAttempts: Encodable {
+        let wrongCount: Int
+        let lockedUntil: Date?
+    }
+    let storage = InMemoryKeyStorage()
+    let time = FakeTime()
+    let pin = DoorPIN(keyStorage: storage, time: time)
+    try await pin.set(goodPIN)
+    let legacy = try JSONEncoder().encode(LegacyAttempts(wrongCount: 5, lockedUntil: time.now().addingTimeInterval(60)))
+    try storage.save(legacy, for: .doorPINAttempts)
+
+    let upgraded = DoorPIN(keyStorage: storage, time: time)
+    #expect(try await upgraded.remainingWaitSeconds() == 60)
+    time.advance(by: -3600)
+    #expect(try await upgraded.remainingWaitSeconds() == 60)
 }
 
 @Test func pinIsStoredOnlyAsASaltedSlowHash() async throws {
@@ -104,6 +138,33 @@ private func storedJSON(_ data: Data) throws -> [String: Any] {
     #expect(try await pin.verify("000006") == .wrong(remainingTries: 4))
 }
 
+@Test func waitsGrowAcrossGroupsOfFiveAndARecreatedActorKeepsTheCurrentWait() async throws {
+    let storage = InMemoryKeyStorage()
+    let time = FakeTime()
+    let pin = DoorPIN(keyStorage: storage, time: time)
+    try await pin.set(goodPIN)
+    for count in 1...25 {
+        let wrong = String(format: "%06d", count)
+        let result = try await pin.verify(wrong)
+        if count % 5 != 0 {
+            #expect(result == .wrong(remainingTries: 5 - count % 5))
+        }
+        if count == 5 { #expect(result == .lockedOut(remainingSeconds: 60)); time.advance(by: 60) }
+        if count == 10 { #expect(result == .lockedOut(remainingSeconds: 300)); time.advance(by: 300) }
+        if count == 15 { #expect(result == .lockedOut(remainingSeconds: 900)); time.advance(by: 900) }
+        if count == 20 {
+            #expect(result == .lockedOut(remainingSeconds: 3600))
+            time.advance(by: 120)
+            let restarted = DoorPIN(keyStorage: storage, time: time)
+            #expect(try await restarted.remainingWaitSeconds() == 3480)
+            time.advance(by: -7200)
+            #expect(try await restarted.remainingWaitSeconds() == 3600)
+            time.advance(by: 3600)
+        }
+        if count == 25 { #expect(result == .lockedOut(remainingSeconds: 3600)) }
+    }
+}
+
 @Test func aRightPinClearsTheWrongCountBeforeTheWait() async throws {
     let pin = DoorPIN(keyStorage: InMemoryKeyStorage(), time: FakeTime())
     try await pin.set(goodPIN)
@@ -137,7 +198,7 @@ private func storedJSON(_ data: Data) throws -> [String: Any] {
     #expect(try await afterRestart.verify(goodPIN) == .lockedOut(remainingSeconds: 45))
 }
 
-@Test func movingTheClockBackDoesNotShortenTheWaitOrLockOutPastOneMinute() async throws {
+@Test func movingTheClockBackDoesNotShortenTheWait() async throws {
     let storage = InMemoryKeyStorage()
     let time = FakeTime()
     let pin = DoorPIN(keyStorage: storage, time: time)
@@ -176,11 +237,11 @@ private func storedJSON(_ data: Data) throws -> [String: Any] {
     #expect(try await pin.verify("918273") == .correct)
 }
 
-@Test func verifyRefusesAnythingButSixDigitsWithoutCounting() async throws {
+@Test func verifyRefusesOutOfRangeLengthsWithoutCounting() async throws {
     let pin = DoorPIN(keyStorage: InMemoryKeyStorage(), time: FakeTime())
     try await pin.set(goodPIN)
-    for bad in ["", "12345", "1234567", "abcdef"] {
-        await #expect(throws: DoorPINError.notSixDigits) {
+    for bad in ["", "123", "1234567890123", "abcdef"] {
+        await #expect(throws: DoorPINError.invalidLength) {
             _ = try await pin.verify(bad)
         }
     }

@@ -89,7 +89,7 @@ public final class SettingsFlow {
     }
 
     public func changePIN(_ first: String, confirmation: String) async -> String? {
-        guard first == confirmation else { return "The two PINs do not match. Type the same 6 numbers twice." }
+        guard first == confirmation else { return "The two PINs do not match. Type the same PIN twice." }
         do {
             switch try await pin.change(from: savedPIN, to: first) {
             case .changed: savedPIN = first; return nil
@@ -98,8 +98,8 @@ public final class SettingsFlow {
             }
         } catch let error as DoorPINError {
             switch error {
-            case .notSixDigits: return "Use 6 numbers for the PIN."
-            case .tooEasy: return "Choose 6 numbers that are harder to guess."
+            case .invalidLength: return "Use 4 to 12 numbers for the PIN."
+            case .tooEasy: return "Choose a PIN that is harder to guess."
             default: return "The PIN could not be saved. Try again."
             }
         } catch { return "The PIN could not be saved. Try again." }

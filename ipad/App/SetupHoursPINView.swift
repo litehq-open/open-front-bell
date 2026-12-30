@@ -1,7 +1,7 @@
 import SwiftUI
 import FrontBellCore
 
-/// Step 3: opening hours, closed dates and the 6-number door PIN.
+/// Step 3: opening hours, closed dates and the Settings PIN.
 struct SetupHoursPINView: View {
     static let title = "Opening hours and PIN"
 
@@ -239,25 +239,29 @@ struct SetupHoursPINView: View {
     @ViewBuilder
     private var pinSection: some View {
         VStack(alignment: .leading, spacing: Look.fieldGroupSpacing) {
-            Text("Door PIN")
+            Text("Settings PIN")
                 .lookFont(.companyName)
                 .foregroundStyle(Look.text)
                 .accessibilityAddTraits(.isHeader)
 
+            Text("You need it to change the settings. Visitors never see it.")
+                .lookFont(.body)
+                .foregroundStyle(Look.secondText)
+                .fixedSize(horizontal: false, vertical: true)
+
             if flow.hasPIN {
                 SetupMessageText(text: "PIN is set.")
             } else {
-                Text("Choose 6 numbers and type them twice.")
+                Text("Choose a PIN and type it twice.")
                     .lookFont(.body)
                     .foregroundStyle(Look.secondText)
-                    .fixedSize(horizontal: false, vertical: true)
 
-                SetupLabeledField("PIN (6 numbers)", focused: focused == .pin) {
+                SetupLabeledField("PIN (4 to 12 numbers)", focused: focused == .pin) {
                     SecureField("", text: $pinText)
                         .keyboardType(.numberPad)
                         .focused($focused, equals: .pin)
                         .privacySensitive()
-                        .accessibilityLabel("PIN (6 numbers)")
+                        .accessibilityLabel("PIN (4 to 12 numbers)")
                 }
 
                 SetupLabeledField("Type the PIN again", focused: focused == .pinAgain) {
@@ -272,11 +276,22 @@ struct SetupHoursPINView: View {
                     setPIN()
                 }
                 .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
-                .disabled(pinText.isEmpty || pinAgain.isEmpty)
+                .disabled(pinText.count < 4 || pinAgain.count < 4)
+
+                Text("Write it down. If you forget it, the app must be installed again.")
+                    .lookFont(.small)
+                    .foregroundStyle(Look.secondText)
 
                 if let pinMessage {
                     SetupMessageText(text: pinMessage)
                 }
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { setPIN() }
+                    .disabled(pinText.count < 4 || pinAgain.count < 4)
             }
         }
     }

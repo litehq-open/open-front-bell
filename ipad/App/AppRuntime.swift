@@ -88,6 +88,9 @@ final class AppRuntime {
     func start() async {
         guard !started else { return }
         started = true
+        // A failed cleanup must not put an installed door back into setup.
+        // prepare leaves its marker unset when cleanup fails, so a later start retries.
+        _ = try? InstallationSecrets.prepare(defaults: .standard, keyStorage: keyStorage)
         if let samples = launch.samples {
             showVisitor(model: AppModel(configuration: samples), prepareBells: false)
             return

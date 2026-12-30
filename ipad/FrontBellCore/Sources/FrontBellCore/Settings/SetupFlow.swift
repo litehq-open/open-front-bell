@@ -294,7 +294,7 @@ public final class SetupFlow {
                 return
             }
             guard hasPIN else {
-                stepMessage = "Choose a 6-number PIN to go on."
+                stepMessage = "Choose a Settings PIN to go on."
                 return
             }
             stepMessage = nil
@@ -602,12 +602,12 @@ public final class SetupFlow {
     }
 
     /// Checks the two PINs match and lets `DoorPIN` decide whether the PIN is
-    /// six numbers and strong enough. The PIN itself is never kept here.
+    /// within the supported length and hard enough to guess. The PIN itself is never kept here.
     @discardableResult
     public func setPIN(_ pinText: String, confirmation: String) async -> String? {
         guard !hasPIN else { return "A PIN is already set." }
         guard pinText == confirmation else {
-            return "The two PINs do not match. Type the same 6 numbers twice."
+            return "The two PINs do not match. Type the same PIN twice."
         }
         do {
             try await pin.set(pinText)
@@ -617,10 +617,10 @@ public final class SetupFlow {
             return nil
         } catch let error as DoorPINError {
             switch error {
-            case .notSixDigits:
-                return "Use 6 numbers for the PIN."
+            case .invalidLength:
+                return "Use 4 to 12 numbers for the PIN."
             case .tooEasy:
-                return "Choose 6 numbers that are harder to guess."
+                return "Choose a PIN that is harder to guess."
             case .alreadySet:
                 hasPIN = true
                 refreshProgress()

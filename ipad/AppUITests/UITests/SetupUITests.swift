@@ -403,20 +403,25 @@ final class SetupUITests: XCTestCase {
     }
 
     private func enterPIN(_ app: XCUIApplication, _ value: String, again confirm: String? = nil, suffix: String) {
-        let pin = app.secureTextFields["PIN (6 numbers)"]
+        let pin = app.secureTextFields["PIN (4 to 12 numbers)"]
         XCTAssertTrue(scrollUntilHittable(app, pin), "\(suffix): missing first PIN field")
+        let set = app.buttons["Set PIN"]
+        XCTAssertTrue(scrollUntilHittable(app, set), "\(suffix): missing Set PIN")
+        XCTAssertFalse(set.isEnabled, "\(suffix): Set PIN should start disabled")
         pin.tap()
         waitForKeyboard(app, field: pin)
         app.typeText(value)
         hideKeyboard(app)
+        XCTAssertFalse(set.isEnabled, "\(suffix): Set PIN should wait for both fields")
         let again = app.secureTextFields["Type the PIN again"]
         XCTAssertTrue(scrollUntilHittable(app, again), "\(suffix): missing second PIN field")
         again.tap()
         waitForKeyboard(app, field: again)
         app.typeText(confirm ?? value)
         hideKeyboard(app)
-        let set = app.buttons["Set PIN"]
         XCTAssertTrue(scrollUntilHittable(app, set), "\(suffix): missing Set PIN")
+        XCTAssertEqual(set.isEnabled, value.count >= 4 && (confirm ?? value).count >= 4)
+        XCTAssertTrue(pin.exists, "\(suffix): typing must not submit the PIN")
         set.tap()
     }
 
@@ -549,9 +554,9 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(waitForText(app, Words.visitorTitle, timeout: 8))
         let logo = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.06))
         logo.press(forDuration: 5.1)
-        XCTAssertTrue(app.staticTexts["Enter your PIN"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Enter your Settings PIN"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Disconnect from this system"].exists)
-        let pin = app.secureTextFields["Enter your 6-number PIN"]
+        let pin = app.secureTextFields["Enter your Settings PIN"]
         XCTAssertTrue(pin.waitForExistence(timeout: 3))
         pin.tap()
         pin.typeText(Sample.pin)
@@ -820,10 +825,14 @@ final class SetupUITests: XCTestCase {
         addClosed.tap()
         XCTAssertTrue(waitForText(app, "That date is already closed."))
 
+        XCTAssertTrue(app.staticTexts["Settings PIN"].exists)
+        XCTAssertTrue(app.staticTexts["You need it to change the settings. Visitors never see it."].exists)
+        XCTAssertTrue(app.staticTexts["Write it down. If you forget it, the app must be installed again."].exists)
+
         enterPIN(app, "123456", suffix: "easy")
-        XCTAssertTrue(waitForText(app, "Choose 6 numbers that are harder to guess."))
+        XCTAssertTrue(waitForText(app, "Choose a PIN that is harder to guess."))
         enterPIN(app, "395827", again: "395828", suffix: "mismatch")
-        XCTAssertTrue(waitForText(app, "The two PINs do not match. Type the same 6 numbers twice."))
+        XCTAssertTrue(waitForText(app, "The two PINs do not match. Type the same PIN twice."))
         enterPIN(app, Sample.pin, suffix: "hours")
         XCTAssertTrue(
             waitForText(app, "PIN is set.", timeout: 5),
@@ -899,20 +908,22 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 5), "missing company card on visitor screen")
         let logoPoint = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.06))
         logoPoint.tap()
-        XCTAssertFalse(app.staticTexts["Enter your PIN"].waitForExistence(timeout: 1))
+        XCTAssertFalse(app.staticTexts["Enter your Settings PIN"].waitForExistence(timeout: 1))
         logoPoint.press(forDuration: 5.1)
-        XCTAssertTrue(app.staticTexts["Enter your PIN"].waitForExistence(timeout: 5))
-        let pinEntry = app.secureTextFields["Enter your 6-number PIN"]
+        XCTAssertTrue(app.staticTexts["Enter your Settings PIN"].waitForExistence(timeout: 5))
+        let pinEntry = app.secureTextFields["Enter your Settings PIN"]
         XCTAssertTrue(pinEntry.waitForExistence(timeout: 3))
         pinEntry.tap()
         pinEntry.typeText("111111")
+        XCTAssertTrue(app.staticTexts["Enter your Settings PIN"].exists, "Typing must not submit the PIN")
+        XCTAssertTrue(app.buttons["Continue"].isEnabled)
         app.buttons["Continue"].tap()
         XCTAssertTrue(app.staticTexts["Wrong PIN. 4 tries left."].waitForExistence(timeout: 3))
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["Ring \(Sample.company), \(Sample.whereToFind)"].waitForExistence(timeout: 3))
         logoPoint.press(forDuration: 5.1)
-        XCTAssertTrue(app.staticTexts["Enter your PIN"].waitForExistence(timeout: 5))
-        let correctPIN = app.secureTextFields["Enter your 6-number PIN"]
+        XCTAssertTrue(app.staticTexts["Enter your Settings PIN"].waitForExistence(timeout: 5))
+        let correctPIN = app.secureTextFields["Enter your Settings PIN"]
         correctPIN.tap()
         correctPIN.typeText(Sample.pin)
         app.buttons["Continue"].tap()
@@ -934,9 +945,9 @@ final class SetupUITests: XCTestCase {
 
         let relaunchedLogo = relaunched.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.06))
         relaunchedLogo.press(forDuration: 5.1)
-        XCTAssertTrue(relaunched.staticTexts["Enter your PIN"].waitForExistence(timeout: 5))
+        XCTAssertTrue(relaunched.staticTexts["Enter your Settings PIN"].waitForExistence(timeout: 5))
         for attempt in 0..<5 {
-            let entry = relaunched.secureTextFields["Enter your 6-number PIN"]
+            let entry = relaunched.secureTextFields["Enter your Settings PIN"]
             XCTAssertTrue(entry.waitForExistence(timeout: 3))
             entry.tap()
             entry.typeText("111111")
@@ -1008,7 +1019,7 @@ final class SetupUITests: XCTestCase {
             )
             attachScreenshot(app, named: "setup-hours-\(suffix)")
 
-            let pin = app.secureTextFields["PIN (6 numbers)"]
+            let pin = app.secureTextFields["PIN (4 to 12 numbers)"]
             XCTAssertTrue(scrollUntilHittable(app, pin), "\(suffix): PIN field not reachable")
             attachScreenshot(app, named: "setup-pin-\(suffix)")
 
