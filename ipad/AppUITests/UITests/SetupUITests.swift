@@ -812,6 +812,65 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[Sample.company].exists)
     }
 
+    func testSkippedBellsCanBeAddedAndTestedFromSettings() {
+        let app = launch(["--setup-reset", "--finder", "three", "--time", mondayOpenTime()])
+        goToStepTwo(app, suffix: "settings-bells")
+        let skip = app.buttons["Skip bells for now"]
+        XCTAssertTrue(scrollUntilHittable(app, skip))
+        skip.tap()
+        addCompany(app, named: Sample.company, suffix: "settings-bells")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, Words.hoursTitle))
+        app.buttons["Add Monday, 9:00 to 17:00"].tap()
+        enterPIN(app, Sample.pin, suffix: "settings-bells")
+        app.buttons["Finish"].tap()
+        XCTAssertTrue(waitForText(app, Words.readyTitle, timeout: 5))
+        app.buttons["Open the front door"].tap()
+        XCTAssertTrue(waitForText(app, Words.visitorTitle, timeout: 8))
+
+        let logo = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.06))
+        logo.press(forDuration: 5.1)
+        XCTAssertTrue(app.secureTextFields["Enter your 6-number PIN"].waitForExistence(timeout: 5))
+        let pin = app.secureTextFields["Enter your 6-number PIN"]
+        pin.tap()
+        pin.typeText(Sample.pin)
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, "Settings", timeout: 5))
+
+        let email = app.textFields["Bell account email"]
+        XCTAssertTrue(scrollUntilHittable(app, email))
+        email.tap()
+        waitForKeyboard(app, field: email)
+        app.typeText(Sample.email)
+        let password = app.secureTextFields["Bell account password"]
+        XCTAssertTrue(scrollUntilHittable(app, password))
+        password.tap()
+        waitForKeyboard(app, field: password)
+        app.typeText(Sample.password)
+        hideKeyboard(app)
+        let find = app.buttons["Find bells"]
+        XCTAssertTrue(scrollUntilHittable(app, find))
+        XCTAssertTrue(find.isEnabled, "Find bells should be enabled after typing")
+        find.tap()
+        let another = app.buttons["Use another bell account"]
+        if !another.waitForExistence(timeout: 5) {
+            XCTFail("Use another bell account did not appear after Find bells. Screen:\n\(app.debugDescription)")
+        }
+        XCTAssertFalse(password.exists, "The account fields should clear after a successful find")
+
+        let choose = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "No bell yet")).firstMatch
+        XCTAssertTrue(scrollUntilHittable(app, choose))
+        let bell = app.buttons["Bell A"]
+        openMenu(app, choose, expecting: bell)
+        XCTAssertTrue(bell.waitForExistence(timeout: 3))
+        bell.tap()
+        let test = app.buttons["Test bell"]
+        XCTAssertTrue(scrollUntilHittable(app, test))
+        test.tap()
+        XCTAssertTrue(waitForText(app, "It rang.", timeout: 5))
+        app.terminate()
+    }
+
     func testThreeHundredCompaniesOpenAtTheHoursStep() {
         let app = launch(["--setup-reset", "--setup-companies", "300"])
         XCTAssertTrue(waitForText(app, Words.hoursTitle, timeout: 5))
