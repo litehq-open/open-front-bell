@@ -177,6 +177,24 @@ struct SettingsScreen: View {
                         }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                         if let outcome = flow.lastTestOutcome { Text(outcome == .rang ? "It rang." : "The bell did not ring.").lookFont(.small) }
                     }.disabled(flow.mode.isReadOnly(.companies))
+                    section("Bell") {
+                        Text("How long the bell rings").lookFont(.body)
+                        Picker("How long the bell rings", selection: Binding(
+                            get: { flow.setup.ringSeconds },
+                            set: { seconds in
+                                Task {
+                                    let saved = await flow.setRingSeconds(seconds)
+                                    localMessage = saved ? nil : flow.message
+                                }
+                            }
+                        )) {
+                            ForEach([3, 5, 10], id: \.self) { seconds in
+                                Text("\(seconds) seconds").tag(seconds)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityLabel("How long the bell rings")
+                    }
                     section("Opening hours and closed dates") {
                         ForEach(Array(flow.setup.hours.enumerated()), id: \.offset) { index, hours in
                             HStack {

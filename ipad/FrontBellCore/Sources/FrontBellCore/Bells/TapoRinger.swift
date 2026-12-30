@@ -23,8 +23,13 @@ public actor TapoRinger: BellRinging {
             didSet { seconds = Self.allowed(seconds) }
         }
 
-        public static let defaultSeconds = 10
+        public static let defaultSeconds = 5
         public static let allowedSeconds = 1...60
+        public static let settingsTest = RingSettings(seconds: 3)
+
+        public init(sound: String = "Doorbell Ring 1", volume: TapoVolume = .normal, ownSetup: OwnSetup) {
+            self.init(sound: sound, volume: volume, seconds: ownSetup.ringSeconds)
+        }
 
         private static func allowed(_ seconds: Int) -> Int {
             min(max(seconds, allowedSeconds.lowerBound), allowedSeconds.upperBound)

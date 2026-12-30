@@ -46,7 +46,7 @@ struct TapoRingerTests {
         #expect(server.encryptedRequests == 1)
         #expect(server.playAttemptCount == 1)
         #expect(server.plays == [
-            PretendH100.PlayCall(sound: "Doorbell Ring 1", volume: "normal", seconds: 10),
+            PretendH100.PlayCall(sound: "Doorbell Ring 1", volume: "normal", seconds: 5),
         ])
         #expect(server.isInAlarm)
     }
@@ -131,6 +131,54 @@ struct TapoRingerTests {
         #expect(server.plays == [
             PretendH100.PlayCall(sound: "Doorbell Ring 3", volume: "high", seconds: 5),
         ])
+    }
+
+    @Test("saved setup lengths reach the bell and settings tests stay three seconds")
+    func setupAndSettingsTestRingLengths() async throws {
+        let server = try PretendH100()
+        defer { server.stop() }
+        let storage = InMemoryKeyStorage()
+        let finder = makeFinder(storage: storage)
+        try await finder.remember(bellID: server.deviceID, address: try #require(server.tapoAddress))
+
+        let remote = OwnSetup(buildingName: "Harbour House Remote").doorSettings()
+        for seconds in [3, 5, 10] {
+            let setup = OwnSetup.connected(from: remote, ringSeconds: seconds)
+            let ringer = TapoRinger(
+                account: TapoTestValues.account, finder: finder,
+                transport: URLSessionTapoTransport(),
+                settings: TapoRinger.RingSettings(ownSetup: setup))
+            #expect(await ringer.ring(bellID: server.deviceID, timeout: .seconds(2)) == .rang)
+        }
+        #expect(server.plays.map(\.seconds) == [3, 5, 10])
+
+        for savedSeconds in [5, 10] {
+            let setup = OwnSetup.connected(from: remote, ringSeconds: savedSeconds)
+            let ringer = TapoRinger(
+                account: TapoTestValues.account, finder: finder,
+                transport: URLSessionTapoTransport(),
+                settings: .settingsTest)
+            #expect(TapoRinger.RingSettings(ownSetup: setup).seconds == savedSeconds)
+            #expect(await ringer.ring(bellID: server.deviceID, timeout: .seconds(2)) == .rang)
+        }
+        #expect(server.plays.map(\.seconds) == [3, 5, 10, 3, 3])
+    }
+
+    @Test("connected settings keep the local ring length")
+    func connectedSettingsPreserveLocalRingLength() {
+        let remote = OwnSetup(
+            buildingName: "Harbour House Remote",
+            companies: [Company(id: "one", name: "Northlight Studio")]
+        ).doorSettings()
+
+        for seconds in [3, 5, 10] {
+            let local = OwnSetup.connected(from: remote, ringSeconds: seconds)
+            #expect(local.ringSeconds == seconds)
+            #expect(TapoRinger.RingSettings(ownSetup: local).seconds == seconds)
+            #expect(local.buildingName == remote.buildingName)
+            #expect(local.companies == remote.companies)
+        }
+        #expect(OwnSetup.connected(from: remote).ringSeconds == OwnSetup.defaultRingSeconds)
     }
 
     @Test("a session that ended signs in again by itself")
@@ -435,7 +483,7 @@ struct TapoRingerTests {
 }
 
 @Test func ringSettingsNeverRingWithoutAnEnd() {
-    #expect(TapoRinger.RingSettings().seconds == 10)
+    #expect(TapoRinger.RingSettings().seconds == 5)
     #expect(TapoRinger.RingSettings(seconds: 0).seconds == 1)
     #expect(TapoRinger.RingSettings(seconds: 600).seconds == 60)
     var settings = TapoRinger.RingSettings()
