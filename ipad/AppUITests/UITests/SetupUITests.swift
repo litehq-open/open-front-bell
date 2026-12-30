@@ -776,6 +776,84 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[Sample.company].exists)
     }
 
+    func testSkippedBellsCanBeAddedAndTestedFromSettings() {
+        let app = launch(["--setup-reset", "--finder", "three"])
+        goToStepTwo(app, suffix: "settings-bells")
+        let skip = app.buttons["Skip bells for now"]
+        XCTAssertTrue(scrollUntilHittable(app, skip))
+        skip.tap()
+        addCompany(app, named: Sample.company, suffix: "settings-bells")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, Words.hoursTitle))
+        app.buttons["Add Monday, 9:00 to 17:00"].tap()
+        enterPIN(app, Sample.pin, suffix: "settings-bells")
+        app.buttons["Finish"].tap()
+        XCTAssertTrue(waitForText(app, Words.readyTitle, timeout: 5))
+        app.buttons["Open the front door"].tap()
+        XCTAssertTrue(waitForText(app, Words.visitorTitle, timeout: 5))
+
+        let logo = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.06))
+        logo.press(forDuration: 5.1)
+        XCTAssertTrue(app.secureTextFields["Enter your 6-number PIN"].waitForExistence(timeout: 5))
+        let pin = app.secureTextFields["Enter your 6-number PIN"]
+        pin.tap()
+        pin.typeText(Sample.pin)
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, "Settings", timeout: 5))
+
+        let email = app.textFields["Bell account email"]
+        XCTAssertTrue(scrollUntilHittable(app, email))
+        email.tap()
+        waitForKeyboard(app, field: email)
+        app.typeText(Sample.email)
+        let password = app.secureTextFields["Bell account password"]
+        XCTAssertTrue(scrollUntilHittable(app, password))
+        password.tap()
+        waitForKeyboard(app, field: password)
+        app.typeText(Sample.password)
+        hideKeyboard(app)
+        let find = app.buttons["Find bells"]
+        XCTAssertTrue(scrollUntilHittable(app, find))
+        find.tap()
+        XCTAssertTrue(waitForText(app, "Use another bell account", timeout: 5))
+        XCTAssertFalse(password.exists, "The account fields should clear after a successful find")
+
+        let choose = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "No bell yet")).firstMatch
+        XCTAssertTrue(scrollUntilHittable(app, choose))
+        let bell = app.buttons["Bell A"]
+        openMenu(app, choose, expecting: bell)
+        XCTAssertTrue(bell.waitForExistence(timeout: 3))
+        bell.tap()
+        let test = app.buttons["Test bell"]
+        XCTAssertTrue(scrollUntilHittable(app, test))
+        test.tap()
+        XCTAssertTrue(waitForText(app, "It rang.", timeout: 5))
+        app.terminate()
+    }
+
+    func testHoursStepPointsBackToCompaniesAndBellsWhenCompanyHasNoBell() {
+        let app = launch(["--setup-reset", "--setup-companies", "1", "--finder", "three"])
+        XCTAssertTrue(waitForText(app, Words.hoursTitle))
+        XCTAssertTrue(app.staticTexts["No company has a bell yet."].waitForExistence(timeout: 3))
+        let goToBells = app.buttons["Companies and bells"]
+        XCTAssertTrue(scrollUntilHittable(app, goToBells))
+        goToBells.tap()
+        XCTAssertTrue(waitForText(app, Words.bellsTitle))
+
+        findBells(app, suffix: "hours-bells")
+        XCTAssertTrue(waitForText(app, "Bell A", timeout: 5))
+        let choose = app.buttons["Choose bell for Northwind Studio"]
+        XCTAssertTrue(scrollUntilHittable(app, choose))
+        let bell = app.buttons["Bell A"]
+        openMenu(app, choose, expecting: bell)
+        bell.tap()
+        XCTAssertTrue(waitForValue(choose, "Bell A"))
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, Words.hoursTitle))
+        XCTAssertFalse(app.staticTexts["No company has a bell yet."].exists)
+        app.terminate()
+    }
+
     func testThreeHundredCompaniesOpenAtTheHoursStep() {
         let app = launch(["--setup-reset", "--setup-companies", "300"])
         XCTAssertTrue(waitForText(app, Words.hoursTitle, timeout: 5))

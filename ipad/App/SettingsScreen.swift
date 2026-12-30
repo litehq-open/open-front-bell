@@ -24,6 +24,8 @@ struct SettingsScreen: View {
     @State private var companyToRemove: Company?
     @State private var showsTimeZonePicker = false
     @State private var confirmsDisconnect = false
+    @State private var bellEmail = ""
+    @State private var bellPassword = ""
 
     private var colorBinding: Binding<Color> {
         Binding(
@@ -86,7 +88,41 @@ struct SettingsScreen: View {
                         }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                     }.disabled(flow.mode.isReadOnly(.look))
                     section("Companies and bells") {
-                        Button("Find bells") { Task { await flow.findBells() } }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                        if flow.showsBellAccountFields {
+                            SetupLabeledField("Bell account email", focused: false) {
+                                TextField("", text: $bellEmail)
+                                    .textContentType(.emailAddress)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .keyboardType(.emailAddress)
+                                    .accessibilityLabel("Bell account email")
+                            }
+                            SetupLabeledField("Bell account password", focused: false) {
+                                SecureField("", text: $bellPassword)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .privacySensitive()
+                                    .accessibilityLabel("Bell account password")
+                            }
+                            Button("Find bells") { findBells() }
+                                .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                                .disabled(bellEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || bellPassword.isEmpty)
+                            if flow.hasBellAccount {
+                                Button("Use another bell account") {
+                                    bellEmail = ""
+                                    bellPassword = ""
+                                    flow.useAnotherBellAccount()
+                                }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                            }
+                        } else {
+                            Button("Use another bell account") {
+                                bellEmail = ""
+                                bellPassword = ""
+                                flow.useAnotherBellAccount()
+                            }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                            Button("Find bells") { Task { await flow.findBells() } }
+                                .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                        }
                         if let problem = flow.bellProblem { Text(problem.message).lookFont(.small) }
                         ForEach(flow.setup.companies) { company in
                             VStack(alignment: .leading, spacing: Look.listSpacing) {
@@ -222,6 +258,15 @@ struct SettingsScreen: View {
                 await flow.refreshWait()
             }
         }
+    }
+
+    private func findBells() {
+        let email = bellEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        let password = bellPassword
+        bellEmail = ""
+        bellPassword = ""
+        let account = TapoAccount(email: email, password: password)
+        Task { await flow.findBells(account: account) }
     }
 
     private var isWaiting: Bool { if case .waiting = flow.gate { true } else { false } }

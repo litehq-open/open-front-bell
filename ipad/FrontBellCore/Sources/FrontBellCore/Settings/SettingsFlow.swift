@@ -11,6 +11,7 @@ public final class SettingsFlow {
     private var savedPIN = ""
     public private(set) var foundBells: [SetupBell] = []
     public private(set) var bellProblem: SetupBellProblem?
+    public private(set) var isEnteringAnotherBellAccount = false
     public private(set) var testingBellID: String?
     public private(set) var lastTestOutcome: BellOutcome?
     public let mode: SetupMode
@@ -22,6 +23,12 @@ public final class SettingsFlow {
     private let time: any TimeSource
     private var lastTouch: Date
     public private(set) var isClosed = false
+
+    public var hasBellAccount: Bool { (try? TapoAccount.load(from: keyStorage)) != nil }
+
+    public var showsBellAccountFields: Bool {
+        !hasBellAccount || isEnteringAnotherBellAccount || bellProblem == .wrongEmailOrPassword || bellProblem == .locked
+    }
 
     public init(setup: OwnSetup, store: any SetupStoring, pin: DoorPIN, keyStorage: any KeyStorage = InMemoryKeyStorage(), mode: SetupMode = .onItsOwn,
                 findBells: @escaping @Sendable (TapoAccount) async throws -> [SetupBell] = { _ in [] },
@@ -52,9 +59,26 @@ public final class SettingsFlow {
     public func findBells() async {
         bellProblem = nil
         guard let account = try? TapoAccount.load(from: keyStorage) else { bellProblem = .failed; return }
+        await findBells(account: account)
+    }
+
+    public func useAnotherBellAccount() {
+        isEnteringAnotherBellAccount = true
+    }
+
+    public func findBells(account: TapoAccount) async {
+        bellProblem = nil
+        foundBells = []
+        testingBellID = nil
+        lastTestOutcome = nil
+        do { try account.save(to: keyStorage) }
+        catch { bellProblem = .failed; return }
         do { foundBells = try await findBellsClosure(account).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }; if foundBells.isEmpty { bellProblem = .noneFound } }
-        catch let error as TapoBellError { bellProblem = error == .wrongSignIn ? .wrongEmailOrPassword : (error == .locked ? .locked : .failed) }
+        catch let error as TapoBellError {
+            bellProblem = error == .wrongSignIn ? .wrongEmailOrPassword : (error == .locked ? .locked : .failed)
+        }
         catch { bellProblem = .failed }
+        if bellProblem == nil { isEnteringAnotherBellAccount = false }
     }
 
     public func testBell(_ id: String) async {

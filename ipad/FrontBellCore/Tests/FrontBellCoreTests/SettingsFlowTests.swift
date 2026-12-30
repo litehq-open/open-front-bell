@@ -11,6 +11,75 @@ private actor SettingsTestStore: SetupStoring {
 }
 
 @MainActor
+@Test func settingsFindsWithTypedAccountSavesOnlyItsHashAndAllowsAnotherAccount() async throws {
+    let key = InMemoryKeyStorage()
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let requested = LockedBox<TapoAccount?>(nil)
+    let flow = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { account in
+            requested.set(account)
+            return [SetupBell(id: "bell-a", name: "Bell A")]
+        }
+    )
+    #expect(!flow.hasBellAccount)
+    #expect(flow.showsBellAccountFields)
+
+    let account = TapoAccount(email: "bells@example.com", password: "sample-password")
+    await flow.findBells(account: account)
+
+    #expect(flow.foundBells == [SetupBell(id: "bell-a", name: "Bell A")])
+    #expect(requested.get() == account)
+    #expect(try key.load(.bellAccount) == account.storedHash)
+    #expect(flow.hasBellAccount)
+    #expect(!flow.showsBellAccountFields)
+
+    flow.useAnotherBellAccount()
+    #expect(flow.showsBellAccountFields)
+    let other = TapoAccount(email: "other@example.com", password: "another-sample-password")
+    await flow.findBells(account: other)
+    #expect(requested.get() == other)
+    #expect(try key.load(.bellAccount) == other.storedHash)
+    #expect(!flow.showsBellAccountFields)
+}
+
+@MainActor
+@Test func settingsShowsAccountFieldsAfterRefusedSavedAccountAndWithoutAnAccountReportsProblem() async throws {
+    let key = InMemoryKeyStorage()
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let wrong = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { _ in throw TapoBellError.wrongSignIn }
+    )
+    await wrong.findBells(account: TapoAccount(email: "bells@example.com", password: "sample-password"))
+    #expect(wrong.bellProblem == .wrongEmailOrPassword)
+    #expect(wrong.showsBellAccountFields)
+
+    let locked = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { _ in throw TapoBellError.locked }
+    )
+    await locked.findBells(account: TapoAccount(email: "bells@example.com", password: "sample-password"))
+    #expect(locked.bellProblem == .locked)
+    #expect(locked.showsBellAccountFields)
+
+    let empty = SettingsFlow(setup: setup, store: SettingsTestStore(setup), pin: DoorPIN(keyStorage: key))
+    try TapoAccount.remove(from: key)
+    await empty.findBells()
+    #expect(empty.bellProblem == .failed)
+    #expect(empty.showsBellAccountFields)
+}
+
+@MainActor
 @Test func settingsGateLockoutReopenEditsAndPinChange() async throws {
     let key = InMemoryKeyStorage()
     let time = FakeTime()

@@ -320,6 +320,15 @@ public final class SetupFlow {
         }
     }
 
+    /// Opens the company and bell step after waiting for the current edits to save.
+    public func goToCompaniesAndBells() async {
+        await waitForPendingSaves()
+        refreshProgress()
+        guard progress.hasCompany else { return }
+        stepMessage = nil
+        screen = .step(.companiesAndBells)
+    }
+
     /// Opens the visitor screens when the setup is finished and saved.
     public func openFrontDoor() async {
         persistIfValid()
