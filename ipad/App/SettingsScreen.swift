@@ -190,17 +190,14 @@ struct SettingsScreen: View {
             }
             .padding(Look.blockPadding)
         }
-        .background(Look.background.ignoresSafeArea())
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                if focused != nil {
-                    Button(settingsNextField == nil ? "Done" : "Next") {
-                        focused = settingsNextField
-                    }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let title = settingsNextField == nil ? (focused == nil ? nil : "Done") : "Next" {
+                KeyboardNavigationBar(title: title) {
+                    focused = settingsNextField
                 }
             }
         }
+        .background(Look.background.ignoresSafeArea())
         .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { _ in flow.touch() })
         .alert(companyToRemove.map { "Remove \($0.name)?" } ?? "Remove company?", isPresented: Binding(get: { companyToRemove != nil }, set: { if !$0 { companyToRemove = nil } })) {
             Button("Remove", role: .destructive) {

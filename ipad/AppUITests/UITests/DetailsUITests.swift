@@ -476,12 +476,13 @@ final class DetailsUITests: XCTestCase {
 
         let message = element(app, label: Fields.message)
         XCTAssertTrue(message.waitForExistence(timeout: 3), "after hours should show the message field")
+        XCTAssertTrue(scrollFormUntilHittable(app, message))
         XCTAssertGreaterThanOrEqual(message.frame.height, 63.5)
 
         let privacy = app.buttons[Words.privacy]
         XCTAssertTrue(privacy.waitForExistence(timeout: 3))
-        XCTAssertGreaterThanOrEqual(privacy.frame.height, 63.5)
         XCTAssertTrue(scrollFormUntilHittable(app, privacy))
+        XCTAssertGreaterThanOrEqual(privacy.frame.height, 63.5)
         privacy.tap()
         XCTAssertTrue(waitForText(app, Words.privacy, timeout: 3))
         XCTAssertTrue(
@@ -528,16 +529,16 @@ final class DetailsUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
 
         app.typeText("Alex Reed")
-        app.buttons["Next"].tap()
+        app.buttons["keyboardNext"].tap()
         app.typeText("0210000000")
-        app.buttons["Next"].tap()
+        app.buttons["keyboardNext"].tap()
         app.typeText("alex@example.com")
-        app.buttons["Next"].tap()
+        app.buttons["keyboardNext"].tap()
         app.typeText("Here to visit")
         XCTAssertEqual(app.textFields[Fields.name].value as? String, "Alex Reed")
         XCTAssertEqual(app.textFields[Fields.phone].value as? String, "0210000000")
         XCTAssertEqual(app.textFields[Fields.email].value as? String, "alex@example.com")
-        app.buttons["Done"].tap()
+        app.buttons["keyboardDone"].tap()
         waitForKeyboardToHide(app)
         XCTAssertFalse(app.keyboards.firstMatch.exists)
     }
@@ -592,7 +593,6 @@ final class DetailsUITests: XCTestCase {
 
             let window = app.windows.firstMatch.frame
             let keyboard = keyboardElement.frame
-            let nameLabel = app.staticTexts["Name"]
             let send = app.buttons[Words.send]
             XCTAssertEqual(
                 window.width > window.height,
@@ -630,13 +630,7 @@ final class DetailsUITests: XCTestCase {
                 window: window,
                 label: "details-keyboard-\(suffix): name field"
             )
-            XCTAssertTrue(nameLabel.exists, "details-keyboard-\(suffix): field label is missing")
-            assertAboveKeyboard(
-                nameLabel,
-                keyboard: keyboard,
-                window: window,
-                label: "details-keyboard-\(suffix): name label"
-            )
+            XCTAssertEqual(field.label, Fields.name, "details-keyboard-\(suffix): name field label is missing")
             XCTAssertEqual(field.value as? String, Sample.name)
 
             attachScreenshot(app, named: "details-keyboard-field-\(suffix)")

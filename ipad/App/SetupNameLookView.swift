@@ -26,7 +26,15 @@ struct SetupNameLookView: View {
     var body: some View {
         SetupPage(
             title: Self.title,
-            subtitle: "Step 1 of 3"
+            subtitle: "Step 1 of 3",
+            keyboardButton: focused == nil ? nil : focused == .notice ? "Done" : "Next",
+            keyboardAction: {
+                switch focused {
+                case .buildingName: focused = .welcome
+                case .welcome: focused = .notice
+                case .notice, nil: focused = nil
+                }
+            }
         ) {
             VStack(alignment: .leading, spacing: Look.sectionSpacing) {
                 SetupLabeledField("Building name (needed)", focused: focused == .buildingName) {
@@ -97,20 +105,6 @@ struct SetupNameLookView: View {
                 Button("Continue") { Task { await flow.advance() } }
                     .buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: flow.setup.color)))
                     .disabled(!flow.canContinue(from: .nameAndLook))
-            }
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                if focused != nil {
-                    Button(focused == .notice ? "Done" : "Next") {
-                        switch focused {
-                        case .buildingName: focused = .welcome
-                        case .welcome: focused = .notice
-                        case .notice, nil: focused = nil
-                        }
-                    }
-                }
             }
         }
         .onAppear {

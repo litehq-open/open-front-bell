@@ -277,21 +277,19 @@ struct DetailsFormPanel: View {
                 .frame(maxWidth: Look.detailsFormMaxWidth, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .center)
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let focusedField {
+                    KeyboardNavigationBar(
+                        title: isLastFocusedField ? "Done" : "Next",
+                        action: advanceFocus
+                    )
+                }
+            }
             .scrollBounceBehavior(.basedOnSize)
             .onChange(of: focusedField) { _, field in
                 if let field {
                     withAnimation {
                         proxy.scrollTo(field, anchor: .center)
-                    }
-                }
-            }
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    if focusedField != nil {
-                        Button(isLastFocusedField ? "Done" : "Next") {
-                            advanceFocus()
-                        }
                     }
                 }
             }
@@ -366,6 +364,7 @@ struct DetailsFormPanel: View {
                     Text(DetailsWords.fieldTitle(field))
                         .lookFont(.body)
                         .foregroundStyle(Look.text)
+                        .accessibilityHidden(true)
                     fieldInput(field)
                 }
                 .id(field)

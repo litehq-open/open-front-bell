@@ -25,7 +25,9 @@ struct SetupHoursPINView: View {
     var body: some View {
         SetupPage(
             title: Self.title,
-            subtitle: "Step 3 of 3"
+            subtitle: "Step 3 of 3",
+            keyboardButton: focused == nil ? nil : focused == .pin ? "Next" : "Done",
+            keyboardAction: { focused = focused == .pin ? .pinAgain : nil }
         ) {
             VStack(alignment: .leading, spacing: Look.sectionSpacing) {
                 hoursSection
@@ -46,16 +48,6 @@ struct SetupHoursPINView: View {
                 Button("Finish") { Task { await flow.advance() } }
                     .buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: flow.setup.color)))
                     .disabled(!flow.canContinue(from: .hoursAndPIN))
-            }
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                if focused != nil {
-                    Button(focused == .pin ? "Next" : "Done") {
-                        focused = focused == .pin ? .pinAgain : nil
-                    }
-                }
             }
         }
     }

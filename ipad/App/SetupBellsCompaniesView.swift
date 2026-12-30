@@ -29,7 +29,15 @@ struct SetupBellsCompaniesView: View {
     var body: some View {
         SetupPage(
             title: Self.title,
-            subtitle: "Step 2 of 3"
+            subtitle: "Step 2 of 3",
+            keyboardButton: focused == nil ? nil : focused == .email || focused == .companyName ? "Next" : "Done",
+            keyboardAction: {
+                switch focused {
+                case .email: focused = .password
+                case .companyName: focused = .companyWhere
+                case .password, .companyWhere, .rename, nil: focused = nil
+                }
+            }
         ) {
             VStack(alignment: .leading, spacing: Look.sectionSpacing) {
                 bellsSection
@@ -73,20 +81,6 @@ struct SetupBellsCompaniesView: View {
             }
         } message: {
             Text("Their bell can be used by another company.")
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                if focused != nil {
-                    Button(focused == .email || focused == .companyName ? "Next" : "Done") {
-                        switch focused {
-                        case .email: focused = .password
-                        case .companyName: focused = .companyWhere
-                        case .password, .companyWhere, .rename, nil: focused = nil
-                        }
-                    }
-                }
-            }
         }
     }
 
