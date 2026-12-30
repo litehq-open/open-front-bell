@@ -223,7 +223,7 @@ struct SetupHoursPINView: View {
             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
 
             if !flow.setup.closedDates.isEmpty {
-                LazyVStack(alignment: .leading, spacing: Look.listSpacing) {
+                VStack(alignment: .leading, spacing: Look.listSpacing) {
                     ForEach(Array(flow.setup.closedDates.enumerated()), id: \.offset) { index, date in
                         HStack(alignment: .center, spacing: Look.listSpacing) {
                             Text(date)

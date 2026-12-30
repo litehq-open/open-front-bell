@@ -850,8 +850,9 @@ final class SetupUITests: XCTestCase {
         hideKeyboard(app)
         let find = app.buttons["Find bells"]
         XCTAssertTrue(scrollUntilHittable(app, find))
+        XCTAssertTrue(find.isEnabled, "Find bells should be enabled after typing")
         find.tap()
-        XCTAssertTrue(waitForText(app, "Use another bell account", timeout: 5))
+        XCTAssertTrue(app.buttons["Use another bell account"].waitForExistence(timeout: 5))
         XCTAssertFalse(password.exists, "The account fields should clear after a successful find")
 
         let choose = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "No bell yet")).firstMatch
@@ -929,13 +930,15 @@ final class SetupUITests: XCTestCase {
         let closedDateText = todayText()
         let addClosed = app.buttons["Add closed date"]
         XCTAssertTrue(scrollUntilHittable(app, addClosed), "Add closed date not reachable")
+        XCTAssertTrue(scrollAboveFooter(app, addClosed), "Add closed date is under the footer")
         addClosed.tap()
-        XCTAssertTrue(waitForText(app, closedDateText))
         let removeClosed = app.buttons["Remove closed date \(closedDateText)"]
-        XCTAssertTrue(
-            scrollUntilHittable(app, removeClosed),
-            "The first tap should add the closed date"
-        )
+        var removeClosedExists = removeClosed.waitForExistence(timeout: 3)
+        for _ in 0..<4 where !removeClosedExists {
+            dragUp(app)
+            removeClosedExists = removeClosed.waitForExistence(timeout: 3)
+        }
+        XCTAssertTrue(removeClosedExists, "The first tap should add the closed date. \(screenSummary(app))")
         XCTAssertTrue(scrollUntilHittable(app, addClosed), "Add closed date not reachable again")
         addClosed.tap()
         XCTAssertTrue(waitForText(app, "That date is already closed."))
