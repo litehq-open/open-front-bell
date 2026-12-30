@@ -289,7 +289,7 @@ final class SetupUITests: XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         var previousFrame = CGRect.null
         while Date() < deadline {
-            if clearOfKeyboard(app, button) {
+            if !app.keyboards.firstMatch.exists, button.exists, button.isHittable {
                 let frame = button.frame
                 if frame == previousFrame { return true }
                 previousFrame = frame
@@ -298,7 +298,7 @@ final class SetupUITests: XCTestCase {
             }
             Thread.sleep(forTimeInterval: 0.1)
         }
-        return clearOfKeyboard(app, button) && button.frame == previousFrame
+        return !app.keyboards.firstMatch.exists && button.exists && button.isHittable && button.frame == previousFrame
     }
 
     private func typeAndEndEditing(
@@ -319,16 +319,24 @@ final class SetupUITests: XCTestCase {
                 "\(suffix): keyboard did not return after typing"
             )
         }
-        let returnKey = app.keyboards.firstMatch.keys[XCUIKeyboardKey.return.rawValue]
+        let returnKey = app.keys.matching(NSPredicate(format: "label ==[c] %@", "return")).firstMatch
         if returnKey.exists {
             field.typeText(XCUIKeyboardKey.return.rawValue)
-            let returnDeadline = Date().addingTimeInterval(0.8)
+            let returnDeadline = Date().addingTimeInterval(1)
             while app.keyboards.firstMatch.exists, Date() < returnDeadline {
                 Thread.sleep(forTimeInterval: 0.1)
             }
         } else {
             hideKeyboard(app)
+            if app.keyboards.firstMatch.exists {
+                dragDown(app)
+                let dragDeadline = Date().addingTimeInterval(2)
+                while app.keyboards.firstMatch.exists, Date() < dragDeadline {
+                    Thread.sleep(forTimeInterval: 0.1)
+                }
+            }
         }
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "\(suffix): keyboard did not close after editing")
         XCTAssertTrue(
             scrollUntilHittable(app, button),
             "\(suffix): button not reachable after ending editing"
