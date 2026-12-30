@@ -267,19 +267,10 @@ final class SetupUITests: XCTestCase {
     private func hideKeyboard(_ app: XCUIApplication) {
         guard app.keyboards.firstMatch.exists else { return }
         let hide = app.keyboards.buttons["Hide keyboard"]
-        if hide.exists {
-            hide.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        }
+        guard hide.exists else { return }
+        hide.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let deadline = Date().addingTimeInterval(1)
         while app.keyboards.firstMatch.exists, Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.1)
-        }
-        guard app.keyboards.firstMatch.exists else { return }
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
-        start.press(forDuration: 0.05, thenDragTo: end)
-        let more = Date().addingTimeInterval(1.5)
-        while app.keyboards.firstMatch.exists, Date() < more {
             Thread.sleep(forTimeInterval: 0.1)
         }
     }
@@ -298,7 +289,7 @@ final class SetupUITests: XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         var previousFrame = CGRect.null
         while Date() < deadline {
-            if !app.keyboards.firstMatch.exists, button.exists, button.isHittable {
+            if clearOfKeyboard(app, button) {
                 let frame = button.frame
                 if frame == previousFrame { return true }
                 previousFrame = frame
@@ -307,7 +298,7 @@ final class SetupUITests: XCTestCase {
             }
             Thread.sleep(forTimeInterval: 0.1)
         }
-        return !app.keyboards.firstMatch.exists && button.exists && button.isHittable && button.frame == previousFrame
+        return clearOfKeyboard(app, button) && button.frame == previousFrame
     }
 
     private func typeAndEndEditing(
@@ -328,7 +319,16 @@ final class SetupUITests: XCTestCase {
                 "\(suffix): keyboard did not return after typing"
             )
         }
-        hideKeyboard(app)
+        let returnKey = app.keyboards.firstMatch.keys[XCUIKeyboardKey.return.rawValue]
+        if returnKey.exists {
+            field.typeText(XCUIKeyboardKey.return.rawValue)
+            let returnDeadline = Date().addingTimeInterval(0.8)
+            while app.keyboards.firstMatch.exists, Date() < returnDeadline {
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+        } else {
+            hideKeyboard(app)
+        }
         XCTAssertTrue(
             scrollUntilHittable(app, button),
             "\(suffix): button not reachable after ending editing"
