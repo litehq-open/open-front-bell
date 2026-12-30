@@ -118,16 +118,25 @@ final class VisitorScreensUITests: XCTestCase {
     }
 
     private func recoverFindScreen(_ app: XCUIApplication, query: String, openAllCompanies: Bool) {
-        guard !app.staticTexts[Words.findTitle].exists else { return }
-        if openAllCompanies {
-            app.buttons["See all 30 companies"].tap()
+        let findIsShowing = app.staticTexts[Words.findTitle].exists
+        if !findIsShowing {
+            if openAllCompanies {
+                app.buttons["See all 30 companies"].tap()
+            }
         }
         let search = app.textFields[Words.findTitle]
         XCTAssertTrue(search.waitForExistence(timeout: 3))
-        search.tap()
-        app.typeText(query)
+        let currentQuery = search.value as? String ?? ""
+        if currentQuery != query {
+            search.tap()
+            if !currentQuery.isEmpty {
+                search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: currentQuery.count))
+            }
+            search.typeText(query)
+        }
         XCTAssertTrue(waitForText(app, Words.findTitle, timeout: 3))
         XCTAssertTrue(waitForText(app, Words.findExplanation, timeout: 3))
+        XCTAssertEqual(search.value as? String, query)
     }
 
     private func waitForAny(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5) -> Bool {
