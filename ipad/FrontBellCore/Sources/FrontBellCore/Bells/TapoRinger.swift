@@ -23,7 +23,7 @@ public actor TapoRinger: BellRinging {
             didSet { seconds = Self.allowed(seconds) }
         }
 
-        public static let defaultSeconds = 10
+        public static let defaultSeconds = 5
         public static let allowedSeconds = 1...60
 
         private static func allowed(_ seconds: Int) -> Int {

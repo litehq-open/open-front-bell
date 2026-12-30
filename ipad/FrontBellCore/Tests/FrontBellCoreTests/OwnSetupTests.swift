@@ -141,6 +141,34 @@ private func sampleSetup() -> OwnSetup {
     #expect(await OwnSetupStore(directory: directory).setup == nil)
 }
 
+@Test func ownSetupDefaultsAndPersistsRingLength() async throws {
+    let directory = setupDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let original = sampleSetup()
+    #expect(OwnSetup(buildingName: "Harbour House").ringSeconds == 5)
+
+    var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(original)) as? [String: Any])
+    object.removeValue(forKey: "ringSeconds")
+    let legacyData = try JSONSerialization.data(withJSONObject: object)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let store = OwnSetupStore(directory: directory)
+    try legacyData.write(to: store.fileURL)
+    let legacy = try #require(await OwnSetupStore(directory: directory).setup)
+    #expect(legacy.ringSeconds == 5)
+
+    var chosen = legacy
+    chosen.ringSeconds = 10
+    try await OwnSetupStore(directory: directory).save(chosen)
+    #expect(await OwnSetupStore(directory: directory).setup?.ringSeconds == 10)
+}
+
+@Test func ownSetupRejectsRingLengthsOutsideTheChoices() async throws {
+    let store = OwnSetupStore(directory: setupDirectory())
+    var setup = sampleSetup()
+    setup.ringSeconds = 4
+    await #expect(throws: OwnSetupError.invalid) { try await store.save(setup) }
+}
+
 @Test func brokenOrHalfWrittenSetupIsSetAsideAndStartsAgainWithPINIntact() async throws {
     let base = sampleSetup()
     var wrongVersion = base

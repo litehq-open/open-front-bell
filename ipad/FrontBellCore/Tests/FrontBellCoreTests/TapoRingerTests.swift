@@ -46,7 +46,7 @@ struct TapoRingerTests {
         #expect(server.encryptedRequests == 1)
         #expect(server.playAttemptCount == 1)
         #expect(server.plays == [
-            PretendH100.PlayCall(sound: "Doorbell Ring 1", volume: "normal", seconds: 10),
+            PretendH100.PlayCall(sound: "Doorbell Ring 1", volume: "normal", seconds: 5),
         ])
         #expect(server.isInAlarm)
     }
@@ -131,6 +131,24 @@ struct TapoRingerTests {
         #expect(server.plays == [
             PretendH100.PlayCall(sound: "Doorbell Ring 3", volume: "high", seconds: 5),
         ])
+    }
+
+    @Test("each offered ring length is sent to the bell")
+    func offeredRingLengths() async throws {
+        let server = try PretendH100()
+        defer { server.stop() }
+        let storage = InMemoryKeyStorage()
+        let finder = makeFinder(storage: storage)
+        try await finder.remember(bellID: server.deviceID, address: try #require(server.tapoAddress))
+
+        for seconds in [3, 5, 10] {
+            let ringer = TapoRinger(
+                account: TapoTestValues.account, finder: finder,
+                transport: URLSessionTapoTransport(),
+                settings: TapoRinger.RingSettings(seconds: seconds))
+            #expect(await ringer.ring(bellID: server.deviceID, timeout: .seconds(2)) == .rang)
+        }
+        #expect(server.plays.map(\.seconds) == [3, 5, 10])
     }
 
     @Test("a session that ended signs in again by itself")
@@ -435,7 +453,7 @@ struct TapoRingerTests {
 }
 
 @Test func ringSettingsNeverRingWithoutAnEnd() {
-    #expect(TapoRinger.RingSettings().seconds == 10)
+    #expect(TapoRinger.RingSettings().seconds == 5)
     #expect(TapoRinger.RingSettings(seconds: 0).seconds == 1)
     #expect(TapoRinger.RingSettings(seconds: 600).seconds == 60)
     var settings = TapoRinger.RingSettings()

@@ -91,6 +91,21 @@ private actor SettingsTestStore: SetupStoring {
 }
 
 @MainActor
+@Test func settingsCanSaveAnOfferedRingLength() async throws {
+    let time = FakeTime()
+    let pin = DoorPIN(keyStorage: InMemoryKeyStorage(), time: time)
+    try await pin.set("482913")
+    let initial = OwnSetup(buildingName: "Harbour House", ringSeconds: 5)
+    let store = SettingsTestStore(initial)
+    let flow = SettingsFlow(setup: initial, store: store, pin: pin, time: time)
+    #expect(await flow.unlock("482913") == .open)
+
+    #expect(await flow.edit(SetupEditing.setRingSeconds(10, in: flow.setup)) == nil)
+    #expect(flow.setup.ringSeconds == 10)
+    #expect(await store.setup?.ringSeconds == 10)
+}
+
+@MainActor
 @Test func settingsIdleClosesPINAndTouchResetsThirtySeconds() async throws {
     let time = FakeTime()
     let setup = OwnSetup(buildingName: "Harbour House")

@@ -20,6 +20,7 @@ public enum SetupProblem: Equatable, Sendable {
     case duplicateClosedDate(String)
     case tooManyClosedDates
     case closedDateNotFound(String)
+    case invalidRingLength
 }
 
 public enum SetupEditResult: Equatable, Sendable {
@@ -35,6 +36,13 @@ public enum SetupEditing {
     public static let maxWhereLength = 80
     public static let maxBellIDLength = 80
     public static let maxClosedDates = 100
+
+    public static func setRingSeconds(_ seconds: Int, in setup: OwnSetup) -> SetupEditResult {
+        guard [3, 5, 10].contains(seconds) else { return .refused(.invalidRingLength) }
+        var updated = setup
+        updated.ringSeconds = seconds
+        return .done(updated)
+    }
 
     public static func addCompany(_ company: Company, to setup: OwnSetup) -> SetupEditResult {
         addCompany(

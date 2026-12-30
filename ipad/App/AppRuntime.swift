@@ -181,11 +181,12 @@ final class AppRuntime {
                 switch outcome {
                 case .approved:
                     guard let record = try await deviceLink.stored() else { throw SystemError.invalid }
+                    let ringSeconds = (await store.setup)?.ringSeconds ?? OwnSetup.defaultRingSeconds
                     let settings = SettingsStore()
                     let outbox = DetailsOutbox(keyStorage: keyStorage)
                     let switcher = SetupModeSwitcher(keyStorage: keyStorage, ownSetup: store, settings: settings, outbox: outbox)
                     await switcher.didConnectToSystem()
-                    await enterConnected(record)
+                    await enterConnected(record, ringSeconds: ringSeconds)
                 case .expired:
                     connectMessage = "That code ran out. Try again."
                     isConnecting = false
@@ -206,7 +207,7 @@ final class AppRuntime {
         let remote = await connectedSettings?.settings
         let standalone = await store.setup
         guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else { return }
-        guard let setup = remote.map(Self.localSetup(from:)) ?? standalone else { return }
+        guard let setup = remote.map { Self.localSetup(from: $0, ringSeconds: standalone?.ringSeconds ?? OwnSetup.defaultRingSeconds) } ?? standalone else { return }
         let storage = keyStorage
         let flow = SettingsFlow(
             setup: setup, store: store, pin: pin, keyStorage: storage,
@@ -231,7 +232,7 @@ final class AppRuntime {
         let settings = await connectedSettings?.settings
         guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else { return }
         if connectedClient != nil, let settings {
-            enterVisitor(with: Self.localSetup(from: settings), remoteSettings: settings)
+            enterVisitor(with: Self.localSetup(from: settings, ringSeconds: (await store.setup)?.ringSeconds ?? OwnSetup.defaultRingSeconds), remoteSettings: settings)
         } else if let setup = await store.setup,
                   connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) {
             enterVisitor(with: setup)
@@ -298,7 +299,7 @@ final class AppRuntime {
         #endif
         if !usesPretendFinder, let account = try? TapoAccount.load(from: keyStorage) {
             let finder = BellFinder(account: account, keyStorage: keyStorage)
-            let ringer = TapoRinger(account: account, finder: finder)
+            let ringer = TapoRinger(account: account, finder: finder, settings: TapoRinger.RingSettings(seconds: setup.ringSeconds))
             self.ringer = ringer
             bell = ringer
         } else {
@@ -326,7 +327,7 @@ final class AppRuntime {
         showVisitor(model: AppModel(configuration: configuration), prepareBells: ringer != nil)
     }
 
-    private func enterConnected(_ record: DeviceLinkRecord) async {
+    private func enterConnected(_ record: DeviceLinkRecord, ringSeconds preferredRingSeconds: Int? = nil) async {
         let generation = connectionLifecycle.beginConnection()
         let settingsStore = SettingsStore()
         let retryTime = StopRetryTime(base: SystemTime())
@@ -373,11 +374,15 @@ final class AppRuntime {
             remote = await settingsStore.settings
         }
         guard let remote else { await showSetupStart(ifConnectionIs: generation); return }
+        let storedRingSeconds = (await store.setup)?.ringSeconds ?? OwnSetup.defaultRingSeconds
+        let ringSeconds = preferredRingSeconds ?? storedRingSeconds
+        let localSetup = Self.localSetup(from: remote, ringSeconds: ringSeconds)
+        try? await store.save(localSetup)
         let time = SystemTime()
         let bell: any BellRinging
         if let account = try? TapoAccount.load(from: keyStorage) {
             let finder = BellFinder(account: account, keyStorage: keyStorage)
-            let ringer = TapoRinger(account: account, finder: finder)
+            let ringer = TapoRinger(account: account, finder: finder, settings: TapoRinger.RingSettings(seconds: ringSeconds))
             self.ringer = ringer
             bell = ringer
         } else { bell = UnavailableBellRinger() }
@@ -449,8 +454,8 @@ final class AppRuntime {
         stage = .setup
     }
 
-    private static func localSetup(from settings: DoorSettings) -> OwnSetup {
-        OwnSetup(buildingName: settings.buildingName, color: settings.color, welcome: settings.welcome, notice: settings.notice, timeZone: settings.timeZone, companies: settings.companies, hours: settings.hours, closedDates: settings.closedDates ?? [], mostShown: settings.mostShown, mostVisitedIDs: settings.commonCompanyIDs ?? [], waitSeconds: settings.waitSeconds ?? 45)
+    private static func localSetup(from settings: DoorSettings, ringSeconds: Int = OwnSetup.defaultRingSeconds) -> OwnSetup {
+        OwnSetup(buildingName: settings.buildingName, color: settings.color, welcome: settings.welcome, notice: settings.notice, timeZone: settings.timeZone, companies: settings.companies, hours: settings.hours, closedDates: settings.closedDates ?? [], mostShown: settings.mostShown, mostVisitedIDs: settings.commonCompanyIDs ?? [], waitSeconds: settings.waitSeconds ?? 45, ringSeconds: ringSeconds)
     }
 
     private static func hasNonHTTPScheme(_ address: String) -> Bool {
