@@ -216,38 +216,38 @@ final class SetupUITests: XCTestCase {
     }
 
     private func openMenu(_ app: XCUIApplication, _ menu: XCUIElement, expecting item: XCUIElement) {
-        for attempt in 0..<4 {
-            let deadline = Date().addingTimeInterval(20)
-            var stableSince: Date?
-            var previousFrame = CGRect.null
-            while Date() < deadline {
-                guard menu.exists, menu.isHittable else {
-                    stableSince = nil
-                    Thread.sleep(forTimeInterval: 0.1)
-                    continue
-                }
-                let frame = menu.frame
-                if frame == previousFrame {
-                    if stableSince == nil { stableSince = Date() }
-                    if Date().timeIntervalSince(stableSince!) >= 0.5 { break }
-                } else {
-                    previousFrame = frame
-                    stableSince = nil
-                }
+        let deadline = Date().addingTimeInterval(20)
+        var stableSince: Date?
+        var previousFrame = CGRect.null
+        var frameSettled = false
+        while Date() < deadline {
+            guard menu.exists, menu.isHittable else {
+                stableSince = nil
                 Thread.sleep(forTimeInterval: 0.1)
+                continue
             }
-            XCTAssertTrue(menu.exists && menu.isHittable, "Menu button did not become hittable")
-            XCTAssertNotNil(stableSince, "Menu button frame did not settle")
-            menu.tap()
-            if item.waitForExistence(timeout: 10) { return }
-            if menu.exists && menu.isHittable {
-                menu.tap()
+            let frame = menu.frame
+            if frame == previousFrame {
+                if stableSince == nil { stableSince = Date() }
+                if let stableSince, Date().timeIntervalSince(stableSince) >= 0.5 {
+                    frameSettled = true
+                    break
+                }
             } else {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.95)).tap()
+                previousFrame = frame
+                stableSince = nil
             }
-            if attempt < 3 { Thread.sleep(forTimeInterval: 0.2) }
+            Thread.sleep(forTimeInterval: 0.1)
         }
-        XCTAssertTrue(item.exists, "Menu entry did not appear after 4 attempts")
+        XCTAssertTrue(menu.exists && menu.isHittable, "Menu button did not become hittable: \(screenSummary(app))")
+        XCTAssertTrue(frameSettled, "Menu button frame did not settle: \(screenSummary(app))")
+        hideKeyboard(app)
+        XCTAssertTrue(
+            waitForStableHittableFrameAboveKeyboard(app, button: menu),
+            "Menu button frame did not settle above the keyboard: \(screenSummary(app))"
+        )
+        menu.tap()
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "Menu entry did not appear after one tap: \(screenSummary(app))")
     }
 
     private func waitForValue(_ element: XCUIElement, _ expected: String, timeout: TimeInterval = 3) -> Bool {
@@ -262,27 +262,75 @@ final class SetupUITests: XCTestCase {
     private func hideKeyboard(_ app: XCUIApplication) {
         guard app.keyboards.firstMatch.exists else { return }
         let hide = app.keyboards.buttons["Hide keyboard"]
-        if hide.exists {
-            hide.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        }
-        let deadline = Date().addingTimeInterval(1)
-        while app.keyboards.firstMatch.exists, Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.1)
-        }
-        guard app.keyboards.firstMatch.exists else { return }
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
-        start.press(forDuration: 0.05, thenDragTo: end)
-        let more = Date().addingTimeInterval(1.5)
-        while app.keyboards.firstMatch.exists, Date() < more {
-            Thread.sleep(forTimeInterval: 0.1)
-        }
+        guard hide.exists else { return }
+        hide.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func waitForKeyboard(_ app: XCUIApplication, field: XCUIElement) {
         if app.keyboards.firstMatch.waitForExistence(timeout: 2) { return }
         field.tap()
         _ = app.keyboards.firstMatch.waitForExistence(timeout: 2)
+    }
+
+    private func waitForStableHittableFrameAboveKeyboard(
+        _ app: XCUIApplication,
+        button: XCUIElement,
+        timeout: TimeInterval = 4
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        var previousFrame = CGRect.null
+        var stableSince: Date?
+        while Date() < deadline {
+            if button.exists && button.isHittable && clearOfKeyboard(app, button) {
+                let frame = button.frame
+                if frame == previousFrame {
+                    if stableSince == nil { stableSince = Date() }
+                    if let stableSince, Date().timeIntervalSince(stableSince) >= 0.5 { return true }
+                } else {
+                    previousFrame = frame
+                    stableSince = Date()
+                }
+            } else {
+                previousFrame = .null
+                stableSince = nil
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        return false
+    }
+
+    private func typeAndEndEditing(
+        _ app: XCUIApplication,
+        field: XCUIElement,
+        text: String,
+        button: XCUIElement,
+        suffix: String
+    ) {
+        field.tap()
+        waitForKeyboard(app, field: field)
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "\(suffix): keyboard did not appear for text entry")
+        app.typeText(text)
+        if !app.keyboards.firstMatch.exists {
+            field.tap()
+            XCTAssertTrue(
+                app.keyboards.firstMatch.waitForExistence(timeout: 2),
+                "\(suffix): keyboard did not return after typing"
+            )
+        }
+        let returnKey = app.keys.matching(NSPredicate(format: "label ==[c] %@", "return")).firstMatch
+        if returnKey.exists {
+            field.typeText(XCUIKeyboardKey.return.rawValue)
+        } else {
+            hideKeyboard(app)
+        }
+        XCTAssertTrue(
+            scrollUntilHittable(app, button),
+            "\(suffix): button not reachable after ending editing"
+        )
+        XCTAssertTrue(
+            waitForStableHittableFrameAboveKeyboard(app, button: button),
+            "\(suffix): button frame did not settle above the keyboard"
+        )
     }
 
     private func screenSummary(_ app: XCUIApplication) -> String {
@@ -362,21 +410,17 @@ final class SetupUITests: XCTestCase {
     private func addCompany(_ app: XCUIApplication, named name: String, whereToFind: String? = nil, suffix: String) {
         let field = app.textFields["Company name (needed)"]
         XCTAssertTrue(scrollUntilHittable(app, field), "\(suffix): company name field not reachable")
-        field.tap()
-        waitForKeyboard(app, field: field)
-        app.typeText(name)
+        let add = app.buttons["Add company"]
+        typeAndEndEditing(app, field: field, text: name, button: add, suffix: suffix)
         XCTAssertEqual(
             field.value as? String,
             name,
             "\(suffix): company name field did not receive the text. \(screenSummary(app))"
         )
-        hideKeyboard(app)
         if let whereToFind {
             let whereField = app.textFields["Where to find them"]
             XCTAssertTrue(scrollUntilHittable(app, whereField), "\(suffix): where to find field not reachable")
-            whereField.tap()
-            waitForKeyboard(app, field: whereField)
-            app.typeText(whereToFind)
+            typeAndEndEditing(app, field: whereField, text: whereToFind, button: add, suffix: suffix)
             XCTAssertEqual(
                 whereField.value as? String,
                 whereToFind,
@@ -387,9 +431,7 @@ final class SetupUITests: XCTestCase {
                 name,
                 "\(suffix): company name changed while typing where to find. \(screenSummary(app))"
             )
-            hideKeyboard(app)
         }
-        let add = app.buttons["Add company"]
         XCTAssertTrue(scrollUntilHittable(app, add), "\(suffix): Add company not reachable")
         XCTAssertTrue(add.isEnabled, "\(suffix): Add company should be enabled. \(screenSummary(app))")
         add.tap()
@@ -405,17 +447,11 @@ final class SetupUITests: XCTestCase {
     private func enterPIN(_ app: XCUIApplication, _ value: String, again confirm: String? = nil, suffix: String) {
         let pin = app.secureTextFields["PIN (6 numbers)"]
         XCTAssertTrue(scrollUntilHittable(app, pin), "\(suffix): missing first PIN field")
-        pin.tap()
-        waitForKeyboard(app, field: pin)
-        app.typeText(value)
-        hideKeyboard(app)
+        let set = app.buttons["Set PIN"]
+        typeAndEndEditing(app, field: pin, text: value, button: set, suffix: suffix)
         let again = app.secureTextFields["Type the PIN again"]
         XCTAssertTrue(scrollUntilHittable(app, again), "\(suffix): missing second PIN field")
-        again.tap()
-        waitForKeyboard(app, field: again)
-        app.typeText(confirm ?? value)
-        hideKeyboard(app)
-        let set = app.buttons["Set PIN"]
+        typeAndEndEditing(app, field: again, text: confirm ?? value, button: set, suffix: suffix)
         XCTAssertTrue(scrollUntilHittable(app, set), "\(suffix): missing Set PIN")
         set.tap()
     }

@@ -3,6 +3,7 @@ import FrontBellCore
 
 struct SettingsScreen: View {
     private enum Field: Hashable {
+        case pinText
         case buildingName, welcome, notice
         case addCompanyName, addCompanyWhere
         case renameCompanyName, renameCompanyWhere
@@ -53,6 +54,7 @@ struct SettingsScreen: View {
                 if flow.gate != .open {
                     SecureField("", text: $pinText)
                         .keyboardType(.numberPad).privacySensitive()
+                        .focused($focused, equals: .pinText)
                         .accessibilityLabel("Enter your 6-number PIN")
                         .onChange(of: pinText) { _, _ in flow.touch() }
                     if case .waiting(let seconds) = flow.gate {
@@ -129,6 +131,7 @@ struct SettingsScreen: View {
                         field("Company name", text: $addCompanyName, focus: .addCompanyName)
                         field("Where to find them", text: $addCompanyWhere, focus: .addCompanyWhere)
                         Button("Add company") {
+                            focused = nil
                             let result = SetupEditing.addCompany(id: UUID().uuidString.lowercased(), name: addCompanyName, whereToFind: addCompanyWhere, to: flow.setup)
                             Task { localMessage = await flow.edit(result); if localMessage == nil { addCompanyName = ""; addCompanyWhere = "" } }
                         }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
@@ -178,7 +181,7 @@ struct SettingsScreen: View {
                     section("Change PIN") {
                         SecureField("New 6-number PIN", text: $newPIN).keyboardType(.numberPad).focused($focused, equals: .newPIN).submitLabel(.next).onSubmit { focused = .confirmPIN }.privacySensitive().onChange(of: newPIN) { _, _ in flow.touch() }
                         SecureField("Type the PIN again", text: $confirmPIN).keyboardType(.numberPad).focused($focused, equals: .confirmPIN).submitLabel(.done).onSubmit { focused = nil }.privacySensitive().onChange(of: confirmPIN) { _, _ in flow.touch() }
-                        Button("Change PIN") { let a = newPIN, b = confirmPIN; newPIN = ""; confirmPIN = ""; Task { localMessage = await flow.changePIN(a, confirmation: b) } }
+                        Button("Change PIN") { focused = nil; let a = newPIN, b = confirmPIN; newPIN = ""; confirmPIN = ""; Task { localMessage = await flow.changePIN(a, confirmation: b) } }
                             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                     }
                     if flow.mode == .connected {
@@ -248,7 +251,7 @@ struct SettingsScreen: View {
         case .addCompanyName: return .addCompanyWhere
         case .renameCompanyName: return .renameCompanyWhere
         case .newPIN: return .confirmPIN
-        case .notice, .addCompanyWhere, .renameCompanyWhere, .confirmPIN, nil: return nil
+        case .notice, .addCompanyWhere, .renameCompanyWhere, .confirmPIN, .pinText, nil: return nil
         }
     }
     private func field(_ label: String, text: Binding<String>, focus: Field) -> some View {
