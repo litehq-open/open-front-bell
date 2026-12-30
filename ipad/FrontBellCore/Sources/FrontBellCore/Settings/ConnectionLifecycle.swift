@@ -7,6 +7,8 @@ public enum DisconnectStage: Equatable, Sendable {
 /// Tracks connection work so an older async result cannot replace newer state.
 @MainActor
 public final class ConnectionLifecycle {
+    public init() {}
+
     public private(set) var connectionGeneration = 0
     public private(set) var settingsRefreshSequence = 0
 
