@@ -287,6 +287,7 @@ struct DetailsFormPanel: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .onChange(of: focusedField) { _, field in
+                form.setFocus(field)
                 if let field {
                     withAnimation {
                         proxy.scrollTo(field, anchor: .center)
@@ -364,7 +365,7 @@ struct DetailsFormPanel: View {
                     Text(DetailsWords.fieldTitle(field))
                         .lookFont(.body)
                         .foregroundStyle(Look.text)
-                        .accessibilityHidden(true)
+                        .accessibilityIdentifier("details-field-\(field.rawValue)-label")
                     fieldInput(field)
                 }
                 .id(field)

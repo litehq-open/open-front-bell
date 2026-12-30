@@ -575,6 +575,7 @@ final class DetailsUITests: XCTestCase {
             let message = app.staticTexts[Words.ringingMessage]
             let heading = app.staticTexts[Words.ringingHeading]
             let field = app.textFields[Fields.name]
+            let nameLabel = app.staticTexts["details-field-name-label"]
             XCTAssertTrue(field.waitForExistence(timeout: 3))
             if landscape {
                 XCTAssertLessThanOrEqual(title.frame.maxX, heading.frame.minX + 1)
@@ -629,6 +630,12 @@ final class DetailsUITests: XCTestCase {
                 keyboard: keyboard,
                 window: window,
                 label: "details-keyboard-\(suffix): name field"
+            )
+            assertAboveKeyboard(
+                nameLabel,
+                keyboard: keyboard,
+                window: window,
+                label: "details-keyboard-\(suffix): name label"
             )
             XCTAssertEqual(field.label, Fields.name, "details-keyboard-\(suffix): name field label is missing")
             XCTAssertEqual(field.value as? String, Sample.name)

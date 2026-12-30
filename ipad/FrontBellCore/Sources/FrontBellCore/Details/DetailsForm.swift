@@ -109,6 +109,7 @@ public enum DetailsSaveResult: Equatable, Sendable {
     public private(set) var phase: Phase = .editing
     public private(set) var isSaving = false
     public private(set) var lastTouch: Date?
+    public private(set) var focusedField: Field?
 
     @ObservationIgnored private let time: any TimeSource
     @ObservationIgnored private let save: Saver
@@ -208,6 +209,11 @@ public enum DetailsSaveResult: Equatable, Sendable {
         guard !clearing else { return }
         lastTouch = time.now()
         startIdleTimer()
+    }
+
+    /// Tracks the field selected by the view without changing the idle deadline.
+    public func setFocus(_ field: Field?) {
+        focusedField = field
     }
 
     /// Builds what would be sent. Nothing is sent until `send()` is called.

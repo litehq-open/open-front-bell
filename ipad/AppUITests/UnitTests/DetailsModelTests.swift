@@ -312,6 +312,28 @@ struct DetailsModelTests {
         #expect(model.ringDetailsForm == nil)
     }
 
+    @Test @MainActor func focusedEmptyFieldDoesNotHoldTheReturnToFirst() async {
+        let setup = makeModel(sender: RecordingSender(), waitSeconds: 10)
+        let model = setup.model
+        let clock = setup.clock
+        model.ring(marlowLaw())
+        guard let form = model.ringDetailsForm else {
+            Issue.record("expected a details form")
+            return
+        }
+        form.setFocus(.name)
+        #expect(form.focusedField == .name)
+        #expect(!form.holdsAutoReturn)
+
+        clock.advance(by: 11)
+        await waitForState(model, { $0 == .noAnswer(marlowLaw()) })
+        #expect(model.ringDetailsForm === form)
+        #expect(!form.holdsAutoReturn)
+        clock.advance(by: 90)
+        await waitForState(model, { $0 == .idle })
+        #expect(model.ringDetailsForm == nil)
+    }
+
     @Test @MainActor func recentTouchHoldsTheReturnToFirst() async {
         let setup = makeModel(sender: RecordingSender(), waitSeconds: 10)
         let model = setup.model
@@ -517,10 +539,14 @@ struct DetailsModelTests {
             Issue.record("expected a details form")
             return
         }
-        // Focus is a view state and must not extend this fake-clock deadline.
+        form.setFocus(.name)
+        #expect(form.focusedField == .name)
+        #expect(!form.holdsAutoReturn)
+        #expect(model.afterHoursForm === form)
         clock.advance(by: 89)
         model.checkAfterHoursIdle()
         #expect(model.afterHoursForm === form)
+        #expect(!form.holdsAutoReturn)
         clock.advance(by: 1)
         model.checkAfterHoursIdle()
         #expect(model.afterHoursForm == nil)
