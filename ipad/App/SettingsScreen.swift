@@ -83,6 +83,7 @@ struct SettingsScreen: View {
                             .accessibilityValue(SetupTimeZone.name(for: flow.setup.timeZone))
                         }
                         Button("Save name and look") {
+                            focused = nil
                             Task {
                                 let saved = await flow.edit {
                                     $0.buildingName = name
