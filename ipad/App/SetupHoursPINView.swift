@@ -29,9 +29,9 @@ struct SetupHoursPINView: View {
             subtitle: "Step 3 of 3"
         ) {
             VStack(alignment: .leading, spacing: Look.sectionSpacing) {
-                if !flow.progress.companiesWithoutBell.isEmpty {
+                if let missingBellMessage = flow.progress.missingBellMessage {
                     HStack(alignment: .firstTextBaseline, spacing: Look.listSpacing) {
-                        Text("No company has a bell yet.")
+                        Text(missingBellMessage)
                             .lookFont(.body)
                             .foregroundStyle(Look.secondText)
                         Button("Companies and bells") {
