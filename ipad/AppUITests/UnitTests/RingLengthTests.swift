@@ -93,6 +93,7 @@ struct RingLengthTests {
         #expect(connectedDiskSetup.companies == twoCompanies.companies)
 
         await runtime.openSettings()
+        #expect(await runtime.settingsFlow?.unlock("395827") == .open)
         #expect(await runtime.settingsFlow?.setRingSeconds(10) == true)
         #expect(await store.setup?.companies == twoCompanies.companies)
         await runtime.closeSettings()
