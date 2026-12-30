@@ -60,6 +60,8 @@ final class AppRuntime {
     @ObservationIgnored private var healthTask: Task<Void, Never>?
     @ObservationIgnored private var connectTask: Task<Void, Never>?
     @ObservationIgnored private var connectionObserver: NSObjectProtocol?
+    @ObservationIgnored private var connectionGeneration = 0
+    @ObservationIgnored private var settingsRefreshSequence = 0
     private(set) var connectCode: String?
     private(set) var connectApproveURL: URL?
     private(set) var connectMessage: String?
@@ -200,8 +202,11 @@ final class AppRuntime {
     }
 
     func openSettings() async {
+        let generation = connectionGeneration
+        let refreshSequence = settingsRefreshSequence
         let remote = await connectedSettings?.settings
         let standalone = await store.setup
+        guard generation == connectionGeneration, refreshSequence == settingsRefreshSequence else { return }
         guard let setup = remote.map(Self.localSetup(from:)) ?? standalone else { return }
         let storage = keyStorage
         let flow = SettingsFlow(
@@ -211,23 +216,39 @@ final class AppRuntime {
             testBell: { id in await Self.realTest(bellID: id, keyStorage: storage) }
         )
         await flow.refreshWait()
+        guard generation == connectionGeneration, refreshSequence == settingsRefreshSequence else {
+            flow.close()
+            return
+        }
         settingsFlow = flow
     }
 
     func closeSettings() async {
+        let generation = connectionGeneration
+        let refreshSequence = settingsRefreshSequence
         settingsFlow?.close()
         settingsFlow = nil
-        if connectedClient != nil, let settings = await connectedSettings?.settings {
+        let settings = await connectedSettings?.settings
+        guard generation == connectionGeneration, refreshSequence == settingsRefreshSequence else { return }
+        if connectedClient != nil, let settings {
             enterVisitor(with: Self.localSetup(from: settings), remoteSettings: settings)
-        } else if let setup = await store.setup {
+        } else if let setup = await store.setup,
+                  generation == connectionGeneration,
+                  refreshSequence == settingsRefreshSequence {
             enterVisitor(with: setup)
         }
     }
 
     func disconnect() async {
         guard let settings = connectedSettings, let outbox = connectedOutbox else { return }
+        connectionGeneration += 1
+        settingsRefreshSequence += 1
+        let generation = connectionGeneration
         let switcher = SetupModeSwitcher(keyStorage: keyStorage, ownSetup: store, settings: settings, outbox: outbox)
         do { try await switcher.didLeaveSystem() } catch { return }
+        guard generation == connectionGeneration else { return }
+        connectionGeneration += 1
+        settingsRefreshSequence += 1
         settingsFlow?.close()
         settingsFlow = nil
         healthTask?.cancel(); healthTask = nil
@@ -235,6 +256,7 @@ final class AppRuntime {
         visitorModel?.session?.reset(); visitorModel = nil
         let flow = makeSetupFlow()
         await flow.open()
+        guard generation == connectionGeneration else { return }
         flow.returnToStartScreen()
         setupFlow = flow
         stage = .setup
@@ -310,6 +332,9 @@ final class AppRuntime {
     }
 
     private func enterConnected(_ record: DeviceLinkRecord) async {
+        connectionGeneration += 1
+        settingsRefreshSequence += 1
+        let generation = connectionGeneration
         let settingsStore = SettingsStore()
         let retryTime = StopRetryTime(base: SystemTime())
         let outbox = DetailsOutbox(keyStorage: keyStorage, time: retryTime)
@@ -320,7 +345,8 @@ final class AppRuntime {
                 await cleanup.switchedOff()
             })
         } catch {
-            await showSetupStart()
+            guard generation == connectionGeneration else { return }
+            await showSetupStart(ifConnectionIs: generation)
             return
         }
         connectedClient = client
@@ -344,14 +370,16 @@ final class AppRuntime {
             }
         }
         let cached = await settingsStore.settings
+        guard generation == connectionGeneration else { return }
         let remote: DoorSettings?
         if let cached {
             remote = cached
         } else {
             _ = try? await settingsStore.refresh(using: client)
+            guard generation == connectionGeneration else { return }
             remote = await settingsStore.settings
         }
-        guard let remote else { await showSetupStart(); return }
+        guard let remote else { await showSetupStart(ifConnectionIs: generation); return }
         let time = SystemTime()
         let bell: any BellRinging
         if let account = try? TapoAccount.load(from: keyStorage) {
@@ -370,15 +398,27 @@ final class AppRuntime {
 
     private func refreshConnectedState() async {
         guard let client = connectedClient, let settingsStore = connectedSettings else { return }
+        let generation = connectionGeneration
+        settingsRefreshSequence += 1
+        let sequence = settingsRefreshSequence
+        let scheduler = healthScheduler
         _ = try? await settingsStore.refresh(using: client)
-        if let settings = await settingsStore.settings, visitorModel?.session?.state == .idle {
+        guard generation == connectionGeneration,
+              sequence == settingsRefreshSequence,
+              settingsStore === connectedSettings else { return }
+        if let settings = await settingsStore.settings,
+           generation == connectionGeneration,
+           sequence == settingsRefreshSequence,
+           visitorModel?.session?.state == .idle {
             // The visitor model receives a new snapshot when settings refresh; current session is left intact while ringing.
             if visitorModel?.settings != settings {
                 let bell = (visitorModel == nil ? nil : ringer) as (any BellRinging)? ?? UnavailableBellRinger()
                 showVisitor(model: AppModel(configuration: AppConfiguration(settings: settings, bell: bell, system: client, details: connectedDetails, time: SystemTime(), waitSeconds: settings.waitSeconds ?? 45)), prepareBells: false)
             }
         }
-        await healthScheduler?.tick()
+        guard generation == connectionGeneration, sequence == settingsRefreshSequence,
+              scheduler === healthScheduler else { return }
+        await scheduler?.tick()
     }
 
     private func connectedBellHealth() async -> [BellHealth] {
@@ -406,11 +446,15 @@ final class AppRuntime {
     }
 
     private func returnToSetupAfterSwitchOff() async {
+        connectionGeneration += 1
+        settingsRefreshSequence += 1
+        let generation = connectionGeneration
         healthTask?.cancel(); healthTask = nil
         connectedClient = nil; connectedSettings = nil; connectedOutbox = nil; connectedDetails = nil; healthScheduler = nil
         visitorModel?.session?.reset(); visitorModel = nil
         let flow = makeSetupFlow()
         await flow.open()
+        guard generation == connectionGeneration else { return }
         flow.returnToStartScreen()
         setupFlow = flow
         stage = .setup
@@ -425,9 +469,10 @@ final class AppRuntime {
         return address[..<separator.lowerBound].lowercased() != "https"
     }
 
-    private func showSetupStart() async {
+    private func showSetupStart(ifConnectionIs generation: Int) async {
         let flow = makeSetupFlow()
         await flow.open()
+        guard generation == connectionGeneration else { return }
         flow.returnToStartScreen()
         setupFlow = flow
         stage = .setup

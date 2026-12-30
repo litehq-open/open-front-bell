@@ -6,7 +6,7 @@ private func temporaryDirectory() -> URL {
     FileManager.default.temporaryDirectory.appendingPathComponent("settings-\(UUID().uuidString)", isDirectory: true)
 }
 
-private func settingsClient(_ transport: FakeTransport, key: String? = "key") throws -> SystemClient {
+private func settingsClient(_ transport: any HTTPTransport, key: String? = "key") throws -> SystemClient {
     try SystemClient(address: "system.example", key: key, transport: transport)
 }
 
@@ -22,6 +22,39 @@ private func badSettings() -> [String] {
         base.replacingOccurrences(of: #""from":"08:00","to":"17:00""#, with: #""from":"17:00","to":"08:00""#),
         base.replacingOccurrences(of: "Harbour House", with: "")
     ]
+}
+
+private actor HeldFirstSettingsTransport: HTTPTransport {
+    private let older: HTTPReply
+    private let newer: HTTPReply
+    private var calls = 0
+    private var firstStarted: CheckedContinuation<Void, Never>?
+    private var firstReply: CheckedContinuation<HTTPReply, Never>?
+
+    init(older: HTTPReply, newer: HTTPReply) {
+        self.older = older
+        self.newer = newer
+    }
+
+    func execute(_ request: HTTPRequest, timeout: TimeInterval) async throws -> HTTPReply {
+        calls += 1
+        if calls == 1 {
+            firstStarted?.resume()
+            firstStarted = nil
+            return await withCheckedContinuation { firstReply = $0 }
+        }
+        return newer
+    }
+
+    func waitForFirstRequest() async {
+        guard calls == 0 else { return }
+        await withCheckedContinuation { firstStarted = $0 }
+    }
+
+    func releaseFirstRequest() {
+        firstReply?.resume(returning: older)
+        firstReply = nil
+    }
 }
 
 @Test func settingsStoreAcceptsUnknownMostShownAndBadCommonCompanyIds() async throws {
@@ -66,6 +99,27 @@ private func badSettings() -> [String] {
 
     let afterRestart = SettingsStore(directory: directory)
     #expect(await afterRestart.settings?.buildingName == "Harbour House East")
+}
+
+@Test func settingsStoreIgnoresOlderRefreshThatFinishesLast() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let older = sampleSettingsJSON
+    let newer = sampleSettingsJSON.replacingOccurrences(of: "Harbour House", with: "Harbour House East")
+    let transport = HeldFirstSettingsTransport(older: reply(200, json: older), newer: reply(200, json: newer))
+    let client = try settingsClient(transport)
+    let store = SettingsStore(directory: directory)
+
+    let firstRefresh = Task { try await store.refresh(using: client) }
+    await transport.waitForFirstRequest()
+    let second = try await store.refresh(using: client)
+    #expect(second?.buildingName == "Harbour House East")
+
+    await transport.releaseFirstRequest()
+    let lateFirst = try await firstRefresh.value
+    #expect(lateFirst?.buildingName == "Harbour House East")
+    #expect(await store.settings?.buildingName == "Harbour House East")
+    #expect(await SettingsStore(directory: directory).settings?.buildingName == "Harbour House East")
 }
 
 @Test func settingsStoreFallsBackWhenConnectionIsDown() async throws {
