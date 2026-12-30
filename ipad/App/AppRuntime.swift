@@ -215,13 +215,24 @@ final class AppRuntime {
         let standalone = await store.setup
         guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else { return }
         let ringSeconds = await ringLengthStore.seconds(migrating: standalone?.ringSeconds)
-        guard let setup = remote.map { OwnSetup.connected(from: $0, ringSeconds: ringSeconds) } ?? standalone.map({ var copy = $0; copy.ringSeconds = ringSeconds; return copy }) else { return }
+        let setup: OwnSetup?
+        if let remote {
+            setup = OwnSetup.connected(from: remote, ringSeconds: ringSeconds)
+        } else if let standalone {
+            var copy = standalone
+            copy.ringSeconds = ringSeconds
+            setup = copy
+        } else {
+            setup = nil
+        }
+        guard let setup else { return }
         let storage = keyStorage
         let flow = SettingsFlow(
-            setup: setup, store: store, pin: pin, keyStorage: storage, ringLengthStore: ringLengthStore,
+            setup: setup, store: store, pin: pin, keyStorage: storage,
             mode: connectedClient == nil ? .onItsOwn : .connected,
             findBells: { account in try await Self.realFind(account: account, keyStorage: storage) },
-            testBell: { id in await Self.realTest(bellID: id, keyStorage: storage) }
+            testBell: { id in await Self.realTest(bellID: id, keyStorage: storage) },
+            ringLengthStore: ringLengthStore
         )
         await flow.refreshWait()
         guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else {
