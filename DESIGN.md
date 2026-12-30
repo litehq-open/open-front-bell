@@ -145,9 +145,9 @@ On owner-colour state screens, the outline action has owner-contrast text and bo
 
 ### Picker and menu
 
-There is no shared picker or segmented-choice style in the current Settings screen. Its colour control is the system `ColorPicker` with opacity disabled (`ipad/App/SettingsScreen.swift`, lines 73-80). Opening hours use system time and date pickers with different styles: wheel for time and graphical for date (`ipad/App/SetupHoursPINView.swift`, lines 321-377). Settings has no control for choosing how long the bell rings and no segmented control for look or ring length.
+There is no shared picker or segmented-choice style in the current Settings screen. Its colour control is the system `ColorPicker` with opacity disabled (`ipad/App/SettingsScreen.swift`, lines 75-80). Opening hours use system time and date pickers with different styles: wheel for time and graphical for date (`ipad/App/SetupHoursPINView.swift`, lines 321-377). The "Bell" section has a system segmented `Picker` for ring length, with choices of 3, 5 and 10 seconds. The text above it says "How long the bell rings". This local iPad setting remains editable while connected (`ipad/App/SettingsScreen.swift`, lines 144-160; `ipad/FrontBellCore/Sources/FrontBellCore/Settings/OwnSetup.swift`, lines 28-43). There is no segmented control for look.
 
-The setup time-zone menu label has a white fill, 1 pt search-border outline, 4 pt corners, 28 pt horizontal padding and 8 pt vertical padding (`SetupMenuLabel`, `ipad/App/SetupComponents.swift`, lines 140-167). Other native `Menu` controls have no shared custom style in `SettingsScreen.swift`, lines 110-116 and 151-161. The app code contains no `KeyboardNavigationBar` declaration in `SetupComponents.swift`.
+The setup time-zone menu label has a white fill, 1 pt search-border outline, 4 pt corners, 28 pt horizontal padding and 8 pt vertical padding (`SetupMenuLabel`, `ipad/App/SetupComponents.swift`, lines 140-167). Other native `Menu` controls have no shared custom style in `SettingsScreen.swift`, lines 110-115 and 172-178. The app code contains no `KeyboardNavigationBar` declaration in `SetupComponents.swift`.
 
 ### List row and card
 
