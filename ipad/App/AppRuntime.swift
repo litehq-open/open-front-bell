@@ -49,7 +49,7 @@ final class AppRuntime {
     @ObservationIgnored private let launch: AppLaunch
     var noAnimations: Bool { launch.noAnimations }
     @ObservationIgnored private var started = false
-    @ObservationIgnored private var ringer: TapoRinger?
+    @ObservationIgnored private(set) var ringer: TapoRinger?
     @ObservationIgnored private var prepareTask: Task<Void, Never>?
     @ObservationIgnored private var deviceLink: DeviceLink!
     @ObservationIgnored private var connectedClient: SystemClient?
@@ -504,12 +504,12 @@ final class AppRuntime {
             return .failed
         }
         let finder = BellFinder(account: account, keyStorage: keyStorage)
-        let ringer = TapoRinger(
-            account: account,
-            finder: finder,
-            settings: .settingsTest
-        )
+        let ringer = settingsTestRinger(account: account, finder: finder)
         return await ringer.ring(bellID: bellID, timeout: .seconds(10))
+    }
+
+    static func settingsTestRinger(account: TapoAccount, finder: BellFinder) -> TapoRinger {
+        TapoRinger(account: account, finder: finder, settings: .settingsTest)
     }
 
     #if DEBUG
