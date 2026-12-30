@@ -68,7 +68,7 @@ struct InstallationSecretsTests {
                 defaults: context.defaults, keyStorage: context.storage, directory: context.directory
             )
         }
-        context.expectSecretsKept()
+        try context.expectSecretsKept()
         #expect(!context.defaults.bool(forKey: "installation-secrets-cleared-v1"))
     }
 
