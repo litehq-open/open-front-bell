@@ -35,6 +35,48 @@ private let harbour = Company(id: "harbour", name: "Harbour Legal", whereToFind:
     #expect(await bell.stopCalls == ["bell-1"])
 }
 
+@Test @MainActor func neverAnswerTimesOutThenCancelStopsAndFreesBellQueue() async {
+    let clock = FakeClock(testStart())
+    let bell = FakeBell(neverAnswers: true)
+    let session = RingSession(bell: bell, system: FakeSystem(), time: clock)
+    session.ring(marlow)
+    await settle()
+    #expect(await bell.calls.count == 1)
+    #expect(await bell.stopCalls.isEmpty)
+
+    clock.advance(by: 3)
+    await settle()
+    #expect(await bell.stopCalls.isEmpty)
+    session.cancel()
+    #expect(session.state == .idle)
+    await settle()
+    #expect(await bell.stopCalls == ["bell-1"])
+
+    await bell.setNeverAnswers(false)
+    clock.advance(by: 2)
+    session.ring(marlow)
+    await settle()
+    #expect(await bell.calls.count == 2)
+    #expect(session.state == .ringing(marlow))
+    session.cancel()
+}
+
+@Test @MainActor func cancelNeverAnswerBeforeLimitStopsWhenLimitExpires() async {
+    let clock = FakeClock(testStart())
+    let bell = FakeBell(neverAnswers: true)
+    let session = RingSession(bell: bell, system: FakeSystem(), time: clock)
+    session.ring(marlow)
+    await settle()
+    #expect(await bell.calls.count == 1)
+
+    session.cancel()
+    #expect(session.state == .idle)
+    #expect(await bell.stopCalls.isEmpty)
+    clock.advance(by: 3)
+    await settle()
+    #expect(await bell.stopCalls == ["bell-1"])
+}
+
 @Test @MainActor func cancelBeforeQueuedRingStartsSendsNothing() async {
     let bell = FakeBell()
     let session = RingSession(bell: bell, system: FakeSystem(), time: FakeClock(testStart()))

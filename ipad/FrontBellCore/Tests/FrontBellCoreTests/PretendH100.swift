@@ -79,6 +79,7 @@ final class PretendH100: @unchecked Sendable {
     private var playDelay: TimeInterval = 0
     private var encryptedDelay: TimeInterval = 0
     private var playErrorCode: Int?
+    private var stopErrorCode: Int?
     private var dropNextEncrypted = false
     private var damageNextResponse = false
 
@@ -202,6 +203,10 @@ final class PretendH100: @unchecked Sendable {
 
     func setPlayErrorCode(_ code: Int?) {
         lock.withLock { playErrorCode = code }
+    }
+
+    func setStopErrorCode(_ code: Int?) {
+        lock.withLock { stopErrorCode = code }
     }
 
     func dropNextEncryptedResponse() {
@@ -685,8 +690,12 @@ final class PretendH100: @unchecked Sendable {
                 delay = max(delay, playDelay)
             }
         case "stop_alarm":
-            inAlarm = false
-            result = [:]
+            if let configured = stopErrorCode {
+                errorCode = configured
+            } else {
+                inAlarm = false
+                result = [:]
+            }
         default:
             errorCode = -1001
         }

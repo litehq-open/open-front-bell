@@ -152,7 +152,19 @@ import Observation
             // A ring canceled before its queued request starts must never be sent.
             guard currentRingID == ringID else { return .failed }
             ringStarted.insert(ringID)
-            let outcome = await bell.ring(bellID: bellID, timeout: .seconds(3))
+            let callRace = FirstOutcome()
+            let call = Task { [bell] in
+                await callRace.set(await bell.ring(bellID: bellID, timeout: .seconds(3)))
+            }
+            let callTimer = Task { [time] in
+                do { try await time.sleep(for: .seconds(3)) } catch { return }
+                await callRace.set(.failed)
+            }
+            let outcome = await callRace.wait()
+            callTimer.cancel()
+            // The call task may remain suspended if a ringer never answers. It
+            // owns no session state; a late result loses FirstOutcome's race.
+            _ = call
             ringResults[ringID] = outcome
             if requestedStops.remove(ringID) != nil {
                 await sendStop(bellID: bellID)
