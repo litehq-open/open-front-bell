@@ -852,7 +852,10 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(scrollUntilHittable(app, find))
         XCTAssertTrue(find.isEnabled, "Find bells should be enabled after typing")
         find.tap()
-        XCTAssertTrue(app.buttons["Use another bell account"].waitForExistence(timeout: 5))
+        let another = app.buttons["Use another bell account"]
+        if !another.waitForExistence(timeout: 5) {
+            XCTFail("Use another bell account did not appear after Find bells. Screen:\n\(app.debugDescription)")
+        }
         XCTAssertFalse(password.exists, "The account fields should clear after a successful find")
 
         let choose = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "No bell yet")).firstMatch
