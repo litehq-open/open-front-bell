@@ -40,7 +40,7 @@ struct TapoRingerTests {
         let elapsed = Date().timeIntervalSince(start)
 
         #expect(outcome == .rang)
-        #expect(elapsed < 3.0)
+        #expect(elapsed < 1.5)
         #expect(server.handshake1Requests == 0)
         #expect(server.handshake2Requests == 0)
         #expect(server.encryptedRequests == 1)
@@ -244,7 +244,12 @@ struct TapoRingerTests {
         slow.setPlayDelay(2.0)
         let slowStart = Date()
         async let slowOutcome = ringer.ring(bellID: slow.deviceID, timeout: .seconds(5))
-        try? await Task.sleep(for: .milliseconds(200))
+        let slowPlayDeadline = Date().addingTimeInterval(3)
+        while slow.playAttemptCount < 1 && Date() < slowPlayDeadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        let slowReachedPlay = slow.playAttemptCount >= 1
+        #expect(slowReachedPlay)
 
         let fastStart = Date()
         let fastOutcome = await ringer.ring(bellID: fast.deviceID, timeout: .seconds(5))
