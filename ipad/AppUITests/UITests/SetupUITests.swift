@@ -821,6 +821,29 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(waitForAny(app, "No bell yet"))
     }
 
+    func testHoursStepPointsBackToCompaniesAndBellsWhenCompanyHasNoBell() {
+        let app = launch(["--setup-reset", "--setup-companies", "1", "--finder", "three"])
+        XCTAssertTrue(waitForText(app, Words.hoursTitle))
+        XCTAssertTrue(app.staticTexts["No company has a bell yet."].waitForExistence(timeout: 3))
+        let goToBells = app.buttons["Companies and bells"]
+        XCTAssertTrue(scrollUntilHittable(app, goToBells))
+        goToBells.tap()
+        XCTAssertTrue(waitForText(app, Words.bellsTitle))
+
+        findBells(app, suffix: "hours-bells")
+        XCTAssertTrue(waitForText(app, "Bell A", timeout: 5))
+        let choose = app.buttons["Choose bell for Northwind Studio"]
+        XCTAssertTrue(scrollUntilHittable(app, choose))
+        let bell = app.buttons["Bell A"]
+        openMenu(app, choose, expecting: bell)
+        bell.tap()
+        XCTAssertTrue(waitForValue(choose, "Bell A"))
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, Words.hoursTitle))
+        XCTAssertFalse(app.staticTexts["No company has a bell yet."].exists)
+        app.terminate()
+    }
+
     // MARK: Hours, PIN and finish
 
     func testHoursClosedDatesPINAndReady() {
@@ -848,13 +871,21 @@ final class SetupUITests: XCTestCase {
         let closedPicker = setupPicker(app, id: "setup-closed-date", label: "Closed date")
         XCTAssertTrue(scrollUntilHittable(app, closedPicker), "closed date picker not reachable")
         XCTAssertGreaterThanOrEqual(closedPicker.frame.height, 43.5)
+        let closedDateText = todayText()
         let addClosed = app.buttons["Add closed date"]
         XCTAssertTrue(scrollUntilHittable(app, addClosed), "Add closed date not reachable")
+        XCTAssertTrue(scrollAboveFooter(app, addClosed), "Add closed date is under the footer")
         addClosed.tap()
-        XCTAssertTrue(waitForText(app, todayText()))
+        let removeClosed = app.buttons["Remove closed date \(closedDateText)"]
+        var removeClosedExists = removeClosed.waitForExistence(timeout: 3)
+        for _ in 0..<4 where !removeClosedExists {
+            dragUp(app)
+            removeClosedExists = removeClosed.waitForExistence(timeout: 3)
+        }
+        XCTAssertTrue(removeClosedExists, "The first tap should add the closed date. \(screenSummary(app))")
         XCTAssertTrue(scrollUntilHittable(app, addClosed), "Add closed date not reachable again")
         addClosed.tap()
-        XCTAssertTrue(waitForText(app, "That date is already closed."))
+        XCTAssertTrue(waitForText(app, "That date is already closed.", timeout: 5), screenSummary(app))
 
         enterPIN(app, "123456", suffix: "easy")
         XCTAssertTrue(waitForText(app, "Choose 6 numbers that are harder to guess."))
