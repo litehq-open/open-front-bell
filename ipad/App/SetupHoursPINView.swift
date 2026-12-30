@@ -213,14 +213,14 @@ struct SetupHoursPINView: View {
                 )
             }
 
+            if let closedDateActionMessage {
+                SetupMessageText(text: closedDateActionMessage)
+            }
+
             Button("Add closed date") {
                 closedDateActionMessage = flow.addClosedDate(SetupFieldValues.dateText(from: closedDate))?.message
             }
             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
-
-            if let closedDateActionMessage {
-                SetupMessageText(text: closedDateActionMessage)
-            }
 
             if !flow.setup.closedDates.isEmpty {
                 LazyVStack(alignment: .leading, spacing: Look.listSpacing) {

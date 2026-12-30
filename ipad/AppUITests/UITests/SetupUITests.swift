@@ -777,7 +777,7 @@ final class SetupUITests: XCTestCase {
     }
 
     func testSkippedBellsCanBeAddedAndTestedFromSettings() {
-        let app = launch(["--setup-reset", "--finder", "three"])
+        let app = launch(["--setup-reset", "--finder", "three", "--time", mondayOpenTime()])
         goToStepTwo(app, suffix: "settings-bells")
         let skip = app.buttons["Skip bells for now"]
         XCTAssertTrue(scrollUntilHittable(app, skip))
@@ -890,10 +890,16 @@ final class SetupUITests: XCTestCase {
         let closedPicker = setupPicker(app, id: "setup-closed-date", label: "Closed date")
         XCTAssertTrue(scrollUntilHittable(app, closedPicker), "closed date picker not reachable")
         XCTAssertGreaterThanOrEqual(closedPicker.frame.height, 43.5)
+        let closedDateText = todayText()
         let addClosed = app.buttons["Add closed date"]
         XCTAssertTrue(scrollUntilHittable(app, addClosed), "Add closed date not reachable")
         addClosed.tap()
-        XCTAssertTrue(waitForText(app, todayText()))
+        XCTAssertTrue(waitForText(app, closedDateText))
+        let removeClosed = app.buttons["Remove closed date \(closedDateText)"]
+        XCTAssertTrue(
+            scrollUntilHittable(app, removeClosed),
+            "The first tap should add the closed date"
+        )
         XCTAssertTrue(scrollUntilHittable(app, addClosed), "Add closed date not reachable again")
         addClosed.tap()
         XCTAssertTrue(waitForText(app, "That date is already closed."))
