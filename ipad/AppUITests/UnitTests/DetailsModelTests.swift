@@ -331,6 +331,7 @@ struct DetailsModelTests {
         #expect(!form.holdsAutoReturn)
         clock.advance(by: 90)
         await waitForState(model, { $0 == .idle })
+        model.sessionStateDidChange()
         #expect(model.ringDetailsForm == nil)
     }
 
