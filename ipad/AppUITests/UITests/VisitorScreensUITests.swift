@@ -117,6 +117,15 @@ final class VisitorScreensUITests: XCTestCase {
         app.staticTexts[text].waitForExistence(timeout: timeout)
     }
 
+    private func scrollResultsUntilVisible(_ app: XCUIApplication, _ element: XCUIElement) {
+        for _ in 0..<8 {
+            guard !element.exists else { return }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.42))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.12))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+    }
+
     private func recoverFindScreen(_ app: XCUIApplication, query: String, openAllCompanies: Bool) {
         let findIsShowing = app.staticTexts[Words.findTitle].exists
         if !findIsShowing {
@@ -566,7 +575,9 @@ final class VisitorScreensUITests: XCTestCase {
             "Ring Westside Legal, Suite 17",
         ]
         for label in found {
-            XCTAssertTrue(app.buttons[label].waitForExistence(timeout: 3), label)
+            let result = app.buttons[label]
+            scrollResultsUntilVisible(app, result)
+            XCTAssertTrue(result.waitForExistence(timeout: 3), label)
         }
         XCTAssertFalse(app.buttons["Ring Marlow Law, Suite 1"].exists)
         XCTAssertFalse(app.buttons["Ring Alder & Co, Suite 7"].exists)
