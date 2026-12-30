@@ -215,7 +215,7 @@ final class AppRuntime {
             testBell: { id in await Self.realTest(bellID: id, keyStorage: storage) }
         )
         await flow.refreshWait()
-        guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) {
+        guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else {
             flow.close()
             return
         }
