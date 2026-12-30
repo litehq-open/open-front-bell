@@ -159,7 +159,8 @@ struct DetailsStateScreen: View {
             theme: theme,
             heading: state.detailsHeading,
             words: state.detailsWords,
-            privacyText: nil
+            privacyText: nil,
+            opensKeyboard: state.pulses == false
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -261,6 +262,7 @@ struct DetailsFormPanel: View {
     let heading: String?
     let words: String?
     let privacyText: String?
+    var opensKeyboard: Bool = false
 
     @State private var showsPrivacy = false
     @FocusState private var focusedField: DetailsForm.Field?
@@ -277,11 +279,30 @@ struct DetailsFormPanel: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .onChange(of: focusedField) { _, field in
-                form.setTyping(field != nil)
                 if let field {
                     withAnimation {
                         proxy.scrollTo(field, anchor: .center)
                     }
+                }
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    if focusedField != nil {
+                        Button(isLastFocusedField ? "Done" : "Next") {
+                            advanceFocus()
+                        }
+                    }
+                }
+            }
+            .onAppear {
+                if opensKeyboard, focusedField == nil {
+                    focusedField = form.shownFields.first
+                }
+            }
+            .onChange(of: opensKeyboard) { _, open in
+                if open, focusedField == nil {
+                    focusedField = form.shownFields.first
                 }
             }
         }
@@ -291,7 +312,6 @@ struct DetailsFormPanel: View {
             if focusedField != nil {
                 focusedField = nil
             }
-            form.setTyping(false)
         }
         .sheet(isPresented: $showsPrivacy) {
             PrivacySheet(text: privacyText ?? "", theme: theme)
@@ -346,7 +366,6 @@ struct DetailsFormPanel: View {
                     Text(DetailsWords.fieldTitle(field))
                         .lookFont(.body)
                         .foregroundStyle(Look.text)
-                        .accessibilityHidden(true)
                     fieldInput(field)
                 }
                 .id(field)
@@ -364,7 +383,8 @@ struct DetailsFormPanel: View {
                     .textContentType(.name)
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
-                    .submitLabel(.next)
+                    .submitLabel(isLast(field) ? .done : .next)
+                    .onSubmit(advanceFocus)
             )
             .keyboardType(.default)
         case .phone:
@@ -372,6 +392,8 @@ struct DetailsFormPanel: View {
                 field,
                 TextField("", text: binding(for: field))
                     .textContentType(.telephoneNumber)
+                    .submitLabel(isLast(field) ? .done : .next)
+                    .onSubmit(advanceFocus)
             )
             .keyboardType(.phonePad)
         case .email:
@@ -381,7 +403,8 @@ struct DetailsFormPanel: View {
                     .textContentType(.emailAddress)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .submitLabel(.done)
+                    .submitLabel(isLast(field) ? .done : .next)
+                    .onSubmit(advanceFocus)
             )
             .keyboardType(.emailAddress)
         case .message:
@@ -389,7 +412,9 @@ struct DetailsFormPanel: View {
                 field,
                 TextField("", text: binding(for: field), axis: .vertical)
                     .lineLimit(4...8)
-                    .textInputAutocapitalization(.sentences),
+                    .textInputAutocapitalization(.sentences)
+                    .submitLabel(isLast(field) ? .done : .next)
+                    .onSubmit(advanceFocus),
                 multiline: true
             )
         }
@@ -434,10 +459,29 @@ struct DetailsFormPanel: View {
         }
     }
 
+    private var isLastFocusedField: Bool {
+        guard let focusedField else { return true }
+        return isLast(focusedField)
+    }
+
+    private func isLast(_ field: DetailsForm.Field) -> Bool {
+        form.shownFields.last == field
+    }
+
+    private func advanceFocus() {
+        guard let focusedField,
+              let index = form.shownFields.firstIndex(of: focusedField) else { return }
+        let nextIndex = index + 1
+        if form.shownFields.indices.contains(nextIndex) {
+            self.focusedField = form.shownFields[nextIndex]
+        } else {
+            self.focusedField = nil
+        }
+    }
+
     private var sendButton: some View {
         Button(DetailsWords.send) {
             focusedField = nil
-            form.setTyping(false)
             Task { await form.send() }
         }
         .buttonStyle(PrimaryButtonStyle(theme: theme))
@@ -527,7 +571,8 @@ struct AfterHoursDetailsView: View {
                 theme: theme,
                 heading: nil,
                 words: nil,
-                privacyText: privacyText
+                privacyText: privacyText,
+                opensKeyboard: true
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

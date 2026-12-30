@@ -74,6 +74,20 @@ struct SetupBellsCompaniesView: View {
         } message: {
             Text("Their bell can be used by another company.")
         }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                if focused != nil {
+                    Button(focused == .email || focused == .companyName ? "Next" : "Done") {
+                        switch focused {
+                        case .email: focused = .password
+                        case .companyName: focused = .companyWhere
+                        case .password, .companyWhere, .rename, nil: focused = nil
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // MARK: Your bells
@@ -103,6 +117,8 @@ struct SetupBellsCompaniesView: View {
                         .autocorrectionDisabled()
                         .keyboardType(.emailAddress)
                         .focused($focused, equals: .email)
+                        .submitLabel(.next)
+                        .onSubmit { focused = .password }
                         .accessibilityLabel("Bell account email")
                 }
 
@@ -111,6 +127,8 @@ struct SetupBellsCompaniesView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .focused($focused, equals: .password)
+                        .submitLabel(.done)
+                        .onSubmit { focused = nil }
                         .privacySensitive()
                         .accessibilityLabel("Bell account password")
                 }
@@ -216,6 +234,8 @@ struct SetupBellsCompaniesView: View {
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
                         .focused($focused, equals: .companyName)
+                        .submitLabel(.next)
+                        .onSubmit { focused = .companyWhere }
                         .accessibilityLabel("Company name (needed)")
                 }
 
@@ -224,6 +244,8 @@ struct SetupBellsCompaniesView: View {
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
                         .focused($focused, equals: .companyWhere)
+                        .submitLabel(.done)
+                        .onSubmit { focused = nil }
                         .accessibilityLabel("Where to find them")
                 }
 
@@ -266,6 +288,8 @@ struct SetupBellsCompaniesView: View {
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
                         .focused($focused, equals: .rename)
+                        .submitLabel(.done)
+                        .onSubmit { focused = nil }
                         .accessibilityLabel("Rename company")
                 }
                 HStack(spacing: Look.listSpacing) {

@@ -2,6 +2,13 @@ import SwiftUI
 import FrontBellCore
 
 struct SettingsScreen: View {
+    private enum Field: Hashable {
+        case buildingName, welcome, notice
+        case addCompanyName, addCompanyWhere
+        case renameCompanyName, renameCompanyWhere
+        case newPIN, confirmPIN
+    }
+
     let flow: SettingsFlow
     let onDone: () -> Void
     let onDisconnect: () -> Void
@@ -24,6 +31,7 @@ struct SettingsScreen: View {
     @State private var companyToRemove: Company?
     @State private var showsTimeZonePicker = false
     @State private var confirmsDisconnect = false
+    @FocusState private var focused: Field?
 
     private var colorBinding: Binding<Color> {
         Binding(
@@ -56,15 +64,15 @@ struct SettingsScreen: View {
                     Button("Cancel", action: onDone).buttonStyle(SetupSecondaryButtonStyle())
                 } else {
                     section("Name and look") {
-                        field("Building name", text: $name)
+                        field("Building name", text: $name, focus: .buildingName)
                         SetupLabeledField("Color", focused: false) {
                             ColorPicker("", selection: colorBinding, supportsOpacity: false)
                                 .labelsHidden()
                                 .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight, alignment: .leading)
                                 .accessibilityLabel("Color")
                         }
-                        field("Welcome words", text: $welcome)
-                        field("Notice", text: $notice)
+                        field("Welcome words", text: $welcome, focus: .welcome)
+                        field("Notice", text: $notice, focus: .notice)
                         VStack(alignment: .leading, spacing: Look.detailsFieldSpacing) {
                             Text("Time zone").lookFont(.body).accessibilityHidden(true)
                             Button { showsTimeZonePicker = true } label: {
@@ -108,8 +116,8 @@ struct SettingsScreen: View {
                                     Button("Remove") { companyToRemove = company }
                                 }
                                 if renameID == company.id {
-                                    field("Rename company", text: $renameCompanyName)
-                                    field("Where to find them", text: $renameCompanyWhere)
+                                    field("Rename company", text: $renameCompanyName, focus: .renameCompanyName)
+                                    field("Where to find them", text: $renameCompanyWhere, focus: .renameCompanyWhere)
                                     Button("Save company") { Task {
                                         localMessage = await flow.edit(SetupEditing.editCompany(id: company.id, name: renameCompanyName, whereToFind: renameCompanyWhere, in: flow.setup))
                                         if localMessage == nil { renameID = nil; renameCompanyName = ""; renameCompanyWhere = "" }
@@ -117,8 +125,8 @@ struct SettingsScreen: View {
                                 }
                             }.padding(.vertical, 4)
                         }
-                        field("Company name", text: $addCompanyName)
-                        field("Where to find them", text: $addCompanyWhere)
+                        field("Company name", text: $addCompanyName, focus: .addCompanyName)
+                        field("Where to find them", text: $addCompanyWhere, focus: .addCompanyWhere)
                         Button("Add company") {
                             let result = SetupEditing.addCompany(id: UUID().uuidString.lowercased(), name: addCompanyName, whereToFind: addCompanyWhere, to: flow.setup)
                             Task { localMessage = await flow.edit(result); if localMessage == nil { addCompanyName = ""; addCompanyWhere = "" } }
@@ -167,8 +175,8 @@ struct SettingsScreen: View {
                         }
                     }.disabled(flow.mode.isReadOnly(.hours))
                     section("Change PIN") {
-                        SecureField("New 6-number PIN", text: $newPIN).keyboardType(.numberPad).privacySensitive().onChange(of: newPIN) { _, _ in flow.touch() }
-                        SecureField("Type the PIN again", text: $confirmPIN).keyboardType(.numberPad).privacySensitive().onChange(of: confirmPIN) { _, _ in flow.touch() }
+                        SecureField("New 6-number PIN", text: $newPIN).keyboardType(.numberPad).focused($focused, equals: .newPIN).submitLabel(.next).onSubmit { focused = .confirmPIN }.privacySensitive().onChange(of: newPIN) { _, _ in flow.touch() }
+                        SecureField("Type the PIN again", text: $confirmPIN).keyboardType(.numberPad).focused($focused, equals: .confirmPIN).submitLabel(.done).onSubmit { focused = nil }.privacySensitive().onChange(of: confirmPIN) { _, _ in flow.touch() }
                         Button("Change PIN") { let a = newPIN, b = confirmPIN; newPIN = ""; confirmPIN = ""; Task { localMessage = await flow.changePIN(a, confirmation: b) } }
                             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                     }
@@ -183,6 +191,16 @@ struct SettingsScreen: View {
             .padding(Look.blockPadding)
         }
         .background(Look.background.ignoresSafeArea())
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                if focused != nil {
+                    Button(settingsNextField == nil ? "Done" : "Next") {
+                        focused = settingsNextField
+                    }
+                }
+            }
+        }
         .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { _ in flow.touch() })
         .alert(companyToRemove.map { "Remove \($0.name)?" } ?? "Remove company?", isPresented: Binding(get: { companyToRemove != nil }, set: { if !$0 { companyToRemove = nil } })) {
             Button("Remove", role: .destructive) {
@@ -225,8 +243,27 @@ struct SettingsScreen: View {
     }
 
     private var isWaiting: Bool { if case .waiting = flow.gate { true } else { false } }
-    private func field(_ label: String, text: Binding<String>) -> some View {
-        VStack(alignment: .leading) { Text(label).lookFont(.body); TextField("", text: text).textInputAutocapitalization(.words).accessibilityLabel(label).onChange(of: text.wrappedValue) { _, _ in flow.touch() } }
+    private var settingsNextField: Field? {
+        switch focused {
+        case .buildingName: return .welcome
+        case .welcome: return .notice
+        case .addCompanyName: return .addCompanyWhere
+        case .renameCompanyName: return .renameCompanyWhere
+        case .newPIN: return .confirmPIN
+        case .notice, .addCompanyWhere, .renameCompanyWhere, .confirmPIN, nil: return nil
+        }
+    }
+    private func field(_ label: String, text: Binding<String>, focus: Field) -> some View {
+        VStack(alignment: .leading) {
+            Text(label).lookFont(.body)
+            TextField("", text: text)
+                .textInputAutocapitalization(.words)
+                .focused($focused, equals: focus)
+                .submitLabel(settingsNextField == nil ? .done : .next)
+                .onSubmit { focused = settingsNextField }
+                .accessibilityLabel(label)
+                .onChange(of: text.wrappedValue) { _, _ in flow.touch() }
+        }
     }
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Look.fieldGroupSpacing) { Text(title).lookFont(.companyName).accessibilityAddTraits(.isHeader); content() }

@@ -94,6 +94,8 @@ struct ConnectSystemView: View {
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
                     .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .onSubmit { onConnect(address) }
                     .accessibilityLabel("System address")
                 if let code {
                     Text(code).font(.system(size: 56, weight: .bold, design: .default))

@@ -34,6 +34,7 @@ struct SetupNameLookView: View {
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
                         .submitLabel(.next)
+                        .onSubmit { focused = .welcome }
                         .focused($focused, equals: .buildingName)
                         .accessibilityLabel("Building name (needed)")
                 }
@@ -49,6 +50,8 @@ struct SetupNameLookView: View {
                     TextField("", text: welcomeBinding, axis: .vertical)
                         .lineLimit(2...4)
                         .textInputAutocapitalization(.sentences)
+                        .submitLabel(.next)
+                        .onSubmit { focused = .notice }
                         .focused($focused, equals: .welcome)
                         .accessibilityLabel("Welcome words")
                 }
@@ -57,6 +60,8 @@ struct SetupNameLookView: View {
                     TextField("", text: noticeBinding, axis: .vertical)
                         .lineLimit(2...4)
                         .textInputAutocapitalization(.sentences)
+                        .submitLabel(.done)
+                        .onSubmit { focused = nil }
                         .focused($focused, equals: .notice)
                         .accessibilityLabel("Small notice")
                 }
@@ -93,6 +98,23 @@ struct SetupNameLookView: View {
                     .buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: flow.setup.color)))
                     .disabled(!flow.canContinue(from: .nameAndLook))
             }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                if focused != nil {
+                    Button(focused == .notice ? "Done" : "Next") {
+                        switch focused {
+                        case .buildingName: focused = .welcome
+                        case .welcome: focused = .notice
+                        case .notice, nil: focused = nil
+                        }
+                    }
+                }
+            }
+        }
+        .onAppear {
+            if focused == nil { focused = .buildingName }
         }
         .sheet(isPresented: $showsTimeZonePicker) {
             SetupTimeZonePicker(

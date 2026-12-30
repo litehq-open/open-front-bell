@@ -297,12 +297,14 @@ struct DetailsModelTests {
         await waitForState(model, { $0 == .noAnswer(marlowLaw()) })
         await settle()
 
-        form.setTyping(true)
+        form.name = "A"
         clock.advance(by: 61)
         await settle()
         #expect(model.session?.state == .noAnswer(marlowLaw()))
 
-        form.setTyping(false)
+        clock.advance(by: 29)
+        await settle()
+        #expect(form.name == "A")
         clock.advance(by: 1)
         await waitForState(model, { $0 == .idle })
         #expect(model.session?.state == .idle)
@@ -506,7 +508,7 @@ struct DetailsModelTests {
         #expect(form.name.isEmpty)
     }
 
-    @Test @MainActor func afterHoursStaysWhileTyping() {
+    @Test @MainActor func afterHoursFocusedButEmptyClosesAfterNinetySeconds() {
         let setup = makeModel(closed: true, sender: RecordingSender())
         let model = setup.model
         let clock = setup.clock
@@ -515,15 +517,36 @@ struct DetailsModelTests {
             Issue.record("expected a details form")
             return
         }
-        form.setTyping(true)
-        clock.advance(by: 120)
+        // Focus is a view state and must not extend this fake-clock deadline.
+        clock.advance(by: 89)
         model.checkAfterHoursIdle()
         #expect(model.afterHoursForm === form)
-
-        form.setTyping(false)
         clock.advance(by: 1)
         model.checkAfterHoursIdle()
         #expect(model.afterHoursForm == nil)
+    }
+
+    @Test @MainActor func afterHoursCharacterRestartsNinetySecondsAndWipesAtTheEnd() {
+        let setup = makeModel(closed: true, sender: RecordingSender())
+        let model = setup.model
+        let clock = setup.clock
+        model.openAfterHours(marlowLaw())
+        guard let form = model.afterHoursForm else {
+            Issue.record("expected a details form")
+            return
+        }
+        form.name = "A"
+        clock.advance(by: 60)
+        model.checkAfterHoursIdle()
+        form.name = "Alex"
+        clock.advance(by: 89)
+        model.checkAfterHoursIdle()
+        #expect(model.afterHoursForm === form)
+        #expect(form.name == "Alex")
+        clock.advance(by: 1)
+        model.checkAfterHoursIdle()
+        #expect(model.afterHoursForm == nil)
+        #expect(form.name.isEmpty)
     }
 
     @Test @MainActor func afterHoursTimerClosesOnItsOwn() async {

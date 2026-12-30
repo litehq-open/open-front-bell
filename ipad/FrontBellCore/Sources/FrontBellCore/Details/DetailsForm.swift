@@ -108,7 +108,6 @@ public enum DetailsSaveResult: Equatable, Sendable {
 
     public private(set) var phase: Phase = .editing
     public private(set) var isSaving = false
-    public private(set) var isTyping = false
     public private(set) var lastTouch: Date?
 
     @ObservationIgnored private let time: any TimeSource
@@ -197,18 +196,11 @@ public enum DetailsSaveResult: Equatable, Sendable {
         return phase != .sent && phase != .waiting
     }
 
-    /// True while someone is typing or within 90 seconds of the last touch.
+    /// True within 90 seconds of the last typed character or explicit touch.
     /// The ringing screens wait for this before returning to First on their own.
     public var holdsAutoReturn: Bool {
-        if isTyping { return true }
         guard let lastTouch else { return false }
         return time.now().timeIntervalSince(lastTouch) < Self.idleSeconds
-    }
-
-    /// Call when a field gets or loses focus.
-    public func setTyping(_ typing: Bool) {
-        guard isTyping != typing else { return }
-        isTyping = typing
     }
 
     /// Any tap or key press on the form counts as a touch.
@@ -257,7 +249,6 @@ public enum DetailsSaveResult: Equatable, Sendable {
     public func clear() {
         forgetTyped()
         phase = .editing
-        isTyping = false
         isSaving = false
         lastTouch = nil
         sendToken += 1
@@ -342,7 +333,6 @@ public enum DetailsSaveResult: Equatable, Sendable {
     private func idleClear() {
         guard !clearing else { return }
         forgetTyped()
-        isTyping = false
         phase = .editing
         lastTouch = nil
         idleTask = nil

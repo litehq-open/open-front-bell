@@ -48,6 +48,16 @@ struct SetupHoursPINView: View {
                     .disabled(!flow.canContinue(from: .hoursAndPIN))
             }
         }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                if focused != nil {
+                    Button(focused == .pin ? "Next" : "Done") {
+                        focused = focused == .pin ? .pinAgain : nil
+                    }
+                }
+            }
+        }
     }
 
     // MARK: Opening hours
@@ -256,6 +266,8 @@ struct SetupHoursPINView: View {
                     SecureField("", text: $pinText)
                         .keyboardType(.numberPad)
                         .focused($focused, equals: .pin)
+                        .submitLabel(.next)
+                        .onSubmit { focused = .pinAgain }
                         .privacySensitive()
                         .accessibilityLabel("PIN (6 numbers)")
                 }
@@ -264,6 +276,8 @@ struct SetupHoursPINView: View {
                     SecureField("", text: $pinAgain)
                         .keyboardType(.numberPad)
                         .focused($focused, equals: .pinAgain)
+                        .submitLabel(.done)
+                        .onSubmit { focused = nil }
                         .privacySensitive()
                         .accessibilityLabel("Type the PIN again")
                 }

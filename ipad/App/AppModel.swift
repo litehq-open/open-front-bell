@@ -202,7 +202,7 @@ final class AppModel {
     /// The after-hours screen clears itself after 90 seconds without a touch,
     /// unless someone is typing.
     func checkAfterHoursIdle() {
-        guard let form = afterHoursForm, !form.isTyping else { return }
+        guard let form = afterHoursForm else { return }
         guard let reference = form.lastTouch ?? afterHoursOpenedAt else { return }
         if time.now().timeIntervalSince(reference) >= DetailsForm.idleSeconds {
             closeAfterHours()
