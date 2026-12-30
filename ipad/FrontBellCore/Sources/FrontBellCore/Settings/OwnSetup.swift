@@ -8,6 +8,7 @@ public struct OwnSetup: Codable, Equatable, Sendable {
     public static let defaultColor = "#0F6B4C"
     public static let defaultWaitSeconds = 45
     public static let defaultMostShown = DoorSettings.defaultMostShown
+    public static let defaultRingSeconds = 5
 
     public var version: Int
     public var buildingName: String
@@ -24,6 +25,7 @@ public struct OwnSetup: Codable, Equatable, Sendable {
     /// The most visited company ids, in the order to show them.
     public var mostVisitedIDs: [String]
     public var waitSeconds: Int
+    public var ringSeconds: Int
 
     public init(
         buildingName: String,
@@ -38,6 +40,7 @@ public struct OwnSetup: Codable, Equatable, Sendable {
         mostShown: Int? = OwnSetup.defaultMostShown,
         mostVisitedIDs: [String] = [],
         waitSeconds: Int = OwnSetup.defaultWaitSeconds,
+        ringSeconds: Int = OwnSetup.defaultRingSeconds,
         version: Int = OwnSetup.currentVersion
     ) {
         self.version = version
@@ -53,6 +56,30 @@ public struct OwnSetup: Codable, Equatable, Sendable {
         self.mostShown = mostShown
         self.mostVisitedIDs = mostVisitedIDs
         self.waitSeconds = waitSeconds
+        self.ringSeconds = ringSeconds
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version, buildingName, logoFile, color, welcome, notice, timeZone
+        case companies, hours, closedDates, mostShown, mostVisitedIDs, waitSeconds, ringSeconds
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        version = try values.decode(Int.self, forKey: .version)
+        buildingName = try values.decode(String.self, forKey: .buildingName)
+        logoFile = try values.decodeIfPresent(String.self, forKey: .logoFile)
+        color = try values.decodeIfPresent(String.self, forKey: .color)
+        welcome = try values.decodeIfPresent(String.self, forKey: .welcome)
+        notice = try values.decodeIfPresent(String.self, forKey: .notice)
+        timeZone = try values.decode(String.self, forKey: .timeZone)
+        companies = try values.decode([Company].self, forKey: .companies)
+        hours = try values.decode([OpenHours].self, forKey: .hours)
+        closedDates = try values.decode([String].self, forKey: .closedDates)
+        mostShown = try values.decodeIfPresent(Int.self, forKey: .mostShown)
+        mostVisitedIDs = try values.decode([String].self, forKey: .mostVisitedIDs)
+        waitSeconds = try values.decode(Int.self, forKey: .waitSeconds)
+        ringSeconds = try values.decodeIfPresent(Int.self, forKey: .ringSeconds) ?? Self.defaultRingSeconds
     }
 
     /// Where the local logo picture is kept, or nil when there is none.
@@ -82,11 +109,30 @@ public struct OwnSetup: Codable, Equatable, Sendable {
         )
     }
 
+    /// Builds the local setup used with connected settings while preserving the
+    /// ring length saved on this iPad.
+    public static func connected(from settings: DoorSettings, ringSeconds: Int = Self.defaultRingSeconds) -> OwnSetup {
+        OwnSetup(
+            buildingName: settings.buildingName,
+            color: settings.color,
+            welcome: settings.welcome,
+            notice: settings.notice,
+            timeZone: settings.timeZone,
+            companies: settings.companies,
+            hours: settings.hours,
+            closedDates: settings.closedDates ?? [],
+            mostShown: settings.mostShown,
+            mostVisitedIDs: settings.commonCompanyIDs ?? [],
+            waitSeconds: settings.waitSeconds ?? Self.defaultWaitSeconds,
+            ringSeconds: ringSeconds
+        )
+    }
+
     /// Uses the same rules as settings from a connected system.
     public var isValid: Bool {
         guard version == Self.currentVersion else { return false }
         if let logoFile, !Self.isValidLogoFile(logoFile) { return false }
-        return SettingsRules.isValid(doorSettings())
+        return [3, 5, 10].contains(ringSeconds) && SettingsRules.isValid(doorSettings())
     }
 
     private static func isValidLogoFile(_ file: String) -> Bool {

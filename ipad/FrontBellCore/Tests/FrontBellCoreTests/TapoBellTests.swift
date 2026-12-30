@@ -74,7 +74,7 @@ struct TapoBellTests {
 
         try await bell.ring(sound: "Alarm 1", volume: .normal)
         #expect(server.plays.last == PretendH100.PlayCall(
-            sound: "Alarm 1", volume: "normal", seconds: 10))
+            sound: "Alarm 1", volume: "normal", seconds: 5))
 
         try await bell.ring(sound: "", volume: .low, seconds: 1)
         #expect(server.plays.last == PretendH100.PlayCall(

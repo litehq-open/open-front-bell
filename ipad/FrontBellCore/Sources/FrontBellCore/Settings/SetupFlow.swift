@@ -93,6 +93,8 @@ public extension SetupProblem {
             return "You can have up to \(SetupEditing.maxClosedDates) closed dates."
         case .closedDateNotFound:
             return "That date is no longer in the list."
+        case .invalidRingLength:
+            return "Choose 3, 5 or 10 seconds."
         }
     }
 }
