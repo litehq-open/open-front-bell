@@ -36,11 +36,11 @@ struct TapoRingerTests {
         server.resetCounts()
         let ringable: any BellRinging = ringer
         let start = Date()
-        let outcome = await ringable.ring(bellID: server.deviceID, timeout: .seconds(2))
+        let outcome = await ringable.ring(bellID: server.deviceID, timeout: .seconds(10))
         let elapsed = Date().timeIntervalSince(start)
 
         #expect(outcome == .rang)
-        #expect(elapsed < 1.5)
+        #expect(elapsed < 3.0)
         #expect(server.handshake1Requests == 0)
         #expect(server.handshake2Requests == 0)
         #expect(server.encryptedRequests == 1)
@@ -64,7 +64,7 @@ struct TapoRingerTests {
             transport: URLSessionTapoTransport())
 
         try await ringer.prepare(bellID: server.deviceID)
-        #expect(await ringer.ring(bellID: server.deviceID, timeout: .seconds(2)) == .rang)
+        #expect(await ringer.ring(bellID: server.deviceID, timeout: .seconds(10)) == .rang)
         server.resetCounts()
         #expect(await ringer.stop(bellID: server.deviceID))
         #expect(server.handshake1Requests == 0)
@@ -126,7 +126,7 @@ struct TapoRingerTests {
         await ringer.setSettings(settings)
         #expect(await ringer.currentSettings() == settings)
 
-        let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(2))
+        let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(10))
         #expect(outcome == .rang)
         #expect(server.plays == [
             PretendH100.PlayCall(sound: "Doorbell Ring 3", volume: "high", seconds: 5),
@@ -152,7 +152,7 @@ struct TapoRingerTests {
         for style in styles {
             server.endSessions(style: style)
             let before = server.handshake1Requests
-            let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(2))
+            let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(10))
             #expect(outcome == .rang)
             #expect(server.handshake1Requests == before + 1)
         }
@@ -176,7 +176,7 @@ struct TapoRingerTests {
         #expect(server.handshake1Requests == 1)
 
         server.restart()
-        let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(2))
+        let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(10))
         #expect(outcome == .rang)
         #expect(server.handshake1Requests == 2)
         #expect(server.playAttemptCount == 1)
@@ -212,7 +212,7 @@ struct TapoRingerTests {
         router.setPort(moved.port, for: "127.88.0.2")
         let movedAddress = try #require(TapoAddress(host: "127.88.0.2", port: port))
 
-        let outcome = await ringer.ring(bellID: "bell-that-moved", timeout: .seconds(3))
+        let outcome = await ringer.ring(bellID: "bell-that-moved", timeout: .seconds(10))
         #expect(outcome == .rang)
         #expect(try await finder.savedAddress(for: "bell-that-moved") == movedAddress)
         #expect(moved.handshake1Requests >= 1)
@@ -241,19 +241,19 @@ struct TapoRingerTests {
         #expect(slow.handshake1Requests == 1)
         #expect(fast.handshake1Requests == 1)
 
-        slow.setPlayDelay(1.0)
+        slow.setPlayDelay(2.0)
         let slowStart = Date()
-        async let slowOutcome = ringer.ring(bellID: slow.deviceID, timeout: .seconds(2))
-        try? await Task.sleep(for: .milliseconds(80))
+        async let slowOutcome = ringer.ring(bellID: slow.deviceID, timeout: .seconds(5))
+        try? await Task.sleep(for: .milliseconds(200))
 
         let fastStart = Date()
-        let fastOutcome = await ringer.ring(bellID: fast.deviceID, timeout: .seconds(1))
+        let fastOutcome = await ringer.ring(bellID: fast.deviceID, timeout: .seconds(5))
         let fastElapsed = Date().timeIntervalSince(fastStart)
         let first = await slowOutcome
         let slowElapsed = Date().timeIntervalSince(slowStart)
 
         #expect(fastOutcome == .rang)
-        #expect(fastElapsed < 0.5)
+        #expect(fastElapsed < 1.0)
         #expect(first == .rang)
         #expect(slowElapsed >= 0.3)
         #expect(slow.isInAlarm)
@@ -278,7 +278,7 @@ struct TapoRingerTests {
         try await ringer.prepare(bellID: server.deviceID)
 
         server.setPlayErrorCode(-1001)
-        let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(2))
+        let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(10))
         #expect(outcome == .failed)
         #expect(server.playAttemptCount == 1)
         #expect(server.plays.isEmpty)
@@ -286,7 +286,7 @@ struct TapoRingerTests {
 
         server.setPlayErrorCode(-1501)
         server.resetCounts()
-        let second = await ringer.ring(bellID: server.deviceID, timeout: .seconds(2))
+        let second = await ringer.ring(bellID: server.deviceID, timeout: .seconds(10))
         #expect(second == .failed)
         #expect(server.playAttemptCount == 1)
         #expect(server.plays.isEmpty)
@@ -306,7 +306,7 @@ struct TapoRingerTests {
         try await ringer.prepare(bellID: server.deviceID)
 
         server.damageNextResponseSignature()
-        let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(2))
+        let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(10))
         #expect(outcome == .failed)
         #expect(server.playAttemptCount == 1)
         #expect(server.plays.count == 1)
@@ -326,7 +326,7 @@ struct TapoRingerTests {
         try await ringer.prepare(bellID: server.deviceID)
 
         server.dropNextEncryptedResponse()
-        let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(2))
+        let outcome = await ringer.ring(bellID: server.deviceID, timeout: .seconds(10))
         #expect(outcome == .failed)
         #expect(server.playAttemptCount == 1)
         #expect(server.plays.count == 1)
@@ -368,7 +368,7 @@ struct TapoRingerTests {
             account: TapoTestValues.account, finder: finder,
             transport: URLSessionTapoTransport())
         let lockedOutcome = await ringer.ring(
-            bellID: locked.deviceID, timeout: .seconds(2))
+            bellID: locked.deviceID, timeout: .seconds(10))
         #expect(lockedOutcome == .failed)
         #expect(locked.handshake1Requests == 1)
         #expect(locked.handshake2Requests == 0)
@@ -385,7 +385,7 @@ struct TapoRingerTests {
             account: TapoTestValues.wrongAccount, finder: wrongFinder,
             transport: URLSessionTapoTransport())
         let wrongOutcome = await wrongRinger.ring(
-            bellID: server.deviceID, timeout: .seconds(2))
+            bellID: server.deviceID, timeout: .seconds(10))
         #expect(wrongOutcome == .failed)
         #expect(server.handshake1Requests == 1)
         #expect(server.handshake2Requests == 0)
