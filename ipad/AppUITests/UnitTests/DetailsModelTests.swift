@@ -83,6 +83,8 @@ actor RecordedBell: BellRinging {
         calls.append(bellID)
         return .rang
     }
+
+    func stop(bellID: String) async -> Bool { true }
 }
 
 private let openDate = ISO8601DateFormatter().date(from: "2026-01-04T20:41:00Z")!

@@ -93,6 +93,8 @@ public extension SetupProblem {
             return "You can have up to \(SetupEditing.maxClosedDates) closed dates."
         case .closedDateNotFound:
             return "That date is no longer in the list."
+        case .invalidRingLength:
+            return "Choose 3, 5 or 10 seconds."
         }
     }
 }
@@ -318,6 +320,15 @@ public final class SetupFlow {
         case .start, .ready:
             break
         }
+    }
+
+    /// Opens the company and bell step after waiting for the current edits to save.
+    public func goToCompaniesAndBells() async {
+        await waitForPendingSaves()
+        refreshProgress()
+        guard progress.hasCompany else { return }
+        stepMessage = nil
+        screen = .step(.companiesAndBells)
     }
 
     /// Opens the visitor screens when the setup is finished and saved.

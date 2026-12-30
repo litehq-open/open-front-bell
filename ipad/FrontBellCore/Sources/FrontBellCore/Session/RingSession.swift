@@ -23,6 +23,11 @@ import Observation
     private var work: Task<Void, Never>?
     private var timeoutWork: Task<Void, Never>?
     private var returnWork: Task<Void, Never>?
+    private var bellQueues: [String: Task<BellOutcome, Never>] = [:]
+    private var ringStarted: Set<UUID> = []
+    private var ringResults: [UUID: BellOutcome] = [:]
+    private var requestedStops: Set<UUID> = []
+    private var stopQueuedOrSent: Set<UUID> = []
     private var generation = 0
     private var lastTap: Date?
     private var currentCompany: Company?
@@ -49,7 +54,7 @@ import Observation
     }
 
     public func cancel() {
-        stop()
+        stop(stopBell: true)
         state = .idle
         currentCompany = nil
         currentRingID = nil
@@ -58,7 +63,10 @@ import Observation
 
     public func reset() { cancel() }
 
-    private func stop() {
+    private func stop(stopBell: Bool) {
+        if stopBell, let id = currentRingID, let bellID = currentCompany?.bellID, !bellID.isEmpty {
+            requestBellStop(ringID: id, bellID: bellID)
+        }
         generation += 1
         work?.cancel(); work = nil
         timeoutWork?.cancel(); timeoutWork = nil
@@ -68,7 +76,7 @@ import Observation
     private func start(_ company: Company, again: Bool) {
         let now = time.now()
         if let lastTap, now.timeIntervalSince(lastTap) < 2 { return }
-        stop()
+        stop(stopBell: false)
         lastTap = now
         currentCompany = company
         state = .ringing(company)
@@ -94,7 +102,7 @@ import Observation
         work = Task {
             let outcome: BellOutcome
             if let bellID = company.bellID, !bellID.isEmpty {
-                outcome = await ringBell(bellID: bellID)
+                outcome = await ringBell(bellID: bellID, ringID: id)
             } else {
                 outcome = .none
             }
@@ -136,30 +144,71 @@ import Observation
         }
     }
 
-    private func ringBell(bellID: String) async -> BellOutcome {
+    private func ringBell(bellID: String, ringID: UUID) async -> BellOutcome {
+        let previous = bellQueues[bellID]
         let race = FirstOutcome()
-        let bellTask = Task {
-            let outcome = await bell.ring(bellID: bellID, timeout: .seconds(3))
-            await race.set(outcome)
-        }
-        let timerTask = Task {
-            do {
-                try await time.sleep(for: .seconds(3))
-            } catch {
-                await race.set(.failed)
-                return
+        let operation = Task<BellOutcome, Never> { @MainActor [bell] in
+            if let previous { _ = await previous.value }
+            // A ring canceled before its queued request starts must never be sent.
+            guard currentRingID == ringID else { return .failed }
+            ringStarted.insert(ringID)
+            let callRace = FirstOutcome()
+            let call = Task { [bell] in
+                await callRace.set(await bell.ring(bellID: bellID, timeout: .seconds(3)))
             }
+            let callTimer = Task { [time] in
+                do { try await time.sleep(for: .seconds(3)) } catch { return }
+                await callRace.set(.failed)
+            }
+            let outcome = await callRace.wait()
+            callTimer.cancel()
+            // The call task may remain suspended if a ringer never answers. It
+            // owns no session state; a late result loses FirstOutcome's race.
+            _ = call
+            ringResults[ringID] = outcome
+            if requestedStops.remove(ringID) != nil {
+                await sendStop(bellID: bellID)
+            }
+            await race.set(outcome)
+            return outcome
+        }
+        bellQueues[bellID] = operation
+        let timer = Task { [time] in
+            do { try await time.sleep(for: .seconds(3)) } catch { return }
             await race.set(.failed)
         }
         let outcome = await withTaskCancellationHandler {
             await race.wait()
         } onCancel: {
-            bellTask.cancel()
-            timerTask.cancel()
+            Task { await race.set(.failed) }
+            timer.cancel()
         }
-        bellTask.cancel()
-        timerTask.cancel()
+        timer.cancel()
         return outcome
+    }
+
+    private func requestBellStop(ringID: UUID, bellID: String) {
+        // A newer ring on this bell replaces the old alarm. Its queued play
+        // request must never be followed by a stop belonging to this ring.
+        if currentRingID != nil, currentRingID != ringID, currentCompany?.bellID == bellID { return }
+        guard ringStarted.contains(ringID) else { return }
+        guard stopQueuedOrSent.insert(ringID).inserted else { return }
+        if ringResults[ringID] != nil {
+            let previous = bellQueues[bellID]
+            let operation = Task<BellOutcome, Never> { @MainActor [self] in
+                if let previous { _ = await previous.value }
+                await sendStop(bellID: bellID)
+                return .failed
+            }
+            bellQueues[bellID] = operation
+        } else {
+            requestedStops.insert(ringID)
+        }
+    }
+
+    private func sendStop(bellID: String) async {
+        if await bell.stop(bellID: bellID) { return }
+        _ = await bell.stop(bellID: bellID)
     }
 
     private func poll(
@@ -198,7 +247,7 @@ import Observation
 
     private func finish(_ newState: State, after seconds: Int, token: Int) {
         guard token == generation else { return }
-        stop()
+        stop(stopBell: true)
         state = newState
         let newToken = generation
         returnWork = Task {
@@ -212,6 +261,9 @@ import Observation
                 break
             }
             guard newToken == generation else { return }
+            if let id = currentRingID, let bellID = currentCompany?.bellID, !bellID.isEmpty {
+                requestBellStop(ringID: id, bellID: bellID)
+            }
             state = .idle
             currentCompany = nil
             currentRingID = nil

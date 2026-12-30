@@ -21,6 +21,7 @@ struct SetupHoursPINView: View {
     @State private var pinAgain = ""
     @State private var pinMessage: String?
     @State private var actionMessage: String?
+    @State private var closedDateActionMessage: String?
 
     var body: some View {
         SetupPage(
@@ -30,6 +31,18 @@ struct SetupHoursPINView: View {
             keyboardAction: { focused = focused == .pin ? .pinAgain : nil }
         ) {
             VStack(alignment: .leading, spacing: Look.sectionSpacing) {
+                if let missingBellMessage = flow.progress.missingBellMessage {
+                    HStack(alignment: .firstTextBaseline, spacing: Look.listSpacing) {
+                        Text(missingBellMessage)
+                            .lookFont(.body)
+                            .foregroundStyle(Look.secondText)
+                        Button("Companies and bells") {
+                            Task { await flow.goToCompaniesAndBells() }
+                        }
+                        .buttonStyle(SetupSecondaryButtonStyle())
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
                 hoursSection
                 closedDatesSection
                 pinSection
@@ -202,13 +215,17 @@ struct SetupHoursPINView: View {
                 )
             }
 
+            if let closedDateActionMessage {
+                SetupMessageText(text: closedDateActionMessage)
+            }
+
             Button("Add closed date") {
-                actionMessage = flow.addClosedDate(SetupFieldValues.dateText(from: closedDate))?.message
+                closedDateActionMessage = flow.addClosedDate(SetupFieldValues.dateText(from: closedDate))?.message
             }
             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
 
             if !flow.setup.closedDates.isEmpty {
-                LazyVStack(alignment: .leading, spacing: Look.listSpacing) {
+                VStack(alignment: .leading, spacing: Look.listSpacing) {
                     ForEach(Array(flow.setup.closedDates.enumerated()), id: \.offset) { index, date in
                         HStack(alignment: .center, spacing: Look.listSpacing) {
                             Text(date)
@@ -216,7 +233,7 @@ struct SetupHoursPINView: View {
                                 .foregroundStyle(Look.text)
                             Spacer(minLength: Look.listSpacing)
                             Button("Remove") {
-                                actionMessage = flow.removeClosedDate(date)?.message
+                                closedDateActionMessage = flow.removeClosedDate(date)?.message
                             }
                             .buttonStyle(SetupSecondaryButtonStyle())
                             .accessibilityLabel("Remove closed date \(date)")

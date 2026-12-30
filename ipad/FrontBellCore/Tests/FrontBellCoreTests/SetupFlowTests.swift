@@ -399,6 +399,29 @@ private func makeFlow(setupStore: any SetupStoring) -> SetupFlow {
 }
 
 @MainActor
+@Test func hoursStepCanReturnToCompaniesAndBellsWithoutLosingSavedSetup() async throws {
+    let parts = makeFlow()
+    await parts.flow.open()
+    parts.flow.setBuildingName("Harbour House")
+    await parts.flow.advance()
+    parts.flow.skipBellsForNow()
+    #expect(parts.flow.addCompany(name: "Northwind Studio", whereToFind: "Suite 2") == nil)
+    await parts.flow.advance()
+    #expect(parts.flow.screen == .step(.hoursAndPIN))
+    #expect(parts.flow.progress.companiesWithoutBell.count == 1)
+
+    #expect(parts.flow.addOfferedHours(for: .mon) == nil)
+    await parts.flow.waitForPendingSaves()
+    await parts.flow.goToCompaniesAndBells()
+
+    #expect(parts.flow.screen == .step(.companiesAndBells))
+    #expect(parts.flow.setup.buildingName == "Harbour House")
+    #expect(parts.flow.setup.companies.map(\.name) == ["Northwind Studio"])
+    #expect(parts.flow.setup.hours == [OpenHours(day: .mon, from: "09:00", to: "17:00")])
+    #expect(await parts.store.setup == parts.flow.setup)
+}
+
+@MainActor
 @Test func companiesAddRenameRemoveAndNameTheirBell() async throws {
     let parts = makeFlow(bells: [
         SetupBell(id: "bell-a", name: "Bell A"),

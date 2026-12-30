@@ -91,3 +91,34 @@ import Testing
     #expect(progress.nextStep == nil)
     #expect(progress.companiesWithoutBell.map(\.id) == ["c2", "c3"])
 }
+
+@Test func setupProgressDescribesCompaniesWithoutBells() {
+    let noCompanies = SetupProgress(setup: nil, hasPIN: false)
+    #expect(noCompanies.missingBellMessage == nil)
+
+    let oneWithoutBell = OwnSetup(
+        buildingName: "Harbour House",
+        timeZone: "Pacific/Auckland",
+        companies: [
+            Company(id: "c1", name: "Marlow Law"),
+            Company(id: "c2", name: "Kauri Accounting", bellID: "bell-2"),
+            Company(id: "c3", name: "Harbour Legal", bellID: "bell-3"),
+        ]
+    )
+    #expect(SetupProgress(setup: oneWithoutBell, hasPIN: false).missingBellMessage == "1 company has no bell yet.")
+
+    var twoWithoutBell = oneWithoutBell
+    twoWithoutBell.companies[1].bellID = nil
+    #expect(SetupProgress(setup: twoWithoutBell, hasPIN: false).missingBellMessage == "2 companies have no bell yet.")
+
+    var allWithoutBells = twoWithoutBell
+    allWithoutBells.companies[2].bellID = nil
+    #expect(SetupProgress(setup: allWithoutBells, hasPIN: false).missingBellMessage == "No company has a bell yet.")
+
+    let allHaveBells = OwnSetup(
+        buildingName: "Harbour House",
+        timeZone: "Pacific/Auckland",
+        companies: [Company(id: "c1", name: "Marlow Law", bellID: "bell-1")]
+    )
+    #expect(SetupProgress(setup: allHaveBells, hasPIN: false).missingBellMessage == nil)
+}

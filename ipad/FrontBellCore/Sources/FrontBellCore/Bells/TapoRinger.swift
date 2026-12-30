@@ -23,8 +23,13 @@ public actor TapoRinger: BellRinging {
             didSet { seconds = Self.allowed(seconds) }
         }
 
-        public static let defaultSeconds = 10
+        public static let defaultSeconds = 5
         public static let allowedSeconds = 1...60
+        public static let settingsTest = RingSettings(seconds: 3)
+
+        public init(sound: String = "Doorbell Ring 1", volume: TapoVolume = .normal, ownSetup: OwnSetup) {
+            self.init(sound: sound, volume: volume, seconds: ownSetup.ringSeconds)
+        }
 
         private static func allowed(_ seconds: Int) -> Int {
             min(max(seconds, allowedSeconds.lowerBound), allowedSeconds.upperBound)
@@ -122,6 +127,20 @@ public actor TapoRinger: BellRinging {
         work.cancel()
         timer.cancel()
         return outcome
+    }
+
+    /// Stops the alarm on the same per-bell connection used by `ring`.
+    /// The connection serializes this request with any in-flight ring request.
+    public func stop(bellID: String) async -> Bool {
+        do {
+            guard let address = try await finder.savedAddress(for: bellID) else { return false }
+            let connection = connection(for: bellID, address: address)
+            try await connection.signIn(timeout: 5)
+            _ = try await connection.request(.stopAlarm, timeout: 5)
+            return true
+        } catch {
+            return false
+        }
     }
 
     // MARK: - Ring
