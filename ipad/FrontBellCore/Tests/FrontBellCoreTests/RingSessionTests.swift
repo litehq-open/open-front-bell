@@ -8,6 +8,106 @@ private func testStart() -> Date {
 
 private let marlow = Company(id: "marlow", name: "Marlow Law", whereToFind: "Suite 1", bellID: "bell-1")
 private let kauri = Company(id: "kauri", name: "Kauri Accounting", whereToFind: "Suite 2")
+private let harbour = Company(id: "harbour", name: "Harbour Legal", whereToFind: "Suite 3", bellID: "bell-2")
+
+@Test @MainActor func cancelStopsAcceptedRingAndReturnsImmediately() async {
+    let bell = FakeBell()
+    let session = RingSession(bell: bell, system: FakeSystem(), time: FakeClock(testStart()))
+    session.ring(marlow)
+    await settle()
+    session.cancel()
+    #expect(session.state == .idle)
+    await settle()
+    #expect(await bell.stopCalls == ["bell-1"])
+}
+
+@Test @MainActor func cancelWaitsForInflightRingThenStopsIt() async {
+    let clock = FakeClock(testStart())
+    let bell = FakeBell(outcome: .rang, delay: .seconds(2), clock: clock)
+    let session = RingSession(bell: bell, system: FakeSystem(), time: clock)
+    session.ring(marlow)
+    await settle()
+    session.cancel()
+    #expect(session.state == .idle)
+    #expect(await bell.stopCalls.isEmpty)
+    clock.advance(by: 2)
+    await settle()
+    #expect(await bell.stopCalls == ["bell-1"])
+}
+
+@Test @MainActor func cancelBeforeQueuedRingStartsSendsNothing() async {
+    let bell = FakeBell()
+    let session = RingSession(bell: bell, system: FakeSystem(), time: FakeClock(testStart()))
+    session.ring(marlow)
+    session.cancel()
+    await settle()
+    #expect(await bell.calls.isEmpty)
+    #expect(await bell.stopCalls.isEmpty)
+}
+
+@Test @MainActor func cancelThenRingAgainKeepsOldStopBeforeNewPlay() async {
+    let bell = FakeBell()
+    let clock = FakeClock(testStart())
+    let session = RingSession(bell: bell, system: FakeSystem(), time: clock)
+    session.ring(marlow)
+    await settle()
+    session.cancel()
+    clock.advance(by: 2)
+    session.ring(marlow)
+    await settle()
+    #expect(session.state == .ringing(marlow))
+    #expect(await bell.events == ["ring:bell-1", "stop:bell-1", "ring:bell-1"])
+}
+
+@Test @MainActor func cancelStopsOldBellWhileAnotherBellRings() async {
+    let bell = FakeBell()
+    let session = RingSession(bell: bell, system: FakeSystem(), time: FakeClock(testStart()))
+    session.ring(marlow)
+    await settle()
+    session.cancel()
+    session.ring(harbour)
+    await settle()
+    #expect(session.state == .ringing(harbour))
+    #expect(await bell.stopCalls == ["bell-1"])
+    #expect(await bell.calls.map(\.bellID) == ["bell-1", "bell-2"])
+}
+
+@Test @MainActor func failedStopRetriesOnceWithoutChangingIdleState() async {
+    let bell = FakeBell(stopOutcomes: [false, false])
+    let session = RingSession(bell: bell, system: FakeSystem(), time: FakeClock(testStart()))
+    session.ring(marlow)
+    await settle()
+    session.cancel()
+    await settle()
+    #expect(session.state == .idle)
+    #expect(await bell.stopCalls == ["bell-1", "bell-1"])
+}
+
+@Test @MainActor func resetStopsAcceptedRing() async {
+    let bell = FakeBell()
+    let session = RingSession(bell: bell, system: FakeSystem(), time: FakeClock(testStart()))
+    session.ring(marlow)
+    await settle()
+    session.reset()
+    await settle()
+    #expect(session.state == .idle)
+    #expect(await bell.stopCalls == ["bell-1"])
+}
+
+@Test @MainActor func returnToIdleStopsAcceptedRing() async {
+    let clock = FakeClock(testStart())
+    let bell = FakeBell()
+    let session = RingSession(bell: bell, time: clock, waitSeconds: 10)
+    session.ring(marlow)
+    await settle()
+    clock.advance(by: 10)
+    await settle()
+    #expect(session.state == .noAnswer(marlow))
+    clock.advance(by: 60)
+    await settle()
+    #expect(session.state == .idle)
+    #expect(await bell.stopCalls == ["bell-1"])
+}
 
 @Test @MainActor func ringSessionStartsIdleAndSendsBellOutcome() async throws {
     let start = testStart()
@@ -65,6 +165,7 @@ private let kauri = Company(id: "kauri", name: "Kauri Accounting", whereToFind: 
     #expect(sends.first?.ring.bell == .rang)
     #expect(sends.first?.ring.rangAt == start)
     #expect(session.state == .coming(marlow))
+    #expect(await bell.stopCalls == ["bell-1"])
     session.cancel()
 }
 
@@ -424,6 +525,7 @@ private let kauri = Company(id: "kauri", name: "Kauri Accounting", whereToFind: 
     #expect(session.state == .ringing(marlow))
     let calls = await bell.calls
     #expect(calls.count == 2)
+    #expect(await bell.stopCalls == ["bell-1"])
 
     session.cancel()
     session.ringAgain()

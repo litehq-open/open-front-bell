@@ -550,4 +550,6 @@ private struct UnavailableBellRinger: BellRinging {
     func ring(bellID: String, timeout: Duration) async -> BellOutcome {
         .failed
     }
+
+    func stop(bellID: String) async -> Bool { false }
 }

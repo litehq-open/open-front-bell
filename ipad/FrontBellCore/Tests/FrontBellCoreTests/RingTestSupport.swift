@@ -79,21 +79,32 @@ actor FakeBell: BellRinging {
     private var outcome: BellOutcome
     private var delay: Duration?
     private let clock: FakeClock?
+    private var stopOutcomes: [Bool]
+    private(set) var stopCalls: [String] = []
+    private(set) var events: [String] = []
 
-    init(outcome: BellOutcome = .rang, delay: Duration? = nil, clock: FakeClock? = nil) {
+    init(outcome: BellOutcome = .rang, delay: Duration? = nil, clock: FakeClock? = nil, stopOutcomes: [Bool] = [true]) {
         self.outcome = outcome
         self.delay = delay
         self.clock = clock
+        self.stopOutcomes = stopOutcomes
     }
 
     func setOutcome(_ outcome: BellOutcome) { self.outcome = outcome }
 
     func ring(bellID: String, timeout: Duration) async -> BellOutcome {
         calls.append(Call(bellID: bellID, timeout: timeout))
+        events.append("ring:\(bellID)")
         if let delay, let clock {
             try? await clock.sleep(for: delay)
         }
         return outcome
+    }
+
+    func stop(bellID: String) async -> Bool {
+        stopCalls.append(bellID)
+        events.append("stop:\(bellID)")
+        return stopOutcomes.isEmpty ? true : stopOutcomes.removeFirst()
     }
 }
 

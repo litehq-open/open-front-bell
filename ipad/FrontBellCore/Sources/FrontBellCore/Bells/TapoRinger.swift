@@ -124,6 +124,20 @@ public actor TapoRinger: BellRinging {
         return outcome
     }
 
+    /// Stops the alarm on the same per-bell connection used by `ring`.
+    /// The connection serializes this request with any in-flight ring request.
+    public func stop(bellID: String) async -> Bool {
+        do {
+            guard let address = try await finder.savedAddress(for: bellID) else { return false }
+            let connection = connection(for: bellID, address: address)
+            try await connection.signIn(timeout: 5)
+            _ = try await connection.request(.stopAlarm, timeout: 5)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     // MARK: - Ring
 
     private func performRing(
