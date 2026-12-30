@@ -20,6 +20,8 @@ Every value below names its source file. Point values are SwiftUI points. The sh
 | Search and unfocused field border | `#9A9DA6` | `Look.searchBorderRGB` |
 | White and black contrast candidates | `#FFFFFF` and `#000000` | `Look.whiteRGB`, `Look.blackRGB` |
 
+The owner picks the owner colour in set-up with the `ColorPicker` and `flow.setColor` (`ipad/App/SetupNameLookView.swift`, `colorBinding`), and can change it later in Settings with the `ColorPicker` and `flow.edit` (`ipad/App/SettingsScreen.swift`, `colorBinding`). The saved value is `OwnSetup.color`, which defaults to `#0F6B4C` (`ipad/FrontBellCore/Sources/FrontBellCore/Settings/OwnSetup.swift`, `OwnSetup.defaultColor`); `Look.ownerRGB` and `Theme(hex:)` read it for the app (`ipad/App/Look.swift`).
+
 Text and symbols need at least 4.5:1 contrast with their background. On an owner-colour fill, `Theme` chooses whichever of white and black has greater contrast, with white winning a tie. On white, the owner colour is used if it reaches 4.5:1; otherwise main text is used. `Look` and `Theme` in `ipad/App/Look.swift` define these rules. The closed visitor header uses white text on the closed-screen colour (`ipad/App/VisitorScaffold.swift`).
 
 ## Type
@@ -90,7 +92,7 @@ Named layout limits are 560 pt maximum width and 520 pt minimum height for the s
 
 ## Visitor layout
 
-The shared visitor header and logo are in `ipad/App/VisitorScaffold.swift`; the card and directory layout are in `ipad/App/FirstView.swift` and `ipad/FrontBellCore/Sources/FrontBellCore/Settings/DirectoryLayout.swift`.
+The shared visitor header and logo are in `ipad/App/VisitorScaffold.swift`; the card and directory layout are in `ipad/App/FirstView.swift` and `ipad/FrontBellCore/Sources/FrontBellCore/Directory/DirectoryLayout.swift`.
 
 | Role | Value |
 |---|---:|
