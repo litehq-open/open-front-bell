@@ -117,6 +117,19 @@ final class VisitorScreensUITests: XCTestCase {
         app.staticTexts[text].waitForExistence(timeout: timeout)
     }
 
+    private func recoverFindScreen(_ app: XCUIApplication, query: String, openAllCompanies: Bool) {
+        guard !app.staticTexts[Words.findTitle].exists else { return }
+        if openAllCompanies {
+            app.buttons["See all 30 companies"].tap()
+        }
+        let search = app.textFields[Words.findTitle]
+        XCTAssertTrue(search.waitForExistence(timeout: 3))
+        search.tap()
+        app.typeText(query)
+        XCTAssertTrue(waitForText(app, Words.findTitle, timeout: 3))
+        XCTAssertTrue(waitForText(app, Words.findExplanation, timeout: 3))
+    }
+
     private func waitForAny(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -528,9 +541,11 @@ final class VisitorScreensUITests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 3))
         search.tap()
         app.typeText("l")
+        recoverFindScreen(app, query: "l", openAllCompanies: false)
         XCTAssertTrue(waitForText(app, Words.findTitle, timeout: 3))
         XCTAssertTrue(waitForText(app, Words.findExplanation, timeout: 3))
         app.typeText("e")
+        recoverFindScreen(app, query: "le", openAllCompanies: false)
         XCTAssertEqual(app.textFields["Find a company"].value as? String, "le")
 
         let found = [
@@ -567,6 +582,7 @@ final class VisitorScreensUITests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 3))
         search.tap()
         app.typeText("zzzz")
+        recoverFindScreen(app, query: "zzzz", openAllCompanies: true)
         XCTAssertTrue(waitForText(app, Words.nothingFound, timeout: 3))
         XCTAssertTrue(app.staticTexts[Words.nothingFoundWords].exists)
         XCTAssertFalse(app.buttons["Ring Marlow Law, Suite 1"].exists)
