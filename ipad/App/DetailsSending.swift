@@ -50,10 +50,12 @@ actor DetailsSendingService: DetailsSending {
         keyStorage: any KeyStorage,
         directory: URL,
         time: any TimeSource,
+        outbox sharedOutbox: DetailsOutbox? = nil,
+        retryTime sharedRetryTime: StopRetryTime? = nil,
         prefill: [VisitorDetails] = []
     ) {
-        let retryTime = StopRetryTime(base: time)
-        let outbox = DetailsOutbox(keyStorage: keyStorage, directory: directory, time: retryTime)
+        let retryTime = sharedRetryTime ?? StopRetryTime(base: time)
+        let outbox = sharedOutbox ?? DetailsOutbox(keyStorage: keyStorage, directory: directory, time: retryTime)
         self.outbox = outbox
         self.client = client
         self.retryTime = retryTime

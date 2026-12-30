@@ -64,6 +64,21 @@ private actor SettingsTestStore: SetupStoring {
 }
 
 @MainActor
+@Test func settingsCanChangePINtwiceWithoutUsingATry() async throws {
+    let key = InMemoryKeyStorage()
+    let doorPIN = DoorPIN(keyStorage: key, time: FakeTime())
+    try await doorPIN.set("482913")
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let flow = SettingsFlow(setup: setup, store: SettingsTestStore(setup), pin: doorPIN)
+    #expect(await flow.unlock("482913") == .open)
+
+    #expect(await flow.changePIN("395827", confirmation: "395827") == nil)
+    #expect(await flow.changePIN("746205", confirmation: "746205") == nil)
+    #expect(try await doorPIN.verify("746205") == .correct)
+    #expect(try await doorPIN.verify("111111") == .wrong(remainingTries: 4))
+}
+
+@MainActor
 @Test func connectedSettingsAreReadOnly() async throws {
     let key = InMemoryKeyStorage()
     let doorPIN = DoorPIN(keyStorage: key, time: FakeTime())

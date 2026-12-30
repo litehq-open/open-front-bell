@@ -15,7 +15,10 @@ struct OpenFrontBellApp: App {
             resetSetup: options.setupReset,
             finderMode: options.finderMode,
             setupCompanyCount: options.setupCompanyCount,
-            fixedTime: options.startTime
+            fixedTime: options.startTime,
+            connectTransport: options.pretendConnect ? PretendConnectTransport(approvalPage: options.pretendApprovalPage) : nil,
+            seedConnected: options.pretendConnectedRuntime,
+            connectedTransport: options.pretendConnectedRuntime ? PretendConnectedTransport() : nil
         )
         if options.noAnimations {
             UIView.setAnimationsEnabled(false)

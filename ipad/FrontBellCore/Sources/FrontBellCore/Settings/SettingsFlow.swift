@@ -92,7 +92,7 @@ public final class SettingsFlow {
         guard first == confirmation else { return "The two PINs do not match. Type the same 6 numbers twice." }
         do {
             switch try await pin.change(from: savedPIN, to: first) {
-            case .changed: savedPIN = ""; return nil
+            case .changed: savedPIN = first; return nil
             case .wrongCurrentPIN(let tries): return "Wrong PIN. \(tries) tries left."
             case .lockedOut(let seconds): gate = .waiting(seconds: seconds); return "Try again in \(seconds) seconds."
             }

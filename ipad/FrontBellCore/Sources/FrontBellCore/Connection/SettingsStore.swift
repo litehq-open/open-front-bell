@@ -7,6 +7,7 @@ public actor SettingsStore {
     private var loaded = false
     private var cached: DoorSettings?
     private var generation = 0
+    private var refreshSequence = 0
 
     public init(directory: URL? = nil) {
         self.fileURL = AppSupport.file(named: AppSupport.settingsFileName, directory: directory)
@@ -24,11 +25,14 @@ public actor SettingsStore {
     public func refresh(using client: SystemClient) async throws -> DoorSettings? {
         loadIfNeeded()
         let startGeneration = generation
+        refreshSequence += 1
+        let startSequence = refreshSequence
         do {
-            guard let newSettings = try await client.settings() else {
+            let response = try await client.settings()
+            guard generation == startGeneration, refreshSequence == startSequence else {
                 return cached
             }
-            guard generation == startGeneration else {
+            guard let newSettings = response else {
                 return cached
             }
             guard SettingsRules.isValid(newSettings) else {

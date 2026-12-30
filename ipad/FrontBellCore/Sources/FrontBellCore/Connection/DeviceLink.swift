@@ -50,6 +50,11 @@ public actor DeviceLink {
         }
     }
 
+    /// The mode the app should use at launch: a stored link means connected.
+    public func modeAtStart() throws -> SetupMode {
+        try stored() == nil ? .onItsOwn : .connected
+    }
+
     public func forget() throws {
         generation += 1
         try keyStorage.delete(.deviceLink)

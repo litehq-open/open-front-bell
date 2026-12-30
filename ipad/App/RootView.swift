@@ -15,11 +15,22 @@ struct RootView: View {
                 if let flow = runtime.setupFlow {
                     SetupView(flow: flow) {
                         Task { await runtime.openFrontDoor(from: flow) }
+                    } onConnect: {
+                        runtime.openConnect()
                     }
                 }
+            case .connecting:
+                ConnectSystemView(
+                    code: runtime.connectCode,
+                    approveURL: runtime.connectApproveURL,
+                    message: runtime.connectMessage,
+                    connecting: runtime.isConnecting,
+                    onConnect: { runtime.connect(address: $0) },
+                    onCancel: { runtime.cancelConnect() }
+                )
             case .visitor:
                 if let settingsFlow = runtime.settingsFlow {
-                    SettingsScreen(flow: settingsFlow) { Task { await runtime.closeSettings() } }
+                    SettingsScreen(flow: settingsFlow, onDone: { Task { await runtime.closeSettings() } }, onDisconnect: { Task { await runtime.disconnect() } })
                 } else if let model = runtime.visitorModel,
                    let settings = model.settings,
                    let session = model.session {
@@ -47,6 +58,8 @@ struct RootView: View {
         case .setup:
             guard let flow = runtime.setupFlow else { return "" }
             return SetupView.title(for: flow.screen)
+        case .connecting:
+            return "Connect it to a system"
         case .visitor:
             guard let model = runtime.visitorModel, let session = model.session else { return "" }
             switch session.state {

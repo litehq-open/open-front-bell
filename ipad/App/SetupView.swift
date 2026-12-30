@@ -4,7 +4,6 @@ import FrontBellCore
 /// The set-up screens. Each one is driven by `SetupFlow`, which saves every edit at once.
 struct SetupView: View {
     static let title = "Let's set up your front door"
-    static let connectNoticeTitle = "Connecting to a system comes in the next version."
     static let readyTitle = "Your front door is ready"
     static let guidedAccessLines = [
         "To keep visitors in this app, turn on Guided Access in Settings > Accessibility.",
@@ -13,11 +12,12 @@ struct SetupView: View {
 
     let flow: SetupFlow
     let onOpenFrontDoor: () -> Void
+    let onConnect: () -> Void
 
     static func title(for screen: SetupFlow.Screen) -> String {
         switch screen {
         case .start: return title
-        case .connectNotice: return connectNoticeTitle
+        case .connectNotice: return title
         case .step(.nameAndLook): return SetupNameLookView.title
         case .step(.companiesAndBells): return SetupBellsCompaniesView.title
         case .step(.hoursAndPIN): return SetupHoursPINView.title
@@ -30,10 +30,10 @@ struct SetupView: View {
         case .start:
             SetupStartView(
                 onUseItOnItsOwn: { flow.useOnItsOwn() },
-                onConnect: { flow.showConnectNotice() }
+                onConnect: onConnect
             )
         case .connectNotice:
-            SetupConnectNoticeView(onBack: { flow.backFromConnectNotice() })
+            SetupStartView(onUseItOnItsOwn: { flow.useOnItsOwn() }, onConnect: onConnect)
         case .step(.nameAndLook):
             SetupNameLookView(flow: flow)
         case .step(.companiesAndBells):
@@ -76,25 +76,44 @@ struct SetupStartView: View {
     }
 }
 
-/// The plain note that connecting comes in the next version.
-struct SetupConnectNoticeView: View {
-    let onBack: () -> Void
+struct ConnectSystemView: View {
+    let code: String?
+    let approveURL: URL?
+    let message: String?
+    let connecting: Bool
+    let onConnect: (String) -> Void
+    let onCancel: () -> Void
+    @State private var address = ""
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         ScrollView {
-            VStack(spacing: Look.sectionSpacing) {
-                Text(SetupView.connectNoticeTitle)
-                    .lookFont(.title)
-                    .foregroundStyle(Look.text)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                Button("Back", action: onBack)
-                    .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
-                    .frame(maxWidth: Look.setupNoticeBackMaxWidth)
+            VStack(alignment: .leading, spacing: Look.sectionSpacing) {
+                Text("Connect it to a system").lookFont(.title).foregroundStyle(Look.text)
+                TextField("System address", text: $address)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    .autocorrectionDisabled()
+                    .accessibilityLabel("System address")
+                if let code {
+                    Text(code).font(.system(size: 56, weight: .bold, design: .default))
+                        .accessibilityLabel("Code \(code)")
+                    Text("Enter this code in your system to approve this iPad.").lookFont(.body)
+                    if let approveURL {
+                        Button("Open approval page") { openURL(approveURL) }
+                            .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                    }
+                }
+                if let message { Text(message).lookFont(.body).foregroundStyle(Look.secondText) }
+                HStack {
+                    Button("Connect") { onConnect(address) }
+                        .buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: OwnSetup.defaultColor)))
+                        .disabled(connecting)
+                    Button("Cancel", action: onCancel).buttonStyle(SetupSecondaryButtonStyle())
+                }
             }
             .padding(Look.screenPadding)
-            .frame(maxWidth: .infinity, minHeight: Look.setupStartMinHeight, alignment: .center)
+            .frame(maxWidth: Look.setupStartMaxWidth, minHeight: Look.setupStartMinHeight, alignment: .center)
         }
         .scrollBounceBehavior(.basedOnSize)
         .background(Look.background.ignoresSafeArea())

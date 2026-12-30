@@ -5,7 +5,7 @@ import UIKit
 final class SetupUITests: XCTestCase {
     private enum Words {
         static let startTitle = "Let's set up your front door"
-        static let connectNotice = "Connecting to a system comes in the next version."
+        static let connectTitle = "Connect it to a system"
         static let nameTitle = "Name and look"
         static let bellsTitle = "Companies and bells"
         static let hoursTitle = "Opening hours and PIN"
@@ -478,7 +478,7 @@ final class SetupUITests: XCTestCase {
 
     // MARK: Start and step 1
 
-    func testStartConnectNoticeBackAndUseItOnItsOwn() {
+    func testConnectScreenRefusesHTTPAndBackReturnsToStart() {
         let app = launch(["--setup-reset"])
         XCTAssertTrue(waitForText(app, Words.startTitle))
         let useButton = app.buttons["Use it on its own"]
@@ -489,12 +489,18 @@ final class SetupUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(connectButton.frame.height, 43.5)
 
         connectButton.tap()
-        XCTAssertTrue(waitForText(app, Words.connectNotice))
+        XCTAssertTrue(waitForText(app, Words.connectTitle))
         XCTAssertFalse(app.buttons["Use it on its own"].exists)
-        let back = app.buttons["Back"]
-        XCTAssertTrue(back.waitForExistence(timeout: 3))
-        XCTAssertGreaterThanOrEqual(back.frame.height, 43.5)
-        back.tap()
+        let address = app.textFields["System address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 3))
+        address.tap()
+        address.typeText("http://system.example")
+        app.buttons["Connect"].tap()
+        XCTAssertTrue(waitForText(app, "Enter an address that starts with https://."))
+        let cancel = app.buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 3))
+        XCTAssertGreaterThanOrEqual(cancel.frame.height, 43.5)
+        cancel.tap()
         XCTAssertTrue(waitForText(app, Words.startTitle))
 
         XCTAssertTrue(useButton.waitForExistence(timeout: 3))
@@ -509,6 +515,59 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Time zone"].exists)
         let color = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Color")).firstMatch
         XCTAssertTrue(color.exists)
+    }
+
+    func testConnectShowsLargeCodeAndApprovalButtonOnlyWhenProvided() {
+        let app = launch(["--setup-reset", "--connect-pretend"])
+        app.buttons["Connect it to a system"].tap()
+        let address = app.textFields["System address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 3))
+        address.tap()
+        address.typeText("system.example")
+        app.buttons["Connect"].tap()
+        let code = app.staticTexts["Code 731204"]
+        XCTAssertTrue(code.waitForExistence(timeout: 3))
+        XCTAssertGreaterThanOrEqual(code.frame.height, 50)
+        XCTAssertTrue(waitForText(app, "Enter this code in your system to approve this iPad."))
+        XCTAssertFalse(app.buttons["Open approval page"].exists)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(waitForText(app, Words.startTitle))
+
+        let approved = launch(["--setup-reset", "--connect-approve-page"])
+        approved.buttons["Connect it to a system"].tap()
+        let approvedAddress = approved.textFields["System address"]
+        XCTAssertTrue(approvedAddress.waitForExistence(timeout: 3))
+        approvedAddress.tap()
+        approvedAddress.typeText("system.example")
+        approved.buttons["Connect"].tap()
+        XCTAssertTrue(approved.buttons["Open approval page"].waitForExistence(timeout: 3))
+        approved.buttons["Cancel"].tap()
+    }
+
+    func testConnectedSettingsAreReadOnlyAndDisconnectWaitsForPIN() {
+        let app = launch(["--connected-pretend"])
+        XCTAssertTrue(waitForText(app, Words.visitorTitle, timeout: 8))
+        let logo = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.06))
+        logo.press(forDuration: 5.1)
+        XCTAssertTrue(app.staticTexts["Enter your PIN"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Disconnect from this system"].exists)
+        let pin = app.secureTextFields["Enter your 6-number PIN"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 3))
+        pin.tap()
+        pin.typeText(Sample.pin)
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["Building name"].isEnabled)
+        XCTAssertTrue(app.buttons["Rename"].exists)
+        XCTAssertFalse(app.buttons["Rename"].isEnabled)
+        let addTime = app.buttons["Add time"]
+        XCTAssertTrue(addTime.exists)
+        XCTAssertFalse(addTime.isEnabled)
+        XCTAssertTrue(app.buttons["Disconnect from this system"].exists)
+        app.buttons["Disconnect from this system"].tap()
+        XCTAssertTrue(app.alerts["Disconnect from this system?"].waitForExistence(timeout: 3))
+        app.alerts.buttons["Disconnect"].tap()
+        XCTAssertTrue(waitForText(app, Words.startTitle, timeout: 5))
     }
 
     func testStepOneTimeZoneIsThisiPadAndSearchable() {
