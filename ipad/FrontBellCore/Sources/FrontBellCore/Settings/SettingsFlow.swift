@@ -113,6 +113,20 @@ public final class SettingsFlow {
         catch { message = "Your changes could not be saved. Try again."; return false }
     }
 
+    /// Ring length is local to this iPad, including while connected.
+    @discardableResult public func setRingSeconds(_ seconds: Int) async -> Bool {
+        guard gate == .open else { return false }
+        guard [3, 5, 10].contains(seconds) else {
+            message = "Your changes could not be saved. Try again."
+            return false
+        }
+        var candidate = setup
+        candidate.ringSeconds = seconds
+        guard candidate.isValid else { message = "Your changes could not be saved. Try again."; return false }
+        do { try await store.save(candidate); setup = candidate; message = nil; return true }
+        catch { message = "Your changes could not be saved. Try again."; return false }
+    }
+
     public func edit(_ result: SetupEditResult) async -> String? {
         switch result {
         case .refused(let problem): return problem.message
