@@ -365,7 +365,7 @@ struct DetailsFormPanel: View {
                     Text(DetailsWords.fieldTitle(field))
                         .lookFont(.body)
                         .foregroundStyle(Look.text)
-                        .accessibilityIdentifier("details-field-\(field.rawValue)-label")
+                        .accessibilityHidden(true)
                     fieldInput(field)
                 }
                 .id(field)
