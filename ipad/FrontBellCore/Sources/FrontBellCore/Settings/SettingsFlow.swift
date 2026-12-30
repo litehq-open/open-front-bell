@@ -88,6 +88,10 @@ public final class SettingsFlow {
             if savedBellAccount { bellAccountKeptMessage = "The bells keep using the saved bell account." }
             return
         }
+        guard !foundBells.isEmpty else {
+            if savedBellAccount { bellAccountKeptMessage = "The bells keep using the saved bell account." }
+            return
+        }
         do { try account.save(to: keyStorage) }
         catch { bellProblem = .failed; return }
         savedBellAccount = true

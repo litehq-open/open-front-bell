@@ -96,6 +96,54 @@ private actor SettingsTestStore: SetupStoring {
 }
 
 @MainActor
+@Test func settingsNoBellsFoundKeepsSavedAccount() async throws {
+    let key = InMemoryKeyStorage()
+    let oldAccount = TapoAccount(email: "old@example.com", password: "old-sample-password")
+    try oldAccount.save(to: key)
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let flow = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { _ in [] }
+    )
+
+    flow.useAnotherBellAccount()
+    await flow.findBells(account: TapoAccount(email: "bells@example.com", password: "sample-password"))
+
+    #expect(try TapoAccount.load(from: key) == oldAccount)
+    #expect(flow.hasBellAccount)
+    #expect(flow.bellProblem == .noneFound)
+    #expect(flow.bellAccountKeptMessage == "The bells keep using the saved bell account.")
+    #expect(flow.isEnteringAnotherBellAccount)
+    #expect(flow.showsBellAccountFields)
+    #expect(flow.foundBells.isEmpty)
+}
+
+@MainActor
+@Test func settingsFirstAccountWithNoBellsFoundStoresNothing() async throws {
+    let key = InMemoryKeyStorage()
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let flow = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { _ in [] }
+    )
+
+    await flow.findBells(account: TapoAccount(email: "bells@example.com", password: "sample-password"))
+
+    #expect(try key.load(.bellAccount) == nil)
+    #expect(!flow.hasBellAccount)
+    #expect(flow.showsBellAccountFields)
+    #expect(flow.bellProblem == .noneFound)
+    #expect(flow.bellAccountKeptMessage == nil)
+    #expect(flow.foundBells.isEmpty)
+}
+
+@MainActor
 @Test func settingsNetworkFailureKeepsSavedAccount() async throws {
     let key = InMemoryKeyStorage()
     let oldAccount = TapoAccount(email: "old@example.com", password: "old-sample-password")
