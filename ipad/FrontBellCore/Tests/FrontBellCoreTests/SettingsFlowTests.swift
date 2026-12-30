@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 @testable import FrontBellCore
 
@@ -8,6 +9,31 @@ private actor SettingsTestStore: SetupStoring {
     init(_ setup: OwnSetup, fails: Bool = false) { self.setup = setup; self.fails = fails }
     func save(_ newSetup: OwnSetup) throws { if fails { throw OwnSetupError.invalid }; setup = newSetup }
     func forget() {}
+}
+
+@MainActor
+@Test func settingsNotifiesObserversWhenAFoundAccountStopsShowingFields() async {
+    let key = InMemoryKeyStorage()
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let flow = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { _ in [SetupBell(id: "bell-a", name: "Bell A")] }
+    )
+    let changed = LockedBox(false)
+
+    withObservationTracking {
+        _ = flow.showsBellAccountFields
+    } onChange: {
+        changed.set(true)
+    }
+
+    await flow.findBells(account: TapoAccount(email: "bells@example.com", password: "sample-password"))
+
+    #expect(changed.get())
+    #expect(!flow.showsBellAccountFields)
 }
 
 @MainActor

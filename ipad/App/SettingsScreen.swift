@@ -140,12 +140,13 @@ struct SettingsScreen: View {
                         }
                         if let problem = flow.bellProblem { Text(problem.message).lookFont(.small) }
                         ForEach(flow.setup.companies) { company in
+                            let choices = flow.bellChoices(for: company.id)
                             VStack(alignment: .leading, spacing: Look.listSpacing) {
                                 Text(company.name).lookFont(.body)
                                 Text(company.whereToFind ?? "No location set").lookFont(.small)
                                 Menu {
                                     Button(SetupFlow.noBellText) { Task { localMessage = await flow.edit(SetupEditing.assignBell(nil, to: company.id, in: flow.setup)) } }
-                                    ForEach(flow.bellChoices(for: company.id)) { choice in
+                                    ForEach(choices) { choice in
                                         Button(choice.name) { Task { localMessage = await flow.edit(SetupEditing.assignBell(choice.id, to: company.id, in: flow.setup)) } }.disabled(!choice.isAvailable)
                                     }
                                 } label: { Text(company.bellID.flatMap { id in flow.foundBells.first(where: { $0.id == id })?.name } ?? SetupFlow.noBellText) }
