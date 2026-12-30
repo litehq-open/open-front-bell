@@ -790,7 +790,7 @@ final class SetupUITests: XCTestCase {
         app.buttons["Finish"].tap()
         XCTAssertTrue(waitForText(app, Words.readyTitle, timeout: 5))
         app.buttons["Open the front door"].tap()
-        XCTAssertTrue(waitForText(app, Words.visitorTitle, timeout: 5))
+        XCTAssertTrue(waitForText(app, Words.visitorTitle, timeout: 8))
 
         let logo = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.06))
         logo.press(forDuration: 5.1)

@@ -21,6 +21,7 @@ struct SetupHoursPINView: View {
     @State private var pinAgain = ""
     @State private var pinMessage: String?
     @State private var actionMessage: String?
+    @State private var closedDateActionMessage: String?
 
     var body: some View {
         SetupPage(
@@ -213,9 +214,13 @@ struct SetupHoursPINView: View {
             }
 
             Button("Add closed date") {
-                actionMessage = flow.addClosedDate(SetupFieldValues.dateText(from: closedDate))?.message
+                closedDateActionMessage = flow.addClosedDate(SetupFieldValues.dateText(from: closedDate))?.message
             }
             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+
+            if let closedDateActionMessage {
+                SetupMessageText(text: closedDateActionMessage)
+            }
 
             if !flow.setup.closedDates.isEmpty {
                 LazyVStack(alignment: .leading, spacing: Look.listSpacing) {
@@ -226,7 +231,7 @@ struct SetupHoursPINView: View {
                                 .foregroundStyle(Look.text)
                             Spacer(minLength: Look.listSpacing)
                             Button("Remove") {
-                                actionMessage = flow.removeClosedDate(date)?.message
+                                closedDateActionMessage = flow.removeClosedDate(date)?.message
                             }
                             .buttonStyle(SetupSecondaryButtonStyle())
                             .accessibilityLabel("Remove closed date \(date)")
