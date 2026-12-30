@@ -10,6 +10,8 @@ public actor HealthScheduler {
     private let time: any TimeSource
     private let appVersion: String
     private let bells: @Sendable () async -> [BellHealth]
+    private var tickTask: Task<Void, Never>?
+    private var tickRequestedAgain = false
 
     public init(
         client: SystemClient,
@@ -26,6 +28,26 @@ public actor HealthScheduler {
     }
 
     public func tick() async {
+        if let tickTask {
+            tickRequestedAgain = true
+            await tickTask.value
+            return
+        }
+
+        let task = Task { await self.runRequestedTicks() }
+        tickTask = task
+        await task.value
+    }
+
+    private func runRequestedTicks() async {
+        repeat {
+            tickRequestedAgain = false
+            await performTick()
+        } while tickRequestedAgain
+        tickTask = nil
+    }
+
+    private func performTick() async {
         let waiting = await outbox.waitingCount
         let savedBells = await bells()
         try? await client.health(HealthMessage(appVersion: appVersion, waitingDetails: waiting, bells: savedBells))

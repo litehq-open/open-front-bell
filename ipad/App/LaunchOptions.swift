@@ -201,7 +201,7 @@ struct PretendConnectTransport: HTTPTransport, Sendable {
 
     func execute(_ request: HTTPRequest, timeout: TimeInterval) async throws -> HTTPReply {
         if request.url.path.hasSuffix("/connect") {
-            let approval = approvalPage ? #",\"approve_url\":\"https://system.example/approve\""# : ""
+            let approval = approvalPage ? #", "approve_url": "https://system.example/approve""# : ""
             let body = Data("{\"code\":\"731204\",\"claim_token\":\"\(String(repeating: "c", count: 32))\",\"expires_in\":600,\"interval_seconds\":2\(approval)}".utf8)
             return HTTPReply(status: 201, body: body)
         }

@@ -343,9 +343,14 @@ final class AppRuntime {
                 Task { @MainActor in await self?.returnToSetupAfterSwitchOff() }
             }
         }
-        let refreshed = try? await settingsStore.refresh(using: client)
         let cached = await settingsStore.settings
-        let remote = refreshed ?? cached
+        let remote: DoorSettings?
+        if let cached {
+            remote = cached
+        } else {
+            _ = try? await settingsStore.refresh(using: client)
+            remote = await settingsStore.settings
+        }
         guard let remote else { await showSetupStart(); return }
         let time = SystemTime()
         let bell: any BellRinging
@@ -358,6 +363,9 @@ final class AppRuntime {
         let config = AppConfiguration(settings: remote, bell: bell, system: client, details: details, time: time, waitSeconds: remote.waitSeconds ?? 45)
         showVisitor(model: AppModel(configuration: config), prepareBells: ringer != nil)
         startHealthLoop()
+        if cached != nil {
+            Task { [weak self] in await self?.refreshConnectedState() }
+        }
     }
 
     private func refreshConnectedState() async {

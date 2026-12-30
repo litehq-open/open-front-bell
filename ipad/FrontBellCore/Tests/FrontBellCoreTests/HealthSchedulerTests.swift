@@ -83,3 +83,40 @@ import Testing
     #expect(time.sleeps.map(seconds) == [300])
     #expect(await outbox.waitingCount == 1)
 }
+
+@Test func overlappingHealthTicksAreSerializedAndBothComplete() async throws {
+    let transport = SlowHealthTransport()
+    let scheduler = HealthScheduler(
+        client: try SystemClient(address: "system.example", key: "test-device-key", transport: transport),
+        outbox: DetailsOutbox(keyStorage: InMemoryKeyStorage()),
+        appVersion: "1",
+        bells: { [] }
+    )
+
+    let first = Task { await scheduler.tick() }
+    while !(await transport.hasStarted) { await Task.yield() }
+    let second = Task { await scheduler.tick() }
+    await first.value
+    await second.value
+
+    #expect(await transport.requestCount == 2)
+    #expect(await transport.maximumInFlight == 1)
+    #expect(await transport.inFlight == 0)
+}
+
+private actor SlowHealthTransport: HTTPTransport {
+    private(set) var hasStarted = false
+    private(set) var requestCount = 0
+    private(set) var inFlight = 0
+    private(set) var maximumInFlight = 0
+
+    func execute(_ request: HTTPRequest, timeout: TimeInterval) async throws -> HTTPReply {
+        requestCount += 1
+        inFlight += 1
+        maximumInFlight = max(maximumInFlight, inFlight)
+        hasStarted = true
+        try await Task.sleep(for: .milliseconds(20))
+        inFlight -= 1
+        return reply(204)
+    }
+}
