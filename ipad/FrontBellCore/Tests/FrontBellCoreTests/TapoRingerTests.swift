@@ -51,6 +51,65 @@ struct TapoRingerTests {
         #expect(server.isInAlarm)
     }
 
+    @Test("stop uses the signed-in bell connection and sends one stop request")
+    func stopUsesCachedConnection() async throws {
+        let server = try PretendH100(name: "Front Desk")
+        defer { server.stop() }
+        let storage = InMemoryKeyStorage()
+        let finder = makeFinder(storage: storage)
+        try await finder.remember(
+            bellID: server.deviceID, address: try #require(server.tapoAddress))
+        let ringer = TapoRinger(
+            account: TapoTestValues.account, finder: finder,
+            transport: URLSessionTapoTransport())
+
+        try await ringer.prepare(bellID: server.deviceID)
+        #expect(await ringer.ring(bellID: server.deviceID, timeout: .seconds(2)) == .rang)
+        server.resetCounts()
+        #expect(await ringer.stop(bellID: server.deviceID))
+        #expect(server.handshake1Requests == 0)
+        #expect(server.handshake2Requests == 0)
+        #expect(server.encryptedRequests == 1)
+        #expect(server.methods == ["stop_alarm"])
+        #expect(server.isInAlarm == false)
+        #expect(server.plays.count == 1)
+    }
+
+    @Test("stop reports missing and unreachable bells as false")
+    func stopFailure() async throws {
+        let server = try PretendH100()
+        let storage = InMemoryKeyStorage()
+        let finder = makeFinder(storage: storage)
+        try await finder.remember(
+            bellID: server.deviceID, address: try #require(server.tapoAddress))
+        let ringer = TapoRinger(
+            account: TapoTestValues.account, finder: finder,
+            transport: URLSessionTapoTransport())
+        #expect(await ringer.stop(bellID: "missing-bell") == false)
+        server.stop()
+        #expect(await ringer.stop(bellID: server.deviceID) == false)
+    }
+
+    @Test("a bell refusal makes stop return false without retrying")
+    func stopRefused() async throws {
+        let server = try PretendH100(name: "Front Desk")
+        defer { server.stop() }
+        let storage = InMemoryKeyStorage()
+        let finder = makeFinder(storage: storage)
+        try await finder.remember(
+            bellID: server.deviceID, address: try #require(server.tapoAddress))
+        let ringer = TapoRinger(
+            account: TapoTestValues.account, finder: finder,
+            transport: URLSessionTapoTransport())
+        try await ringer.prepare(bellID: server.deviceID)
+        server.resetCounts()
+        server.setStopErrorCode(1234)
+
+        #expect(await ringer.stop(bellID: server.deviceID) == false)
+        #expect(server.methods == ["stop_alarm"])
+        #expect(server.encryptedRequests == 1)
+    }
+
     @Test("ring settings choose the sound, volume and seconds")
     func settings() async throws {
         let server = try PretendH100()

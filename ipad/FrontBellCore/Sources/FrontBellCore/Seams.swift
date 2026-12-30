@@ -3,6 +3,7 @@ import Foundation
 /// Rings one bell on the local network. Must return within `timeout`, and must never throw away a failure.
 public protocol BellRinging: Sendable {
     func ring(bellID: String, timeout: Duration) async -> BellOutcome
+    func stop(bellID: String) async -> Bool
 }
 
 /// A connected system. The app works without one.

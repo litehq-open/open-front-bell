@@ -134,6 +134,8 @@ public struct PretendBell: BellRinging, Sendable {
     public func ring(bellID: String, timeout: Duration) async -> BellOutcome {
         outcome
     }
+
+    public func stop(bellID: String) async -> Bool { true }
 }
 
 /// A connected system that gives the same answer every time, for samples and tests.
