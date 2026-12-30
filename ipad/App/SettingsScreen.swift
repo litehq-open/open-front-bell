@@ -24,6 +24,9 @@ struct SettingsScreen: View {
     @State private var companyToRemove: Company?
     @State private var showsTimeZonePicker = false
     @State private var confirmsDisconnect = false
+    @FocusState private var focusedPINField: PINField?
+
+    private enum PINField { case unlock, change, confirm }
 
     private var colorBinding: Binding<Color> {
         Binding(
@@ -40,19 +43,20 @@ struct SettingsScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Look.sectionSpacing) {
-                Text(flow.gate == .open ? "Settings" : "Enter your PIN")
+                Text(flow.gate == .open ? "Settings" : "Enter your Settings PIN")
                     .lookFont(.title).foregroundStyle(Look.text)
                 if flow.gate != .open {
                     SecureField("", text: $pinText)
                         .keyboardType(.numberPad).privacySensitive()
-                        .accessibilityLabel("Enter your 6-number PIN")
+                        .focused($focusedPINField, equals: .unlock)
+                        .accessibilityLabel("Enter your Settings PIN")
                         .onChange(of: pinText) { _, _ in flow.touch() }
                     if case .waiting(let seconds) = flow.gate {
                         Text("Try again in \(seconds) seconds.").lookFont(.body)
                     } else if let message = flow.message { Text(message).lookFont(.body) }
-                    Button("Continue") { let entered = pinText; pinText = ""; Task { _ = await flow.unlock(entered) } }
+                    Button("Continue") { unlockPIN() }
                         .buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: flow.setup.color)))
-                        .disabled(isWaiting)
+                        .disabled(isWaiting || pinText.count < 4)
                     Button("Cancel", action: onDone).buttonStyle(SetupSecondaryButtonStyle())
                 } else {
                     section("Name and look") {
@@ -167,10 +171,11 @@ struct SettingsScreen: View {
                         }
                     }.disabled(flow.mode.isReadOnly(.hours))
                     section("Change PIN") {
-                        SecureField("New 6-number PIN", text: $newPIN).keyboardType(.numberPad).privacySensitive().onChange(of: newPIN) { _, _ in flow.touch() }
-                        SecureField("Type the PIN again", text: $confirmPIN).keyboardType(.numberPad).privacySensitive().onChange(of: confirmPIN) { _, _ in flow.touch() }
-                        Button("Change PIN") { let a = newPIN, b = confirmPIN; newPIN = ""; confirmPIN = ""; Task { localMessage = await flow.changePIN(a, confirmation: b) } }
+                        SecureField("New Settings PIN", text: $newPIN).keyboardType(.numberPad).privacySensitive().focused($focusedPINField, equals: .change).onChange(of: newPIN) { _, _ in flow.touch() }
+                        SecureField("Type the PIN again", text: $confirmPIN).keyboardType(.numberPad).privacySensitive().focused($focusedPINField, equals: .confirm).onChange(of: confirmPIN) { _, _ in flow.touch() }
+                        Button("Change PIN") { changePIN() }
                             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                            .disabled(newPIN.count < 4 || confirmPIN.count < 4)
                     }
                     if flow.mode == .connected {
                         Button("Disconnect from this system") { confirmsDisconnect = true }
@@ -183,6 +188,17 @@ struct SettingsScreen: View {
             .padding(Look.blockPadding)
         }
         .background(Look.background.ignoresSafeArea())
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    if flow.gate == .open { changePIN() } else { unlockPIN() }
+                }
+                .disabled(flow.gate == .open
+                    ? (newPIN.count < 4 || confirmPIN.count < 4)
+                    : (pinText.count < 4 || isWaiting))
+            }
+        }
         .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { _ in flow.touch() })
         .alert(companyToRemove.map { "Remove \($0.name)?" } ?? "Remove company?", isPresented: Binding(get: { companyToRemove != nil }, set: { if !$0 { companyToRemove = nil } })) {
             Button("Remove", role: .destructive) {
@@ -225,6 +241,17 @@ struct SettingsScreen: View {
     }
 
     private var isWaiting: Bool { if case .waiting = flow.gate { true } else { false } }
+    private func unlockPIN() {
+        let entered = pinText
+        pinText = ""
+        focusedPINField = nil
+        Task { _ = await flow.unlock(entered) }
+    }
+    private func changePIN() {
+        let first = newPIN, second = confirmPIN
+        newPIN = ""; confirmPIN = ""; focusedPINField = nil
+        Task { localMessage = await flow.changePIN(first, confirmation: second) }
+    }
     private func field(_ label: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading) { Text(label).lookFont(.body); TextField("", text: text).textInputAutocapitalization(.words).accessibilityLabel(label).onChange(of: text.wrappedValue) { _, _ in flow.touch() } }
     }

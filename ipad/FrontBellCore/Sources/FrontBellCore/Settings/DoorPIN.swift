@@ -2,7 +2,7 @@ import CommonCrypto
 import Foundation
 
 public enum DoorPINError: Error, Equatable, Sendable {
-    case notSixDigits
+    case invalidLength
     case tooEasy
     case notSet
     case alreadySet
@@ -23,9 +23,10 @@ public enum PINChange: Equatable, Sendable {
 }
 
 /// The settings PIN. It is kept only as a salted PBKDF2-HMAC-SHA256 hash, and
-/// five wrong tries in a row start a one-minute wait that survives a restart.
+/// repeated groups of five wrong tries start waits that survive a restart.
 public actor DoorPIN {
-    public static let length = 6
+    public static let minimumLength = 4
+    public static let maximumLength = 12
     public static let minimumIterations = 600_000
     public static let maxWrongTries = 5
     public static let waitDuration: TimeInterval = 60
@@ -40,6 +41,7 @@ public actor DoorPIN {
     private struct StoredAttempts: Codable {
         var wrongCount: Int
         var lockedUntil: Date?
+        var lockDuration: TimeInterval? = nil
     }
 
     private static let recordVersion = 1
@@ -64,7 +66,7 @@ public actor DoorPIN {
         try loadRecord() != nil
     }
 
-    /// Seconds left in the one-minute wait, or 0 when the PIN may be tried.
+    /// Seconds left in the current wait, or 0 when the PIN may be tried.
     public func remainingWaitSeconds() throws -> Int {
         let now = time.now()
         let attempts = try currentAttempts(at: now)
@@ -72,7 +74,7 @@ public actor DoorPIN {
     }
 
     public func verify(_ pin: String) throws -> PINCheck {
-        guard Self.isSixDigits(pin) else { throw DoorPINError.notSixDigits }
+        guard Self.hasValidLength(pin) else { throw DoorPINError.invalidLength }
         guard let record = try loadRecord() else { throw DoorPINError.notSet }
 
         let now = time.now()
@@ -91,14 +93,17 @@ public actor DoorPIN {
         }
 
         attempts.wrongCount += 1
-        if attempts.wrongCount >= Self.maxWrongTries {
-            attempts.lockedUntil = now.addingTimeInterval(Self.waitDuration)
+        if attempts.wrongCount.isMultiple(of: Self.maxWrongTries) {
+            let duration = Self.waitDuration(forWrongCount: attempts.wrongCount)
+            attempts.lockDuration = duration
+            attempts.lockedUntil = now.addingTimeInterval(duration)
             try saveAttempts(attempts)
             return .lockedOut(remainingSeconds: Self.remainingSeconds(attempts, at: now))
         }
         attempts.lockedUntil = nil
+        attempts.lockDuration = nil
         try saveAttempts(attempts)
-        return .wrong(remainingTries: Self.maxWrongTries - attempts.wrongCount)
+        return .wrong(remainingTries: Self.maxWrongTries - attempts.wrongCount % Self.maxWrongTries)
     }
 
     /// Sets the first PIN. Changing an existing PIN needs `change(from:to:)`.
@@ -124,7 +129,7 @@ public actor DoorPIN {
     }
 
     static func validate(_ pin: String) throws {
-        guard isSixDigits(pin) else { throw DoorPINError.notSixDigits }
+        guard hasValidLength(pin) else { throw DoorPINError.invalidLength }
         let digits = pin.map { Int(String($0)) ?? -1 }
         if Set(digits).count == 1 { throw DoorPINError.tooEasy }
         let upward = digits.enumerated().allSatisfy { offset, digit in
@@ -136,8 +141,17 @@ public actor DoorPIN {
         if upward || downward { throw DoorPINError.tooEasy }
     }
 
-    static func isSixDigits(_ pin: String) -> Bool {
-        pin.count == Self.length && pin.allSatisfy { $0.isASCII && $0.isNumber }
+    static func hasValidLength(_ pin: String) -> Bool {
+        (Self.minimumLength...Self.maximumLength).contains(pin.count) && pin.allSatisfy { $0.isASCII && $0.isNumber }
+    }
+
+    private static func waitDuration(forWrongCount count: Int) -> TimeInterval {
+        switch count / maxWrongTries {
+        case 1: return 60
+        case 2: return 5 * 60
+        case 3: return 15 * 60
+        default: return 60 * 60
+        }
     }
 
     static func constantTimeEqual(_ lhs: Data, _ rhs: Data) -> Bool {
@@ -203,8 +217,10 @@ public actor DoorPIN {
         if left <= 0 {
             attempts.lockedUntil = nil
             try saveAttempts(attempts)
-        } else if left > Self.waitDuration {
-            attempts.lockedUntil = now.addingTimeInterval(Self.waitDuration)
+        } else if left > (attempts.lockDuration ?? Self.waitDuration) {
+            let duration = attempts.lockDuration ?? Self.waitDuration
+            attempts.lockDuration = duration
+            attempts.lockedUntil = now.addingTimeInterval(duration)
             try saveAttempts(attempts)
         }
         return attempts
@@ -214,7 +230,7 @@ public actor DoorPIN {
         guard let lockedUntil = attempts.lockedUntil else { return 0 }
         let left = lockedUntil.timeIntervalSince(now)
         guard left > 0 else { return 0 }
-        return max(1, Int(min(left, waitDuration).rounded(.up)))
+        return max(1, Int(min(left, attempts.lockDuration ?? waitDuration).rounded(.up)))
     }
 
     private static func randomSalt() -> Data {

@@ -88,6 +88,10 @@ final class AppRuntime {
     func start() async {
         guard !started else { return }
         started = true
+        guard (try? InstallationSecrets.prepare(defaults: .standard, keyStorage: keyStorage)) != nil else {
+            stage = .setup
+            return
+        }
         if let samples = launch.samples {
             showVisitor(model: AppModel(configuration: samples), prepareBells: false)
             return

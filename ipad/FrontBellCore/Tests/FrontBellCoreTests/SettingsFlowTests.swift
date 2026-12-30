@@ -59,8 +59,8 @@ private actor SettingsTestStore: SetupStoring {
     let setup = OwnSetup(buildingName: "Harbour House")
     let flow = SettingsFlow(setup: setup, store: SettingsTestStore(setup), pin: doorPIN)
     _ = await flow.unlock("482913")
-    #expect(await flow.changePIN("111111", confirmation: "111111") == "Choose 6 numbers that are harder to guess.")
-    #expect(await flow.changePIN("395827", confirmation: "395826") == "The two PINs do not match. Type the same 6 numbers twice.")
+    #expect(await flow.changePIN("111111", confirmation: "111111") == "Choose a PIN that is harder to guess.")
+    #expect(await flow.changePIN("395827", confirmation: "395826") == "The two PINs do not match. Type the same PIN twice.")
 }
 
 @MainActor

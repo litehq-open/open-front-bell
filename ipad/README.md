@@ -1,7 +1,8 @@
 # Open Front Bell for iPad
 
 The app around `FrontBellCore`. On first launch it shows the set-up screens:
-name and look, the bell account and companies, opening hours and a PIN. A
+name and look, the bell account and companies, opening hours and a Settings PIN
+of 4 to 12 numbers. Write it down. If you forget it, the app must be installed again. A
 finished set-up opens the visitor screens and rings the saved bells. Debug
 builds can also run the sample companies with a pretend bell through
 `--samples`.

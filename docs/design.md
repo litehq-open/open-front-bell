@@ -77,6 +77,6 @@ A bell cannot talk back, so nobody can answer until they reach the door. A conne
 
 Start: "Let's set up your front door" with **Use it on its own** and **Connect it to a system**.
 
-On its own, 3 steps: name, logo and color; companies and bells, with Test beside each bell; bell hours and a 6-number PIN. Then a reminder to turn on Guided Access.
+On its own, 3 steps: name, logo and color; companies and bells, with Test beside each bell; bell hours and a Settings PIN of 4 to 12 numbers. The set-up says: "Write it down. If you forget it, the app must be installed again." Then a reminder to turn on Guided Access.
 
-Settings open by holding the logo for 5 seconds, then the PIN. Five wrong PINs mean a one-minute wait. When connected, companies, hours and look come from the system, and the iPad shows them without editing.
+Settings open by holding the logo for 5 seconds, then the Settings PIN. It is needed to change settings and visitors never see it. Five wrong PINs mean a one-minute wait; later groups of five mean 5, then 15, then 60 minutes, with 60 minutes for every later group. When connected, companies, hours and look come from the system, and the iPad shows them without editing.
