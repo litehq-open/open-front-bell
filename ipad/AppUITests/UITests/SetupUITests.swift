@@ -957,7 +957,11 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(building.waitForExistence(timeout: 3))
         replaceText(building, with: "Harbour House East", app: app)
         app.buttons["Save name and look"].tap()
-        XCTAssertTrue(app.staticTexts["Harbour House East"].waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForValue(building, "Harbour House East"))
+        let done = app.buttons["Done"]
+        XCTAssertTrue(scrollUntilHittable(app, done))
+        done.tap()
+        XCTAssertTrue(waitForText(app, "Harbour House East", timeout: 5))
         app.terminate()
 
         let relaunched = launch(["--time", time])
