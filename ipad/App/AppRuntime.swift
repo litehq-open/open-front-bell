@@ -60,8 +60,7 @@ final class AppRuntime {
     @ObservationIgnored private var healthTask: Task<Void, Never>?
     @ObservationIgnored private var connectTask: Task<Void, Never>?
     @ObservationIgnored private var connectionObserver: NSObjectProtocol?
-    @ObservationIgnored private var connectionGeneration = 0
-    @ObservationIgnored private var settingsRefreshSequence = 0
+    @ObservationIgnored private let connectionLifecycle = ConnectionLifecycle()
     private(set) var connectCode: String?
     private(set) var connectApproveURL: URL?
     private(set) var connectMessage: String?
@@ -202,11 +201,11 @@ final class AppRuntime {
     }
 
     func openSettings() async {
-        let generation = connectionGeneration
-        let refreshSequence = settingsRefreshSequence
+        let generation = connectionLifecycle.connectionGeneration
+        let refreshSequence = connectionLifecycle.settingsRefreshSequence
         let remote = await connectedSettings?.settings
         let standalone = await store.setup
-        guard generation == connectionGeneration, refreshSequence == settingsRefreshSequence else { return }
+        guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else { return }
         guard let setup = remote.map(Self.localSetup(from:)) ?? standalone else { return }
         let storage = keyStorage
         let flow = SettingsFlow(
@@ -216,7 +215,7 @@ final class AppRuntime {
             testBell: { id in await Self.realTest(bellID: id, keyStorage: storage) }
         )
         await flow.refreshWait()
-        guard generation == connectionGeneration, refreshSequence == settingsRefreshSequence else {
+        guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) {
             flow.close()
             return
         }
@@ -224,31 +223,26 @@ final class AppRuntime {
     }
 
     func closeSettings() async {
-        let generation = connectionGeneration
-        let refreshSequence = settingsRefreshSequence
+        let generation = connectionLifecycle.connectionGeneration
+        let refreshSequence = connectionLifecycle.settingsRefreshSequence
         settingsFlow?.close()
         settingsFlow = nil
         let settings = await connectedSettings?.settings
-        guard generation == connectionGeneration, refreshSequence == settingsRefreshSequence else { return }
+        guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else { return }
         if connectedClient != nil, let settings {
             enterVisitor(with: Self.localSetup(from: settings), remoteSettings: settings)
         } else if let setup = await store.setup,
-                  generation == connectionGeneration,
-                  refreshSequence == settingsRefreshSequence {
+                  connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) {
             enterVisitor(with: setup)
         }
     }
 
     func disconnect() async {
         guard let settings = connectedSettings, let outbox = connectedOutbox else { return }
-        connectionGeneration += 1
-        settingsRefreshSequence += 1
-        let generation = connectionGeneration
+        let leavingGeneration = connectionLifecycle.beginConnection()
         let switcher = SetupModeSwitcher(keyStorage: keyStorage, ownSetup: store, settings: settings, outbox: outbox)
         do { try await switcher.didLeaveSystem() } catch { return }
-        guard generation == connectionGeneration else { return }
-        connectionGeneration += 1
-        settingsRefreshSequence += 1
+        guard case let .setup(generation)? = connectionLifecycle.finishLeavingSystem(startedAt: leavingGeneration) else { return }
         settingsFlow?.close()
         settingsFlow = nil
         healthTask?.cancel(); healthTask = nil
@@ -256,7 +250,7 @@ final class AppRuntime {
         visitorModel?.session?.reset(); visitorModel = nil
         let flow = makeSetupFlow()
         await flow.open()
-        guard generation == connectionGeneration else { return }
+        guard connectionLifecycle.isCurrentConnection(generation) else { return }
         flow.returnToStartScreen()
         setupFlow = flow
         stage = .setup
@@ -332,9 +326,7 @@ final class AppRuntime {
     }
 
     private func enterConnected(_ record: DeviceLinkRecord) async {
-        connectionGeneration += 1
-        settingsRefreshSequence += 1
-        let generation = connectionGeneration
+        let generation = connectionLifecycle.beginConnection()
         let settingsStore = SettingsStore()
         let retryTime = StopRetryTime(base: SystemTime())
         let outbox = DetailsOutbox(keyStorage: keyStorage, time: retryTime)
@@ -345,7 +337,7 @@ final class AppRuntime {
                 await cleanup.switchedOff()
             })
         } catch {
-            guard generation == connectionGeneration else { return }
+            guard connectionLifecycle.isCurrentConnection(generation) else { return }
             await showSetupStart(ifConnectionIs: generation)
             return
         }
@@ -370,13 +362,13 @@ final class AppRuntime {
             }
         }
         let cached = await settingsStore.settings
-        guard generation == connectionGeneration else { return }
+        guard connectionLifecycle.isCurrentConnection(generation) else { return }
         let remote: DoorSettings?
         if let cached {
             remote = cached
         } else {
             _ = try? await settingsStore.refresh(using: client)
-            guard generation == connectionGeneration else { return }
+            guard connectionLifecycle.isCurrentConnection(generation) else { return }
             remote = await settingsStore.settings
         }
         guard let remote else { await showSetupStart(ifConnectionIs: generation); return }
@@ -398,17 +390,15 @@ final class AppRuntime {
 
     private func refreshConnectedState() async {
         guard let client = connectedClient, let settingsStore = connectedSettings else { return }
-        let generation = connectionGeneration
-        settingsRefreshSequence += 1
-        let sequence = settingsRefreshSequence
+        let refresh = connectionLifecycle.beginSettingsRefresh()
+        let generation = refresh.generation
+        let sequence = refresh.sequence
         let scheduler = healthScheduler
         _ = try? await settingsStore.refresh(using: client)
-        guard generation == connectionGeneration,
-              sequence == settingsRefreshSequence,
+        guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: sequence),
               settingsStore === connectedSettings else { return }
         if let settings = await settingsStore.settings,
-           generation == connectionGeneration,
-           sequence == settingsRefreshSequence,
+           connectionLifecycle.isCurrent(generation: generation, refreshSequence: sequence),
            visitorModel?.session?.state == .idle {
             // The visitor model receives a new snapshot when settings refresh; current session is left intact while ringing.
             if visitorModel?.settings != settings {
@@ -416,7 +406,7 @@ final class AppRuntime {
                 showVisitor(model: AppModel(configuration: AppConfiguration(settings: settings, bell: bell, system: client, details: connectedDetails, time: SystemTime(), waitSeconds: settings.waitSeconds ?? 45)), prepareBells: false)
             }
         }
-        guard generation == connectionGeneration, sequence == settingsRefreshSequence,
+        guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: sequence),
               scheduler === healthScheduler else { return }
         await scheduler?.tick()
     }
@@ -446,15 +436,13 @@ final class AppRuntime {
     }
 
     private func returnToSetupAfterSwitchOff() async {
-        connectionGeneration += 1
-        settingsRefreshSequence += 1
-        let generation = connectionGeneration
+        let generation = connectionLifecycle.beginConnection()
         healthTask?.cancel(); healthTask = nil
         connectedClient = nil; connectedSettings = nil; connectedOutbox = nil; connectedDetails = nil; healthScheduler = nil
         visitorModel?.session?.reset(); visitorModel = nil
         let flow = makeSetupFlow()
         await flow.open()
-        guard generation == connectionGeneration else { return }
+        guard connectionLifecycle.isCurrentConnection(generation) else { return }
         flow.returnToStartScreen()
         setupFlow = flow
         stage = .setup
@@ -472,7 +460,7 @@ final class AppRuntime {
     private func showSetupStart(ifConnectionIs generation: Int) async {
         let flow = makeSetupFlow()
         await flow.open()
-        guard generation == connectionGeneration else { return }
+        guard connectionLifecycle.isCurrentConnection(generation) else { return }
         flow.returnToStartScreen()
         setupFlow = flow
         stage = .setup

@@ -89,6 +89,47 @@ private func modeDirectory() -> URL {
     #expect(try await pin.verify("482913") == .correct)
 }
 
+@MainActor
+@Test func successfulDisconnectReturnsSetupAndInvalidatesOldWork() async throws {
+    let directory = modeDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let storage = InMemoryKeyStorage()
+    let pin = DoorPIN(keyStorage: storage, time: FakeTime())
+    try await pin.set("482913")
+    let ownStore = OwnSetupStore(directory: directory)
+    try await ownStore.save(OwnSetup(buildingName: "Harbour House"))
+    let settings = SettingsStore(directory: directory)
+    let outbox = DetailsOutbox(keyStorage: storage, directory: directory, time: FakeTime())
+    try storage.save(try JSONEncoder().encode(DeviceLinkRecord(address: "system.example", doorName: "Front door", key: "the-key")), for: .deviceLink)
+    _ = try await settings.refresh(using: SystemClient(
+        address: "system.example", key: "the-key",
+        transport: FakeTransport { _ in reply(200, json: sampleSettingsJSON) }
+    ))
+    _ = try await outbox.add(VisitorDetails(companyID: "1", leftAt: Date(timeIntervalSince1970: 0), name: "Visitor"))
+
+    let lifecycle = ConnectionLifecycle()
+    let startedAt = lifecycle.beginConnection()
+    let switcher = SetupModeSwitcher(keyStorage: storage, ownSetup: ownStore, settings: settings, outbox: outbox)
+    try await switcher.didLeaveSystem()
+    let destination = lifecycle.finishLeavingSystem(startedAt: startedAt)
+
+    #expect(destination == .setup(generation: lifecycle.connectionGeneration))
+    #expect(try storage.load(.deviceLink) == nil)
+    #expect(await settings.settings == nil)
+    #expect(await outbox.waitingCount == 0)
+    #expect(try await pin.isSet())
+
+    let leaveWithRefresh = lifecycle.beginConnection()
+    let refresh = lifecycle.beginSettingsRefresh()
+    try await switcher.didLeaveSystem()
+    #expect(lifecycle.finishLeavingSystem(startedAt: leaveWithRefresh) == .setup(generation: lifecycle.connectionGeneration))
+    #expect(!lifecycle.isCurrent(generation: refresh.generation, refreshSequence: refresh.sequence))
+
+    let staleLeave = lifecycle.beginConnection()
+    _ = lifecycle.beginConnection()
+    #expect(lifecycle.finishLeavingSystem(startedAt: staleLeave) == nil)
+}
+
 /// Key storage whose door link cannot be deleted until it is allowed.
 private final class StuckLinkStorage: KeyStorage, @unchecked Sendable {
     private let inner = InMemoryKeyStorage()
