@@ -13,7 +13,7 @@ struct InstallationSecretsTests {
         #expect(try InstallationSecrets.prepare(
             defaults: context.defaults, keyStorage: context.storage, directory: context.directory
         ))
-        context.expectSecretsKept()
+        try context.expectSecretsKept()
         #expect(context.defaults.bool(forKey: "installation-secrets-cleared-v1"))
     }
 
@@ -27,7 +27,7 @@ struct InstallationSecretsTests {
         #expect(try InstallationSecrets.prepare(
             defaults: context.defaults, keyStorage: context.storage, directory: context.directory
         ))
-        context.expectSecretsKept()
+        try context.expectSecretsKept()
     }
 
     @Test func freshInstallationClearsSecretsWhenFolderIsMissingOrEmpty() throws {
@@ -54,7 +54,7 @@ struct InstallationSecretsTests {
         #expect(!(try InstallationSecrets.prepare(
             defaults: context.defaults, keyStorage: context.storage, directory: context.directory.appendingPathComponent("not-a-folder")
         )))
-        context.expectSecretsKept()
+        try context.expectSecretsKept()
         #expect(!context.defaults.bool(forKey: "installation-secrets-cleared-v1"))
     }
 
@@ -118,7 +118,7 @@ private final class Context {
         for key in SecretKey.allCases { try storage.save(Data(key.rawValue.utf8), for: key) }
     }
 
-    func expectSecretsKept() {
+    func expectSecretsKept() throws {
         for key in SecretKey.allCases {
             #expect(try storage.load(key) == Data(key.rawValue.utf8))
         }
