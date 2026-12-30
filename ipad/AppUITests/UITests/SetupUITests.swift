@@ -216,43 +216,38 @@ final class SetupUITests: XCTestCase {
     }
 
     private func openMenu(_ app: XCUIApplication, _ menu: XCUIElement, expecting item: XCUIElement) {
-        for attempt in 0..<4 {
-            let deadline = Date().addingTimeInterval(20)
-            var stableSince: Date?
-            var previousFrame = CGRect.null
-            while Date() < deadline {
-                guard menu.exists, menu.isHittable else {
-                    stableSince = nil
-                    Thread.sleep(forTimeInterval: 0.1)
-                    continue
-                }
-                let frame = menu.frame
-                if frame == previousFrame {
-                    if stableSince == nil { stableSince = Date() }
-                    if Date().timeIntervalSince(stableSince!) >= 0.5 { break }
-                } else {
-                    previousFrame = frame
-                    stableSince = nil
-                }
+        let deadline = Date().addingTimeInterval(20)
+        var stableSince: Date?
+        var previousFrame = CGRect.null
+        var frameSettled = false
+        while Date() < deadline {
+            guard menu.exists, menu.isHittable else {
+                stableSince = nil
                 Thread.sleep(forTimeInterval: 0.1)
+                continue
             }
-            XCTAssertTrue(menu.exists && menu.isHittable, "Menu button did not become hittable")
-            XCTAssertNotNil(stableSince, "Menu button frame did not settle")
-            hideKeyboard(app)
-            XCTAssertTrue(
-                waitForStableHittableFrameAboveKeyboard(app, button: menu),
-                "Menu button frame did not settle above the keyboard"
-            )
-            menu.tap()
-            if item.waitForExistence(timeout: 10) { return }
-            if menu.exists && menu.isHittable {
-                menu.tap()
+            let frame = menu.frame
+            if frame == previousFrame {
+                if stableSince == nil { stableSince = Date() }
+                if let stableSince, Date().timeIntervalSince(stableSince) >= 0.5 {
+                    frameSettled = true
+                    break
+                }
             } else {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.95)).tap()
+                previousFrame = frame
+                stableSince = nil
             }
-            if attempt < 3 { Thread.sleep(forTimeInterval: 0.2) }
+            Thread.sleep(forTimeInterval: 0.1)
         }
-        XCTAssertTrue(item.exists, "Menu entry did not appear after 4 attempts")
+        XCTAssertTrue(menu.exists && menu.isHittable, "Menu button did not become hittable: \(screenSummary(app))")
+        XCTAssertTrue(frameSettled, "Menu button frame did not settle: \(screenSummary(app))")
+        hideKeyboard(app)
+        XCTAssertTrue(
+            waitForStableHittableFrameAboveKeyboard(app, button: menu),
+            "Menu button frame did not settle above the keyboard: \(screenSummary(app))"
+        )
+        menu.tap()
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "Menu entry did not appear after one tap: \(screenSummary(app))")
     }
 
     private func waitForValue(_ element: XCUIElement, _ expected: String, timeout: TimeInterval = 3) -> Bool {
@@ -269,10 +264,6 @@ final class SetupUITests: XCTestCase {
         let hide = app.keyboards.buttons["Hide keyboard"]
         guard hide.exists else { return }
         hide.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        let deadline = Date().addingTimeInterval(1)
-        while app.keyboards.firstMatch.exists, Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.1)
-        }
     }
 
     private func waitForKeyboard(_ app: XCUIApplication, field: XCUIElement) {
@@ -329,10 +320,6 @@ final class SetupUITests: XCTestCase {
         let returnKey = app.keys.matching(NSPredicate(format: "label ==[c] %@", "return")).firstMatch
         if returnKey.exists {
             field.typeText(XCUIKeyboardKey.return.rawValue)
-            let returnDeadline = Date().addingTimeInterval(1)
-            while app.keyboards.firstMatch.exists, Date() < returnDeadline {
-                Thread.sleep(forTimeInterval: 0.1)
-            }
         } else {
             hideKeyboard(app)
         }
