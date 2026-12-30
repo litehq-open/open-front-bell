@@ -323,16 +323,20 @@ struct DetailsModelTests {
             Issue.record("expected a details form")
             return
         }
+        await settle()
         form.setFocus(.name)
         #expect(form.focusedField == .name)
         #expect(!form.holdsAutoReturn)
 
         clock.advance(by: 11)
+        await settle()
         await waitForState(model, { $0 == .noAnswer(marlowLaw()) })
         #expect(model.ringDetailsForm === form)
         #expect(!form.holdsAutoReturn)
-        clock.advance(by: 90)
+        await settle()
+        clock.advance(by: 60)
         await waitForState(model, { $0 == .idle })
+        #expect(model.session?.state == .idle)
         model.sessionStateDidChange()
         #expect(model.ringDetailsForm == nil)
     }
