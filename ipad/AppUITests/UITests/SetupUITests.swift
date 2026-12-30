@@ -877,10 +877,11 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(scrollAboveFooter(app, addClosed), "Add closed date is under the footer")
         addClosed.tap()
         let removeClosed = app.buttons["Remove closed date \(closedDateText)"]
-        var removeClosedExists = removeClosed.waitForExistence(timeout: 3)
-        for _ in 0..<4 where !removeClosedExists {
+        let deadline = Date().addingTimeInterval(5)
+        var removeClosedExists = removeClosed.exists
+        while !removeClosedExists && Date() < deadline {
             dragUp(app)
-            removeClosedExists = removeClosed.waitForExistence(timeout: 3)
+            removeClosedExists = removeClosed.exists
         }
         XCTAssertTrue(removeClosedExists, "The first tap should add the closed date. \(screenSummary(app))")
         XCTAssertTrue(scrollUntilHittable(app, addClosed), "Add closed date not reachable again")
