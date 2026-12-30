@@ -367,6 +367,7 @@ struct SetupBellsCompaniesView: View {
     }
 
     private func addCompany() {
+        focused = nil
         let problem = flow.addCompany(
             name: trimmedCompanyName,
             whereToFind: companyWhere.trimmingCharacters(in: .whitespacesAndNewlines),
