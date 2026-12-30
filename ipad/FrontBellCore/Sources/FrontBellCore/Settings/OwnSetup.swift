@@ -109,6 +109,25 @@ public struct OwnSetup: Codable, Equatable, Sendable {
         )
     }
 
+    /// Builds the local setup used with connected settings while preserving the
+    /// ring length saved on this iPad.
+    public static func connected(from settings: DoorSettings, ringSeconds: Int = Self.defaultRingSeconds) -> OwnSetup {
+        OwnSetup(
+            buildingName: settings.buildingName,
+            color: settings.color,
+            welcome: settings.welcome,
+            notice: settings.notice,
+            timeZone: settings.timeZone,
+            companies: settings.companies,
+            hours: settings.hours,
+            closedDates: settings.closedDates ?? [],
+            mostShown: settings.mostShown,
+            mostVisitedIDs: settings.commonCompanyIDs ?? [],
+            waitSeconds: settings.waitSeconds ?? Self.defaultWaitSeconds,
+            ringSeconds: ringSeconds
+        )
+    }
+
     /// Uses the same rules as settings from a connected system.
     public var isValid: Bool {
         guard version == Self.currentVersion else { return false }

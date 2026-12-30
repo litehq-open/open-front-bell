@@ -146,7 +146,10 @@ struct SettingsScreen: View {
                         Picker("How long the bell rings", selection: Binding(
                             get: { flow.setup.ringSeconds },
                             set: { seconds in
-                                Task { localMessage = await flow.edit(SetupEditing.setRingSeconds(seconds, in: flow.setup)) }
+                                Task {
+                                    let saved = await flow.setRingSeconds(seconds)
+                                    localMessage = saved ? nil : flow.message
+                                }
                             }
                         )) {
                             ForEach([3, 5, 10], id: \.self) { seconds in

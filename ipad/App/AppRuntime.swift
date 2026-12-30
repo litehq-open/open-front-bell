@@ -207,7 +207,7 @@ final class AppRuntime {
         let remote = await connectedSettings?.settings
         let standalone = await store.setup
         guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else { return }
-        guard let setup = remote.map { Self.localSetup(from: $0, ringSeconds: standalone?.ringSeconds ?? OwnSetup.defaultRingSeconds) } ?? standalone else { return }
+        guard let setup = remote.map { OwnSetup.connected(from: $0, ringSeconds: standalone?.ringSeconds ?? OwnSetup.defaultRingSeconds) } ?? standalone else { return }
         let storage = keyStorage
         let flow = SettingsFlow(
             setup: setup, store: store, pin: pin, keyStorage: storage,
@@ -232,7 +232,7 @@ final class AppRuntime {
         let settings = await connectedSettings?.settings
         guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else { return }
         if connectedClient != nil, let settings {
-            enterVisitor(with: Self.localSetup(from: settings, ringSeconds: (await store.setup)?.ringSeconds ?? OwnSetup.defaultRingSeconds), remoteSettings: settings)
+            enterVisitor(with: OwnSetup.connected(from: settings, ringSeconds: (await store.setup)?.ringSeconds ?? OwnSetup.defaultRingSeconds), remoteSettings: settings)
         } else if let setup = await store.setup,
                   connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) {
             enterVisitor(with: setup)
@@ -299,7 +299,7 @@ final class AppRuntime {
         #endif
         if !usesPretendFinder, let account = try? TapoAccount.load(from: keyStorage) {
             let finder = BellFinder(account: account, keyStorage: keyStorage)
-            let ringer = TapoRinger(account: account, finder: finder, settings: TapoRinger.RingSettings(seconds: setup.ringSeconds))
+            let ringer = TapoRinger(account: account, finder: finder, settings: TapoRinger.RingSettings(ownSetup: setup))
             self.ringer = ringer
             bell = ringer
         } else {
@@ -376,13 +376,13 @@ final class AppRuntime {
         guard let remote else { await showSetupStart(ifConnectionIs: generation); return }
         let storedRingSeconds = (await store.setup)?.ringSeconds ?? OwnSetup.defaultRingSeconds
         let ringSeconds = preferredRingSeconds ?? storedRingSeconds
-        let localSetup = Self.localSetup(from: remote, ringSeconds: ringSeconds)
+        let localSetup = OwnSetup.connected(from: remote, ringSeconds: ringSeconds)
         try? await store.save(localSetup)
         let time = SystemTime()
         let bell: any BellRinging
         if let account = try? TapoAccount.load(from: keyStorage) {
             let finder = BellFinder(account: account, keyStorage: keyStorage)
-            let ringer = TapoRinger(account: account, finder: finder, settings: TapoRinger.RingSettings(seconds: ringSeconds))
+            let ringer = TapoRinger(account: account, finder: finder, settings: TapoRinger.RingSettings(ownSetup: localSetup))
             self.ringer = ringer
             bell = ringer
         } else { bell = UnavailableBellRinger() }
@@ -454,10 +454,6 @@ final class AppRuntime {
         stage = .setup
     }
 
-    private static func localSetup(from settings: DoorSettings, ringSeconds: Int = OwnSetup.defaultRingSeconds) -> OwnSetup {
-        OwnSetup(buildingName: settings.buildingName, color: settings.color, welcome: settings.welcome, notice: settings.notice, timeZone: settings.timeZone, companies: settings.companies, hours: settings.hours, closedDates: settings.closedDates ?? [], mostShown: settings.mostShown, mostVisitedIDs: settings.commonCompanyIDs ?? [], waitSeconds: settings.waitSeconds ?? 45, ringSeconds: ringSeconds)
-    }
-
     private static func hasNonHTTPScheme(_ address: String) -> Bool {
         guard let separator = address.range(of: "://") else { return false }
         return address[..<separator.lowerBound].lowercased() != "https"
@@ -511,7 +507,7 @@ final class AppRuntime {
         let ringer = TapoRinger(
             account: account,
             finder: finder,
-            settings: TapoRinger.RingSettings(seconds: 3)
+            settings: .settingsTest
         )
         return await ringer.ring(bellID: bellID, timeout: .seconds(10))
     }

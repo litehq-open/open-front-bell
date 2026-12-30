@@ -91,6 +91,27 @@ private actor SettingsTestStore: SetupStoring {
 }
 
 @MainActor
+@Test func connectedSettingsCanSaveOnlyTheLocalRingLength() async throws {
+    let key = InMemoryKeyStorage()
+    let pin = DoorPIN(keyStorage: key, time: FakeTime())
+    try await pin.set("482913")
+    let initial = OwnSetup(buildingName: "Harbour House", ringSeconds: 5)
+    let store = SettingsTestStore(initial)
+    let flow = SettingsFlow(setup: initial, store: store, pin: pin, mode: .connected)
+    _ = await flow.unlock("482913")
+
+    #expect(await flow.setRingSeconds(10))
+    #expect(flow.setup.ringSeconds == 10)
+    #expect(await store.setup?.ringSeconds == 10)
+    #expect(!(await flow.edit { $0.buildingName = "Harbour House East" }))
+    #expect(!(await flow.edit { $0.companies.append(Company(id: "one", name: "Northlight Studio")) }))
+    #expect(flow.setup.buildingName == "Harbour House")
+    #expect(flow.setup.companies.isEmpty)
+    #expect(await store.setup?.buildingName == "Harbour House")
+    #expect(await store.setup?.companies.isEmpty == true)
+}
+
+@MainActor
 @Test func settingsCanSaveAnOfferedRingLength() async throws {
     let time = FakeTime()
     let pin = DoorPIN(keyStorage: InMemoryKeyStorage(), time: time)
@@ -100,7 +121,7 @@ private actor SettingsTestStore: SetupStoring {
     let flow = SettingsFlow(setup: initial, store: store, pin: pin, time: time)
     #expect(await flow.unlock("482913") == .open)
 
-    #expect(await flow.edit(SetupEditing.setRingSeconds(10, in: flow.setup)) == nil)
+    #expect(await flow.setRingSeconds(10))
     #expect(flow.setup.ringSeconds == 10)
     #expect(await store.setup?.ringSeconds == 10)
 }
