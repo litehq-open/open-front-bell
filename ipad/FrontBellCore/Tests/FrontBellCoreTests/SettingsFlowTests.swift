@@ -326,6 +326,7 @@ private actor FirstSaveFailsSettingsStore: SetupStoring {
         await flow.edit(SetupEditing.addCompany(id: "one", name: "Marlow Law", to: flow.setup))
     }
     await settle()
+    #expect(await store.attempts.count == 1)
     await store.refuseFirstSave()
 
     #expect(await first.value == false)
