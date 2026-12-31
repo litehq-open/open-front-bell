@@ -4,23 +4,22 @@ import UIKit
 @MainActor
 final class DetailsUITests: XCTestCase {
     private enum Arguments {
-        static let detailsOpen = ["--samples", "--details", "--time", "2026-01-04T20:41:00Z", "--wait", "60"]
+        static let detailsOpen = ["--samples", "--details", "--time", "2026-01-04T20:41:00Z"]
         static let detailsClosed = ["--samples", "--details", "--time", "2026-01-04T06:00:00Z"]
-        static let detailsShortWait = ["--samples", "--details", "--time", "2026-01-04T20:41:00Z", "--wait", "6"]
         static let detailsBellFailed = [
-            "--samples", "--details", "--bell", "failed", "--time", "2026-01-04T20:41:00Z", "--wait", "2",
+            "--samples", "--details", "--bell", "failed", "--time", "2026-01-04T20:41:00Z",
         ]
         static let detailsSenderDown = [
-            "--samples", "--details-sender", "down", "--time", "2026-01-04T20:41:00Z", "--wait", "60",
+            "--samples", "--details-sender", "down", "--time", "2026-01-04T20:41:00Z",
         ]
         static let detailsSenderSlow = [
-            "--samples", "--details-sender", "slow", "--time", "2026-01-04T20:41:00Z", "--wait", "60",
+            "--samples", "--details-sender", "slow", "--time", "2026-01-04T20:41:00Z",
         ]
         static let detailsQueueFull = [
-            "--samples", "--details-queue", "full", "--time", "2026-01-04T20:41:00Z", "--wait", "60",
+            "--samples", "--details-queue", "full", "--time", "2026-01-04T20:41:00Z",
         ]
         static let connectedNoDetails = [
-            "--samples", "--answer", "waiting", "--time", "2026-01-04T20:41:00Z", "--wait", "60",
+            "--samples", "--answer", "waiting", "--time", "2026-01-04T20:41:00Z",
         ]
     }
 
@@ -46,6 +45,7 @@ final class DetailsUITests: XCTestCase {
         static let chooseAnother = "Choose another company"
         static let cancel = "Cancel"
         static let afterHoursTitle = "Leave your details for Marlow Law"
+        static let detailsFooter = "Ringing a bell needs no details from you."
     }
 
     private enum Cards {
@@ -62,6 +62,9 @@ final class DetailsUITests: XCTestCase {
         static let plainName = "Name"
     }
 
+    /// Seconds the held clock moves for the ring wait to end.
+    private static let ringWait = 45
+
     /// The one made-up visitor used by the samples and tests.
     private enum Sample {
         static let name = "Alex Reed"
@@ -76,163 +79,29 @@ final class DetailsUITests: XCTestCase {
 
     // MARK: Helpers
 
-    private func launch(_ arguments: [String], orientation: UIDeviceOrientation = .portrait) -> XCUIApplication {
-        continueAfterFailure = false
-        XCUIDevice.shared.orientation = orientation
-        let app = XCUIApplication()
-        app.launchArguments = arguments + ["--no-animations"]
-        app.launch()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        waitForWindow(app, landscape: orientation.isLandscape)
-        return app
-    }
-
-    private func waitForWindow(_ app: XCUIApplication, landscape: Bool, timeout: TimeInterval = 5) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let frame = app.windows.firstMatch.frame
-            if frame.width > 0, (frame.width > frame.height) == landscape { return }
-            XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
-            Thread.sleep(forTimeInterval: 0.1)
-        }
-    }
-
-    private func waitForText(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5) -> Bool {
-        app.staticTexts[text].waitForExistence(timeout: timeout)
-    }
-
-    private func normalizedScreenshot() -> UIImage {
-        let raw = XCUIScreen.main.screenshot().image
-        guard raw.imageOrientation != .up, let cgImage = raw.cgImage else {
-            return raw
-        }
-        let rotates: Bool
-        switch raw.imageOrientation {
-        case .left, .right, .leftMirrored, .rightMirrored:
-            rotates = true
-        default:
-            rotates = false
-        }
-        let width = rotates ? cgImage.height : cgImage.width
-        let height = rotates ? cgImage.width : cgImage.height
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format)
-        return renderer.image { _ in
-            raw.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
-        }
-    }
-
-    private func topRowIsAllBlack(_ image: UIImage) -> Bool {
-        guard let cgImage = image.cgImage else { return false }
-        let width = cgImage.width
-        guard width > 0, cgImage.height > 0 else { return false }
-        guard let row = cgImage.cropping(to: CGRect(x: 0, y: 0, width: width, height: 1)) else {
-            return false
-        }
-        let bytesPerPixel = 4
-        var pixels = [UInt8](repeating: 0, count: width * bytesPerPixel)
-        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(
-                data: buffer.baseAddress,
-                width: width,
-                height: 1,
-                bitsPerComponent: 8,
-                bytesPerRow: width * bytesPerPixel,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return false }
-            context.draw(row, in: CGRect(x: 0, y: 0, width: width, height: 1))
-            return true
-        }
-        guard drawn else { return false }
-        for index in stride(from: 0, to: pixels.count, by: bytesPerPixel) {
-            if pixels[index] > 4 || pixels[index + 1] > 4 || pixels[index + 2] > 4 {
-                return false
-            }
-        }
-        return true
-    }
-
-    private func attachScreenshot(_ app: XCUIApplication, named name: String) {
-        let image = normalizedScreenshot()
-        if name.hasSuffix("-sideways") {
-            XCTAssertGreaterThan(
-                image.size.width,
-                image.size.height,
-                "\(name): sideways picture is not wider than high"
-            )
-            XCTAssertFalse(
-                topRowIsAllBlack(image),
-                "\(name): top row of pixels is all black"
-            )
-        }
-        let attachment = XCTAttachment(image: image)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-
-    private func scrollForm(_ app: XCUIApplication, up: Bool) {
-        let keyboard = app.keyboards.firstMatch.exists
-        let dx: CGFloat = 0.75
-        let startY: CGFloat
-        let endY: CGFloat
-        if up {
-            startY = keyboard ? 0.40 : 0.78
-            endY = keyboard ? 0.14 : 0.30
-        } else {
-            startY = keyboard ? 0.40 : 0.30
-            endY = keyboard ? 0.14 : 0.75
-        }
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: startY))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: endY))
-        start.press(forDuration: 0.05, thenDragTo: end)
-    }
-
-    @discardableResult
-    private func scrollFormUntilHittable(
-        _ app: XCUIApplication,
-        _ element: XCUIElement,
-        up: Bool = true,
-        attempts: Int = 10
-    ) -> Bool {
-        for _ in 0..<attempts {
-            if element.exists, element.isHittable { return true }
-            scrollForm(app, up: up)
-        }
-        return element.exists && element.isHittable
+    private func ringMarlow(_ app: XCUIApplication, leadsTo title: String = Words.ringingTitle, _ label: String) {
+        waitForText(app, Words.firstTitle, label)
+        press(app.buttons[Cards.ringMarlow], in: app, leadsTo: .text(title, in: app), label)
     }
 
     private func openRingingForm(_ app: XCUIApplication, suffix: String) {
-        XCTAssertTrue(waitForText(app, Words.firstTitle), "\(suffix): missing first title")
-        let card = app.buttons[Cards.ringMarlow]
-        XCTAssertTrue(card.waitForExistence(timeout: 3), "\(suffix): missing Marlow card")
-        card.tap()
-        XCTAssertTrue(waitForText(app, Words.ringingTitle, timeout: 3), "\(suffix): missing ringing title")
-        XCTAssertTrue(waitForText(app, Words.ringingHeading, timeout: 3), "\(suffix): missing details heading")
+        ringMarlow(app, suffix)
+        waitForText(app, Words.ringingHeading, suffix)
         XCTAssertFalse(app.keyboards.firstMatch.exists, "\(suffix): keyboard opened while the bell is ringing")
     }
 
-    private func fillNameAndSend(_ app: XCUIApplication, suffix: String) {
-        let name = app.textFields[Fields.name]
-        XCTAssertTrue(name.waitForExistence(timeout: 3), "\(suffix): missing name field")
-        XCTAssertTrue(scrollFormUntilHittable(app, name, up: false), "\(suffix): name field is not reachable")
-        name.tap()
-        requireOnScreenKeyboard(app, suffix)
-        app.typeText(Sample.name)
-        let send = app.buttons[Words.send]
-        XCTAssertTrue(send.waitForExistence(timeout: 3), "\(suffix): missing Send button")
-        XCTAssertTrue(scrollFormUntilHittable(app, send), "\(suffix): Send button is not reachable")
-        send.tap()
+    private func openAfterHours(_ app: XCUIApplication, _ label: String) {
+        waitForText(app, Words.closed, label)
+        press(app.buttons[Cards.leaveMarlow], in: app, leadsTo: .text(Words.afterHoursTitle, in: app), label)
     }
 
-    private func waitForKeyboardToHide(_ app: XCUIApplication, timeout: TimeInterval = 3) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while app.keyboards.firstMatch.exists, Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.1)
-        }
+    private func enterName(_ app: XCUIApplication, _ label: String) {
+        enter(Sample.name, into: app.textFields[Fields.name], in: app, scrolling: true, label)
+    }
+
+    private func fillNameAndSend(_ app: XCUIApplication, leadsTo status: String, suffix: String) {
+        enterName(app, suffix)
+        press(app.buttons[Words.send], in: app, scrolling: true, leadsTo: .text(status, in: app), suffix)
     }
 
     private func key(_ app: XCUIApplication, _ label: String) -> XCUIElement {
@@ -261,25 +130,20 @@ final class DetailsUITests: XCTestCase {
     private func captureAfterSend(
         _ base: String,
         arguments: [String],
-        status: String,
-        timeout: TimeInterval = 8
+        status: String
     ) {
         for (suffix, orientation, _) in photoOrientations {
             let app = launch(arguments, orientation: orientation)
             openRingingForm(app, suffix: "\(base)-\(suffix)")
-            fillNameAndSend(app, suffix: "\(base)-\(suffix)")
-            XCTAssertTrue(
-                waitForText(app, status, timeout: timeout),
-                "\(base)-\(suffix): missing \(status)"
-            )
-            waitForKeyboardToHide(app)
+            fillNameAndSend(app, leadsTo: status, suffix: "\(base)-\(suffix)")
+            waitFor(.noKeyboard(in: app), in: app, "\(base)-\(suffix)")
             XCTAssertFalse(
                 app.textFields[Fields.name].exists,
                 "\(base)-\(suffix): form fields should be gone after Send"
             )
             if status != Words.sent {
                 XCTAssertFalse(
-                    waitForText(app, Words.sent, timeout: 0.5),
+                    app.staticTexts[Words.sent].waitForExistence(timeout: Limit.absence),
                     "\(base)-\(suffix): said sent when the details were not kept"
                 )
             }
@@ -301,19 +165,20 @@ final class DetailsUITests: XCTestCase {
     func testDetailsFormShowsMessageLastWhileRingingAndSendsIt() {
         let app = launch(Arguments.detailsOpen)
         openRingingForm(app, suffix: "labels")
+        XCTAssertFalse(app.staticTexts[Words.detailsFooter].exists, "the no-details sentence should be hidden when details are on")
         XCTAssertTrue(app.staticTexts[Words.ringingWords].exists)
         XCTAssertFalse(app.buttons[Words.privacy].exists)
 
         let name = app.textFields[Fields.name]
         let phone = app.textFields[Fields.phone]
         let email = app.textFields[Fields.email]
-        XCTAssertTrue(name.waitForExistence(timeout: 3), "missing name field")
+        waitFor(.shows(name, "the name field"), in: app)
         XCTAssertTrue(phone.exists, "missing phone field")
         XCTAssertTrue(email.exists, "missing email field")
         XCTAssertFalse(app.textFields["Phone, needed"].exists)
         XCTAssertFalse(app.textFields["Email, needed"].exists)
         let message = element(app, label: Fields.message)
-        XCTAssertTrue(message.waitForExistence(timeout: 3), "settings ask for a message while ringing")
+        waitFor(.shows(message, "the message field that settings ask for"), in: app)
         XCTAssertFalse(
             app.staticTexts[Fields.plainName].exists,
             "visible labels should not be read a second time by VoiceOver"
@@ -333,15 +198,9 @@ final class DetailsUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(cancel.frame.height, 63.5)
         XCTAssertFalse(send.isEnabled, "Send should wait for the needed name")
 
-        XCTAssertTrue(scrollFormUntilHittable(app, name, up: false))
-        name.tap()
-        requireOnScreenKeyboard(app, "details")
-        app.typeText(Sample.name)
-        XCTAssertTrue(scrollFormUntilHittable(app, message))
-        message.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.exists)
-        app.typeText("Here to visit")
-        XCTAssertEqual(message.value as? String, "Here to visit")
+        enterName(app, "name")
+        enter("Here to visit", into: message, in: app, scrolling: true, "message")
+        XCTAssertTrue(standsStill(message), "the form should stand still after typing")
         XCTAssertTrue(message.isHittable, "message field should remain reachable above the keyboard")
         XCTAssertTrue(cancel.isHittable, "Cancel should remain reachable with the keyboard up")
         assertAboveKeyboard(
@@ -356,9 +215,7 @@ final class DetailsUITests: XCTestCase {
             window: app.windows.firstMatch.frame,
             label: "Cancel"
         )
-        XCTAssertTrue(scrollFormUntilHittable(app, send))
-        send.tap()
-        XCTAssertTrue(waitForText(app, Words.sent, timeout: 5), "typed message should send")
+        press(send, in: app, scrolling: true, leadsTo: .text(Words.sent, in: app), "typed message should send")
     }
 
     func testFieldsUseRightKeyboards() {
@@ -366,94 +223,61 @@ final class DetailsUITests: XCTestCase {
         openRingingForm(app, suffix: "keyboards")
 
         let name = app.textFields[Fields.name]
-        XCTAssertTrue(name.waitForExistence(timeout: 3))
-        name.tap()
-        requireOnScreenKeyboard(app, "details")
-        XCTAssertTrue(
-            key(app, "a").waitForExistence(timeout: 2),
-            "name should use the letter keyboard"
-        )
+        press(name, in: app, scrolling: true, leadsTo: .typing(in: name, app))
+        waitFor(.shows(key(app, "a"), "the letter keyboard"), in: app)
 
         let phone = app.textFields[Fields.phone]
-        XCTAssertTrue(scrollFormUntilHittable(app, phone))
-        phone.tap()
-        XCTAssertTrue(
-            key(app, "1").waitForExistence(timeout: 2),
-            "phone should use the phone keyboard"
-        )
+        press(phone, in: app, scrolling: true, leadsTo: .typing(in: phone, app))
+        waitFor(.shows(key(app, "1"), "the phone keyboard"), in: app)
         XCTAssertFalse(key(app, "a").exists, "phone keyboard should not show letters")
 
         let email = app.textFields[Fields.email]
-        XCTAssertTrue(scrollFormUntilHittable(app, email))
-        email.tap()
-        XCTAssertTrue(
-            key(app, "@").waitForExistence(timeout: 2),
-            "email should use the email keyboard"
-        )
+        press(email, in: app, scrolling: true, leadsTo: .typing(in: email, app))
+        waitFor(.shows(key(app, "@"), "the email keyboard"), in: app)
     }
 
     func testTypedDetailsStayThroughNoAnswerAndRingAgainThenClear() {
-        let app = launch(Arguments.detailsShortWait)
+        let app = launch(Arguments.detailsOpen)
         openRingingForm(app, suffix: "stay")
         let name = app.textFields[Fields.name]
-        XCTAssertTrue(name.waitForExistence(timeout: 3))
-        name.tap()
-        requireOnScreenKeyboard(app, "details")
-        app.typeText(Sample.name)
-        XCTAssertEqual(name.value as? String, Sample.name)
+        enterName(app, "stay")
 
-        XCTAssertTrue(waitForText(app, Words.noAnswer, timeout: 8))
-        XCTAssertTrue(waitForText(app, Words.otherHeading, timeout: 3))
+        moveClock(by: Self.ringWait, in: app, leadsTo: .text(Words.noAnswer, in: app))
+        waitForText(app, Words.otherHeading)
         XCTAssertTrue(app.staticTexts[Words.otherWords].exists)
-        XCTAssertEqual(app.textFields[Fields.name].value as? String, Sample.name)
+        waitFor(.value(of: name, is: Sample.name), in: app, "No answer should keep the name")
 
-        let again = app.buttons[Words.ringAgain]
-        XCTAssertTrue(again.waitForExistence(timeout: 3))
-        XCTAssertTrue(again.isHittable, "Ring again should stay reachable")
-        again.tap()
-        XCTAssertTrue(waitForText(app, Words.ringingTitle, timeout: 3))
-        XCTAssertEqual(app.textFields[Fields.name].value as? String, Sample.name)
+        press(app.buttons[Words.ringAgain], in: app, leadsTo: .text(Words.ringingTitle, in: app))
+        waitFor(.value(of: name, is: Sample.name), in: app, "Ring again should keep the name")
 
-        XCTAssertTrue(waitForText(app, Words.noAnswer, timeout: 8))
-        app.buttons[Words.chooseAnother].tap()
-        XCTAssertTrue(waitForText(app, Words.firstTitle, timeout: 3))
-        XCTAssertFalse(app.textFields[Fields.name].exists)
+        moveClock(by: Self.ringWait, in: app, leadsTo: .text(Words.noAnswer, in: app))
+        press(app.buttons[Words.chooseAnother], in: app, leadsTo: .text(Words.firstTitle, in: app))
+        XCTAssertFalse(name.exists)
 
-        app.buttons[Cards.ringMarlow].tap()
-        XCTAssertTrue(waitForText(app, Words.ringingHeading, timeout: 3))
-        let fresh = app.textFields[Fields.name]
-        XCTAssertTrue(fresh.waitForExistence(timeout: 3))
-        XCTAssertNotEqual(fresh.value as? String, Sample.name, "Choose another should clear unsent details")
+        openRingingForm(app, suffix: "stay again")
+        waitFor(.shows(name, "the name field"), in: app)
+        XCTAssertNotEqual(name.value as? String, Sample.name, "Choose another should clear unsent details")
     }
 
     func testCancelClearsUnsentDetails() {
         let app = launch(Arguments.detailsOpen)
         openRingingForm(app, suffix: "cancel")
         let name = app.textFields[Fields.name]
-        XCTAssertTrue(name.waitForExistence(timeout: 3))
-        name.tap()
-        requireOnScreenKeyboard(app, "details")
-        app.typeText(Sample.name)
-        app.buttons[Words.cancel].tap()
-        XCTAssertTrue(waitForText(app, Words.firstTitle, timeout: 3))
-        XCTAssertFalse(app.textFields[Fields.name].exists)
+        enterName(app, "cancel")
+        press(app.buttons[Words.cancel], in: app, leadsTo: .text(Words.firstTitle, in: app))
+        XCTAssertFalse(name.exists)
 
-        app.buttons[Cards.ringMarlow].tap()
-        XCTAssertTrue(waitForText(app, Words.ringingHeading, timeout: 3))
-        let fresh = app.textFields[Fields.name]
-        XCTAssertTrue(fresh.waitForExistence(timeout: 3))
-        XCTAssertNotEqual(fresh.value as? String, Sample.name, "Cancel should clear unsent details")
+        openRingingForm(app, suffix: "after cancel")
+        waitFor(.shows(name, "the name field"), in: app)
+        XCTAssertNotEqual(name.value as? String, Sample.name, "Cancel should clear unsent details")
     }
 
     func testBellProblemShowsTheDetailsForm() {
         let app = launch(Arguments.detailsBellFailed)
-        XCTAssertTrue(waitForText(app, Words.firstTitle))
-        app.buttons[Cards.ringMarlow].tap()
-        XCTAssertTrue(waitForText(app, Words.bellProblem, timeout: 5))
-        XCTAssertTrue(waitForText(app, Words.otherHeading, timeout: 3))
+        ringMarlow(app, leadsTo: Words.bellProblem, "bell problem")
+        waitForText(app, Words.otherHeading)
         XCTAssertTrue(app.staticTexts[Words.otherWords].exists)
-        XCTAssertTrue(app.textFields[Fields.name].waitForExistence(timeout: 3))
-        requireOnScreenKeyboard(app, "bell-problem details")
+        waitFor(.typing(in: app.textFields[Fields.name], app), in: app, "bell-problem details should open the keyboard")
         XCTAssertTrue(app.buttons[Words.ringAgain].exists)
         XCTAssertTrue(app.buttons[Words.chooseAnother].exists)
         XCTAssertGreaterThanOrEqual(app.buttons[Words.ringAgain].frame.height, 63.5)
@@ -464,42 +288,37 @@ final class DetailsUITests: XCTestCase {
     func testSlowConnectionStillReportsSent() {
         let app = launch(Arguments.detailsSenderSlow)
         openRingingForm(app, suffix: "slow")
-        fillNameAndSend(app, suffix: "slow")
-        XCTAssertTrue(waitForText(app, Words.sent, timeout: 8))
-        waitForKeyboardToHide(app)
+        fillNameAndSend(app, leadsTo: Words.sent, suffix: "slow")
+        waitFor(.noKeyboard(in: app), in: app, "slow")
         XCTAssertTrue(app.staticTexts[Words.ringingTitle].exists)
         XCTAssertFalse(app.textFields[Fields.name].exists)
     }
 
     func testClosedCardsDoNothingWhenConnectedWithoutDetails() {
         let closedApp = launch(
-            ["--samples", "--answer", "waiting", "--time", "2026-01-04T06:00:00Z", "--wait", "60"]
+            ["--samples", "--answer", "waiting", "--time", "2026-01-04T06:00:00Z"]
         )
-        XCTAssertTrue(waitForText(closedApp, Words.closed))
+        waitForText(closedApp, Words.closed)
         XCTAssertFalse(closedApp.buttons[Cards.closedMarlow].exists)
         XCTAssertFalse(closedApp.buttons[Cards.leaveMarlow].exists)
         let card = element(closedApp, label: Cards.closedMarlow)
-        XCTAssertTrue(card.exists)
+        XCTAssertTrue(standsStill(card))
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertFalse(closedApp.staticTexts[Words.afterHoursTitle].waitForExistence(timeout: Limit.absence))
         XCTAssertTrue(closedApp.staticTexts[Words.closed].exists)
-        XCTAssertFalse(closedApp.staticTexts[Words.afterHoursTitle].exists)
     }
 
     func testAfterHoursDetailsOpenPrivacyBackAndClear() {
         let app = launch(Arguments.detailsClosed)
-        XCTAssertTrue(waitForText(app, Words.closed))
-        let card = app.buttons[Cards.leaveMarlow]
-        XCTAssertTrue(card.exists)
-        XCTAssertTrue(card.isEnabled, "connected details cards should open after hours")
-        card.tap()
-        XCTAssertTrue(waitForText(app, Words.afterHoursTitle, timeout: 3))
+        waitForText(app, Words.closed)
+        XCTAssertTrue(app.buttons[Cards.leaveMarlow].isEnabled, "connected details cards should open after hours")
+        openAfterHours(app, "after hours")
         XCTAssertTrue(app.buttons[Words.back].exists)
 
         let name = app.textFields[Fields.name]
         let phone = app.textFields[Fields.phone]
         let email = app.textFields[Fields.email]
-        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        waitFor(.shows(name, "the name field"), in: app)
         XCTAssertTrue(phone.exists)
         XCTAssertTrue(email.exists)
         XCTAssertGreaterThanOrEqual(name.frame.height, 63.5)
@@ -507,72 +326,61 @@ final class DetailsUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(email.frame.height, 63.5)
 
         let message = element(app, label: Fields.message)
-        XCTAssertTrue(message.waitForExistence(timeout: 3), "after hours should show the message field")
-        XCTAssertTrue(scrollFormUntilHittable(app, message))
+        waitFor(.shows(message, "the message field"), in: app, "after hours")
+        reach(message, in: app, "message")
         XCTAssertGreaterThanOrEqual(message.frame.height, 63.5)
 
         let privacy = app.buttons[Words.privacy]
-        XCTAssertTrue(privacy.waitForExistence(timeout: 3))
-        XCTAssertTrue(scrollFormUntilHittable(app, privacy))
+        reach(privacy, in: app, "privacy")
         XCTAssertGreaterThanOrEqual(privacy.frame.height, 63.5)
-        privacy.tap()
-        XCTAssertTrue(waitForText(app, Words.privacy, timeout: 3))
-        XCTAssertTrue(
-            app.staticTexts.containing(
-                NSPredicate(format: "label CONTAINS[c] %@", "Your details go only to the company")
-            ).firstMatch.waitForExistence(timeout: 3)
-        )
-        app.buttons[Words.close].tap()
+        press(privacy, in: app, scrolling: true, leadsTo: .text(Words.privacy, in: app))
+        let privacyWords = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS[c] %@", "Your details go only to the company")
+        ).firstMatch
+        waitFor(.shows(privacyWords, "the privacy text"), in: app)
+        press(app.buttons[Words.close], in: app, leadsTo: .gone(privacyWords, "the privacy text"))
 
-        XCTAssertTrue(scrollFormUntilHittable(app, name, up: false))
-        name.tap()
-        requireOnScreenKeyboard(app, "details")
-        app.typeText(Sample.name)
-        app.buttons[Words.back].tap()
-        XCTAssertTrue(waitForText(app, Words.closed, timeout: 3))
+        enterName(app, "after privacy")
+        press(app.buttons[Words.back], in: app, leadsTo: .text(Words.closed, in: app))
         XCTAssertFalse(app.staticTexts[Words.afterHoursTitle].exists)
 
-        app.buttons[Cards.leaveMarlow].tap()
-        XCTAssertTrue(waitForText(app, Words.afterHoursTitle, timeout: 3))
-        let fresh = app.textFields[Fields.name]
-        XCTAssertTrue(fresh.waitForExistence(timeout: 3))
-        XCTAssertNotEqual(fresh.value as? String, Sample.name, "Back should clear unsent details")
+        openAfterHours(app, "after Back")
+        waitFor(.shows(name, "the name field"), in: app)
+        XCTAssertNotEqual(name.value as? String, Sample.name, "Back should clear unsent details")
     }
 
     func testAfterHoursCanSend() {
         let app = launch(Arguments.detailsClosed)
-        XCTAssertTrue(waitForText(app, Words.closed))
-        app.buttons[Cards.leaveMarlow].tap()
-        XCTAssertTrue(waitForText(app, Words.afterHoursTitle, timeout: 3))
-        requireOnScreenKeyboard(app, "after-hours details")
-        fillNameAndSend(app, suffix: "after-hours-send")
-        XCTAssertTrue(waitForText(app, Words.sent, timeout: 5))
-        waitForKeyboardToHide(app)
-        XCTAssertFalse(app.textFields[Fields.name].exists)
-        app.buttons[Words.back].tap()
-        XCTAssertTrue(waitForText(app, Words.closed, timeout: 3))
+        openAfterHours(app, "after-hours-send")
+        let name = app.textFields[Fields.name]
+        waitFor(.typing(in: name, app), in: app, "after-hours details should open the keyboard")
+        fillNameAndSend(app, leadsTo: Words.sent, suffix: "after-hours-send")
+        waitFor(.noKeyboard(in: app), in: app)
+        XCTAssertFalse(name.exists)
+        press(app.buttons[Words.back], in: app, leadsTo: .text(Words.closed, in: app))
     }
 
     func testAfterHoursNextAndDoneFollowShownFieldOrder() {
         let app = launch(Arguments.detailsClosed)
-        XCTAssertTrue(waitForText(app, Words.closed))
-        app.buttons[Cards.leaveMarlow].tap()
-        XCTAssertTrue(waitForText(app, Words.afterHoursTitle, timeout: 3))
-        requireOnScreenKeyboard(app, "details")
+        openAfterHours(app, "field order")
 
-        app.typeText("Alex Reed")
-        app.buttons["keyboardNext"].tap()
-        app.typeText("0210000000")
-        app.buttons["keyboardNext"].tap()
-        app.typeText("alex@example.com")
-        app.buttons["keyboardNext"].tap()
-        app.typeText("Here to visit")
-        XCTAssertEqual(app.textFields[Fields.name].value as? String, "Alex Reed")
-        XCTAssertEqual(app.textFields[Fields.phone].value as? String, "0210000000")
-        XCTAssertEqual(app.textFields[Fields.email].value as? String, "alex@example.com")
-        app.buttons["keyboardDone"].tap()
-        waitForKeyboardToHide(app)
-        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        let next = app.buttons["keyboardNext"]
+        let name = app.textFields[Fields.name]
+        let phone = app.textFields[Fields.phone]
+        let email = app.textFields[Fields.email]
+        let message = element(app, label: Fields.message)
+        typeAtCursor("Alex Reed", into: name, in: app, "name")
+        press(next, in: app, leadsTo: .typing(in: phone, app), "Next after name")
+        typeAtCursor("0210000000", into: phone, in: app, "phone")
+        press(next, in: app, leadsTo: .typing(in: email, app), "Next after phone")
+        typeAtCursor("alex@example.com", into: email, in: app, "email")
+        press(next, in: app, leadsTo: .typing(in: message, app), "Next after email")
+        typeAtCursor("Here to visit", into: message, in: app, "message")
+
+        waitFor(.value(of: name, is: "Alex Reed"), in: app, "name at the end")
+        waitFor(.value(of: phone, is: "0210000000"), in: app, "phone at the end")
+        waitFor(.value(of: email, is: "alex@example.com"), in: app, "email at the end")
+        press(app.buttons["keyboardDone"], in: app, leadsTo: .noKeyboard(in: app))
     }
 
     // MARK: Screenshots
@@ -607,18 +415,16 @@ final class DetailsUITests: XCTestCase {
             let message = app.staticTexts[Words.ringingMessage]
             let heading = app.staticTexts[Words.ringingHeading]
             let field = app.textFields[Fields.name]
-            XCTAssertTrue(field.waitForExistence(timeout: 3))
+            waitFor(.shows(field, "the name field"), in: app)
             if landscape {
                 XCTAssertLessThanOrEqual(title.frame.maxX, heading.frame.minX + 1)
             } else {
                 XCTAssertLessThanOrEqual(title.frame.maxY, heading.frame.minY + 1)
             }
 
-            field.tap()
+            enterName(app, "details-keyboard-\(suffix)")
             let keyboardElement = app.keyboards.firstMatch
-            requireOnScreenKeyboard(app, "details-keyboard-\(suffix)")
-            app.typeText(Sample.name)
-            Thread.sleep(forTimeInterval: 0.3)
+            XCTAssertTrue(standsStill(field), "details-keyboard-\(suffix): the form did not stand still")
 
             let window = app.windows.firstMatch.frame
             let keyboard = keyboardElement.frame
@@ -666,10 +472,10 @@ final class DetailsUITests: XCTestCase {
                 "details-keyboard-\(suffix): the visible name label row above the field is inside the window"
             )
             XCTAssertEqual(field.label, Fields.name, "details-keyboard-\(suffix): name field label is missing")
-            XCTAssertEqual(field.value as? String, Sample.name)
+            XCTAssertEqual(field.value as? String, Sample.name, "details-keyboard-\(suffix): name field")
 
             attachScreenshot(app, named: "details-keyboard-field-\(suffix)")
-            XCTAssertTrue(scrollFormUntilHittable(app, send), "details-keyboard-\(suffix): Send is not reachable with the keyboard open")
+            reach(send, in: app, "details-keyboard-\(suffix): Send with the keyboard open")
             assertAboveKeyboard(
                 send,
                 keyboard: keyboardElement.frame,
@@ -693,22 +499,19 @@ final class DetailsUITests: XCTestCase {
         captureAfterSend(
             "details-could-not-save",
             arguments: Arguments.detailsQueueFull,
-            status: Words.couldNotSave,
-            timeout: 10
+            status: Words.couldNotSave
         )
     }
 
     func testScreenshotNoAnswerDetails() {
         for (suffix, orientation, _) in photoOrientations {
-            let app = launch(Arguments.detailsShortWait, orientation: orientation)
-            XCTAssertTrue(waitForText(app, Words.firstTitle))
-            app.buttons[Cards.ringMarlow].tap()
-            XCTAssertTrue(waitForText(app, Words.ringingTitle, timeout: 3))
-            XCTAssertTrue(waitForText(app, Words.noAnswer, timeout: 8))
-            XCTAssertTrue(waitForText(app, Words.otherHeading, timeout: 3))
+            let app = launch(Arguments.detailsOpen, orientation: orientation)
+            ringMarlow(app, suffix)
+            moveClock(by: Self.ringWait, in: app, leadsTo: .text(Words.noAnswer, in: app))
+            waitForText(app, Words.otherHeading)
             XCTAssertTrue(app.staticTexts[Words.otherWords].exists)
             XCTAssertTrue(app.textFields[Fields.name].exists)
-            requireOnScreenKeyboard(app, "no-answer details")
+            waitFor(.keyboard(in: app), in: app, "no-answer details should open the keyboard")
             XCTAssertTrue(app.buttons[Words.ringAgain].exists)
             XCTAssertTrue(app.buttons[Words.chooseAnother].exists)
             attachScreenshot(app, named: "no-answer-details-\(suffix)")
@@ -717,16 +520,19 @@ final class DetailsUITests: XCTestCase {
     }
 
     func testScreenshotDetailsAfterHours() {
-        for (suffix, orientation, _) in photoOrientations {
+        for (suffix, orientation, landscape) in photoOrientations {
             let app = launch(Arguments.detailsClosed, orientation: orientation)
-            XCTAssertTrue(waitForText(app, Words.closed))
-            let card = app.buttons[Cards.leaveMarlow]
-            XCTAssertTrue(card.waitForExistence(timeout: 3))
-            XCTAssertTrue(card.isEnabled)
-            card.tap()
-            XCTAssertTrue(waitForText(app, Words.afterHoursTitle, timeout: 3))
+            openAfterHours(app, suffix)
             XCTAssertTrue(app.textFields[Fields.name].exists)
-            requireOnScreenKeyboard(app, "after-hours details")
+            waitFor(.typing(in: app.textFields[Fields.name], app), in: app, "after-hours details should open the keyboard")
+            let title = app.staticTexts[Words.afterHoursTitle]
+            let field = app.textFields[Fields.name]
+            XCTAssertEqual(app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height, landscape)
+            if landscape {
+                XCTAssertLessThanOrEqual(title.frame.maxX, field.frame.minX + 1, "sideways after-hours form should sit beside its title")
+            } else {
+                XCTAssertLessThanOrEqual(title.frame.maxY, field.frame.minY + 1, "upright after-hours form should sit below its title")
+            }
             XCTAssertTrue(app.buttons[Words.privacy].exists)
             XCTAssertTrue(app.buttons[Words.back].exists)
             attachScreenshot(app, named: "details-after-hours-\(suffix)")
@@ -737,9 +543,7 @@ final class DetailsUITests: XCTestCase {
     func testScreenshotRingingWithoutDetails() {
         for (suffix, orientation, _) in photoOrientations {
             let app = launch(Arguments.connectedNoDetails, orientation: orientation)
-            XCTAssertTrue(waitForText(app, Words.firstTitle))
-            app.buttons[Cards.ringMarlow].tap()
-            XCTAssertTrue(waitForText(app, Words.ringingTitle, timeout: 3))
+            ringMarlow(app, suffix)
             XCTAssertTrue(app.staticTexts[Words.ringingMessage].exists)
             XCTAssertFalse(app.staticTexts[Words.ringingHeading].exists)
             XCTAssertFalse(app.staticTexts[Words.otherHeading].exists)

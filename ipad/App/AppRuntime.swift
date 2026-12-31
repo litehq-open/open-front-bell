@@ -19,6 +19,8 @@ struct AppLaunch: Sendable {
     var finderMode: SetupFinderMode?
     var setupCompanyCount: Int?
     var fixedTime: Date?
+    /// A clock the interface tests move themselves. Nil means the real time.
+    var heldTime: (any TimeSource)?
     var connectTransport: (any HTTPTransport)?
     var seedConnected = false
     var connectedTransport: (any HTTPTransport)?
@@ -49,6 +51,7 @@ final class AppRuntime {
     @ObservationIgnored let pin: DoorPIN
     @ObservationIgnored private let launch: AppLaunch
     var noAnimations: Bool { launch.noAnimations }
+    private var clock: any TimeSource { launch.heldTime ?? SystemTime() }
     @ObservationIgnored private var started = false
     @ObservationIgnored private(set) var ringer: TapoRinger?
     @ObservationIgnored private var prepareTask: Task<Void, Never>?
@@ -85,7 +88,7 @@ final class AppRuntime {
         self.store = store
         self.ringLengthStore = ringLengthStore ?? RingLengthStore(directory: store.fileURL.deletingLastPathComponent())
         self.keyStorage = storage
-        self.pin = pin ?? DoorPIN(keyStorage: storage)
+        self.pin = pin ?? DoorPIN(keyStorage: storage, time: launch.heldTime ?? SystemTime())
         self.deviceLink = DeviceLink(keyStorage: storage, transport: launch.connectTransport ?? URLSessionTransport())
     }
 
@@ -255,6 +258,7 @@ final class AppRuntime {
             mode: connectedClient == nil ? .onItsOwn : .connected,
             findBells: findBells,
             testBell: testBell,
+            time: clock,
             ringLengthStore: ringLengthStore
         )
         await flow.refreshWait()
@@ -271,6 +275,7 @@ final class AppRuntime {
         let refreshSequence = connectionLifecycle.settingsRefreshSequence
         flow.close()
         settingsFlow = nil
+        await flow.waitForEdits()
         let settings = await connectedSettings?.settings
         guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else { return }
         if connectedClient != nil, let settings {
@@ -349,13 +354,13 @@ final class AppRuntime {
         }
         let time: any TimeSource
         #if DEBUG
-        if let fixedTime = launch.fixedTime {
+        if launch.heldTime == nil, let fixedTime = launch.fixedTime {
             time = ScaledTime(start: fixedTime, scale: 1)
         } else {
-            time = SystemTime()
+            time = clock
         }
         #else
-        time = SystemTime()
+        time = clock
         #endif
         let configuration = AppConfiguration(
             settings: settings,
@@ -418,7 +423,7 @@ final class AppRuntime {
         let storedRingSeconds = await ringLengthStore.seconds(migrating: (await store.setup)?.ringSeconds)
         let ringSeconds = preferredRingSeconds ?? storedRingSeconds
         let localSetup = OwnSetup.connected(from: remote, ringSeconds: ringSeconds)
-        let time = SystemTime()
+        let time = clock
         let bell: any BellRinging
         if let account = try? TapoAccount.load(from: keyStorage) {
             let finder = BellFinder(account: account, keyStorage: keyStorage)
@@ -449,7 +454,7 @@ final class AppRuntime {
             // The visitor model receives a new snapshot when settings refresh; current session is left intact while ringing.
             if visitorModel?.settings != settings {
                 let bell = (visitorModel == nil ? nil : ringer) as (any BellRinging)? ?? UnavailableBellRinger()
-                showVisitor(model: AppModel(configuration: AppConfiguration(settings: settings, bell: bell, system: client, details: connectedDetails, time: SystemTime(), waitSeconds: settings.waitSeconds ?? 45)), prepareBells: false)
+                showVisitor(model: AppModel(configuration: AppConfiguration(settings: settings, bell: bell, system: client, details: connectedDetails, time: clock, waitSeconds: settings.waitSeconds ?? 45)), prepareBells: false)
             }
         }
         guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: sequence),

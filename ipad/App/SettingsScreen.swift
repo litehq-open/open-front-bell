@@ -184,8 +184,8 @@ struct SettingsScreen: View {
                         Text("Visitors see it when nobody answers. Use the business number, not a person's.").lookFont(.small)
                         Button("Add company") {
                             focused = nil
-                            let result = SetupEditing.addCompany(id: UUID().uuidString.lowercased(), name: addCompanyName, whereToFind: addCompanyWhere, phone: addCompanyPhone, to: flow.setup)
-                            Task { localMessage = await flow.edit(result); if localMessage == nil { addCompanyName = ""; addCompanyWhere = ""; addCompanyPhone = "" } }
+                            let name = addCompanyName, whereToFind = addCompanyWhere, phone = addCompanyPhone
+                            Task { localMessage = await flow.edit(SetupEditing.addCompany(id: UUID().uuidString.lowercased(), name: name, whereToFind: whereToFind, phone: phone, to: flow.setup)); if localMessage == nil { addCompanyName = ""; addCompanyWhere = ""; addCompanyPhone = "" } }
                         }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                         if let outcome = flow.lastTestOutcome { Text(outcome == .rang ? "It rang." : "The bell did not ring.").lookFont(.small) }
                     }.disabled(flow.mode.isReadOnly(.companies))
@@ -208,10 +208,10 @@ struct SettingsScreen: View {
                         .accessibilityLabel("How long the bell rings")
                     }
                     section("Opening hours and closed dates") {
-                        ForEach(Array(flow.setup.hours.enumerated()), id: \.offset) { index, hours in
+                        ForEach(Array(flow.setup.hours.enumerated()), id: \.offset) { _, hours in
                             HStack {
                                 Text("\(weekdayName(hours.day)) \(displayTime(hours.from)) to \(displayTime(hours.to))").lookFont(.body)
-                                Button("Remove") { Task { localMessage = await flow.edit(SetupEditing.removeHours(at: index, from: flow.setup)) } }
+                                Button("Remove") { Task { localMessage = await flow.edit(SetupEditing.removeHours(at: flow.setup.hours.firstIndex(of: hours) ?? -1, from: flow.setup)) } }
                             }
                         }
                         VStack(alignment: .leading, spacing: Look.fieldGroupSpacing) {

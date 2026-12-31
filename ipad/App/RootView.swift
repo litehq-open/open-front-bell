@@ -119,6 +119,7 @@ struct VisitorRoot: View {
                             theme: model.theme,
                             time: Formatting.timeString(model.now, timeZone: zone),
                             hoursLine: model.bellHoursLine,
+                            clock: model.time,
                             showsFooter: !model.showsDetails,
                             onRing: { company in
                                 model.ring(company)
@@ -186,7 +187,6 @@ struct VisitorRoot: View {
             model.sessionStateDidChange()
         }
         .background(Look.background.ignoresSafeArea())
-        // Our own time stands in the header. Set-up and settings keep the iPad's status bar.
         .statusBarHidden(true)
     }
 }

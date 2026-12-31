@@ -25,6 +25,8 @@ public final class SettingsFlow {
     private let keyStorage: any KeyStorage
     private let time: any TimeSource
     private var lastTouch: Date
+    @ObservationIgnored private var isEditing = false
+    @ObservationIgnored private var waitingEdits: [CheckedContinuation<Void, Never>] = []
     public private(set) var isClosed = false
 
     public var hasBellAccount: Bool { savedBellAccount }
@@ -150,6 +152,29 @@ public final class SettingsFlow {
 
     @discardableResult public func edit(_ change: (inout OwnSetup) -> Void) async -> Bool {
         guard mode.canEdit(.look), gate == .open else { return false }
+        await beginEdit()
+        defer { endEdit() }
+        return await save(change)
+    }
+
+    /// Returns once every edit that was already made is saved or refused.
+    public func waitForEdits() async {
+        await beginEdit()
+        endEdit()
+    }
+
+    // One edit at a time, in the order they were made. Each starts from what the edit
+    // before it saved, so a quick second edit never puts back the older set-up.
+    private func beginEdit() async {
+        guard isEditing else { isEditing = true; return }
+        await withCheckedContinuation { waitingEdits.append($0) }
+    }
+
+    private func endEdit() {
+        if waitingEdits.isEmpty { isEditing = false } else { waitingEdits.removeFirst().resume() }
+    }
+
+    private func save(_ change: (inout OwnSetup) -> Void) async -> Bool {
         var candidate = setup; change(&candidate)
         guard candidate.isValid else { message = "Your changes could not be saved. Try again."; return false }
         do { try await store.save(candidate); setup = candidate; message = nil; return true }
@@ -163,6 +188,8 @@ public final class SettingsFlow {
             message = "Your changes could not be saved. Try again."
             return false
         }
+        await beginEdit()
+        defer { endEdit() }
         var candidate = setup
         candidate.ringSeconds = seconds
         guard candidate.isValid else { message = "Your changes could not be saved. Try again."; return false }
@@ -170,11 +197,16 @@ public final class SettingsFlow {
         catch { message = "Your changes could not be saved. Try again."; return false }
     }
 
-    public func edit(_ result: SetupEditResult) async -> String? {
-        switch result {
+    /// Works out `result` only when it is this edit's turn, so `flow.setup` inside it
+    /// already holds the edits made before it.
+    public func edit(_ result: @autoclosure () -> SetupEditResult) async -> String? {
+        let mayEdit = mode.canEdit(.look) && gate == .open
+        await beginEdit()
+        defer { endEdit() }
+        switch result() {
         case .refused(let problem): return problem.message
         case .done(let candidate):
-            guard await edit({ $0 = candidate }) else { return "Your changes could not be saved. Try again." }
+            guard mayEdit, await save({ $0 = candidate }) else { return "Your changes could not be saved. Try again." }
             return nil
         }
     }
