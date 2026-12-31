@@ -10,6 +10,8 @@ public protocol BellRinging: Sendable {
 public protocol ConnectedSystem: Sendable {
     func send(ring: RingMessage, id: UUID) async throws -> RingAnswer
     func answer(ringID: UUID) async throws -> RingAnswer
+    /// The visitor cancelled or chose another company. Safe to repeat.
+    func cancel(ringID: UUID) async throws
 }
 
 /// The time, replaceable in tests.

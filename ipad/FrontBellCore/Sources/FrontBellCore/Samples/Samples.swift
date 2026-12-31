@@ -157,5 +157,7 @@ public struct PretendSystem: ConnectedSystem, Sendable {
     public func answer(ringID: UUID) async throws -> RingAnswer {
         answer
     }
+
+    public func cancel(ringID: UUID) async throws {}
 }
 #endif

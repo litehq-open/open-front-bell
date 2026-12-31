@@ -1,6 +1,7 @@
 import Foundation
 
-/// Sends health and retries waiting visitor details on the same five-minute cadence.
+/// Asks for settings, sends health and retries waiting visitor details, in that
+/// order, on the same five-minute cadence.
 /// Call `tick` when the app becomes active; `run` sends once at start and then waits.
 public actor HealthScheduler {
     public static let interval: Duration = .seconds(300)
@@ -9,7 +10,9 @@ public actor HealthScheduler {
     private let outbox: DetailsOutbox
     private let time: any TimeSource
     private let appVersion: String
+    private let refreshSettings: @Sendable () async throws -> Void
     private let bells: @Sendable () async -> [BellHealth]
+    private let finished: @Sendable () async -> Void
     private var tickTask: Task<Void, Never>?
     private var tickRequestedAgain = false
 
@@ -18,8 +21,12 @@ public actor HealthScheduler {
         outbox: DetailsOutbox,
         time: any TimeSource = SystemTime(),
         appVersion: String,
-        bells: @escaping @Sendable () async -> [BellHealth]
+        refreshSettings: @escaping @Sendable () async throws -> Void = {},
+        bells: @escaping @Sendable () async -> [BellHealth],
+        finished: @escaping @Sendable () async -> Void = {}
     ) {
+        self.refreshSettings = refreshSettings
+        self.finished = finished
         self.client = client
         self.outbox = outbox
         self.time = time
@@ -48,10 +55,19 @@ public actor HealthScheduler {
     }
 
     private func performTick() async {
+        do { try await sendTick() } catch {}
+        await finished()
+    }
+
+    /// One failing part never stops the next, except when the key was switched off.
+    private func sendTick() async throws {
+        do { try await refreshSettings() } catch SystemError.switchedOff { throw SystemError.switchedOff } catch {}
         let waiting = await outbox.waitingCount
         let savedBells = await bells()
-        try? await client.health(HealthMessage(appVersion: appVersion, waitingDetails: waiting, bells: savedBells))
-        _ = try? await outbox.flushOnce(using: client)
+        do {
+            try await client.health(HealthMessage(appVersion: appVersion, waitingDetails: waiting, bells: savedBells))
+        } catch SystemError.switchedOff { throw SystemError.switchedOff } catch {}
+        _ = try await outbox.flushOnce(using: client)
     }
 
     /// Turns one bell preparation result into the guide's reachable flag.
