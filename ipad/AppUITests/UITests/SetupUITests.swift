@@ -283,6 +283,36 @@ final class SetupUITests: XCTestCase {
         press(app.alerts.buttons["Disconnect"], in: app, leadsTo: .text(Words.startTitle, in: app))
     }
 
+    func testCheckEverythingSaysTheFactsBehindThePINAndSettingsEndsWithTheVersion() {
+        let app = launch(["--connected-pretend"])
+        waitForText(app, Words.visitorTitle, "connected visitor screen")
+        XCTAssertFalse(app.buttons["Check everything"].exists)
+        holdLogo(in: app)
+        enterDoorPIN(app, Sample.pin, leadsTo: "Settings")
+
+        let version = app.staticTexts["settingsVersion"]
+        waitFor(.shows(version, "the Settings version"), in: app)
+        let versionWords = version.label
+        XCTAssertNotNil(
+            versionWords.range(of: #"^Version 1\.0 \(build [0-9]+\)$"#, options: .regularExpression), versionWords)
+
+        let checkEverything = app.buttons["Check everything"]
+        press(checkEverything, in: app, scrolling: true, leadsTo: .text("No bell: Harbour Legal", in: app))
+        XCTAssertTrue(app.staticTexts[versionWords].exists)
+        XCTAssertTrue(app.staticTexts["1 company"].exists)
+        XCTAssertTrue(app.staticTexts["A PIN is set"].exists)
+        XCTAssertTrue(app.staticTexts["No visitor details are waiting"].exists)
+        XCTAssertFalse(app.buttons["Ring a test"].exists)
+        let checkAgain = app.buttons["Check again"]
+        press(
+            app.buttons["Back"], in: app,
+            leadsTo: ScreenState(name: "the self-check closed and Settings is available") {
+                !checkAgain.exists && checkEverything.exists && checkEverything.isEnabled
+            }
+        )
+        app.terminate()
+    }
+
     func testStepOneTimeZoneIsThisiPadAndSearchable() {
         let app = launch(["--setup-reset"])
         openStepOne(app)
@@ -466,6 +496,25 @@ final class SetupUITests: XCTestCase {
         press(menu, in: app, scrolling: true, leadsTo: .shows(bell, "the menu entry Bell A"))
         press(bell, in: app, leadsTo: .enabled(test, "Test bell"))
         press(test, in: app, scrolling: true, leadsTo: .text("It rang.", in: app))
+
+        let checkEverything = app.buttons["Check everything"]
+        press(checkEverything, in: app, scrolling: true, leadsTo: .text("Every company has a bell", in: app))
+        XCTAssertTrue(app.staticTexts["1 company"].exists)
+        XCTAssertTrue(app.staticTexts["Bell id bell-a"].exists)
+        XCTAssertFalse(app.staticTexts["Ringing now."].exists, "A check must never ring")
+        let ringTest = app.buttons["Ring a test"]
+        let ringing = app.staticTexts["Ringing now."]
+        press(ringTest, in: app, scrolling: true, leadsTo: .shows(ringing, "Ringing now."))
+        press(app.buttons["Cancel"], in: app, leadsTo: .gone(ringing, "Ringing now."))
+        waitFor(.shows(ringTest, "Ring a test"), in: app)
+        XCTAssertFalse(ringing.exists)
+        let checkAgain = app.buttons["Check again"]
+        press(
+            app.buttons["Back"], in: app,
+            leadsTo: ScreenState(name: "the self-check closed and Settings is available") {
+                !checkAgain.exists && checkEverything.exists && checkEverything.isEnabled
+            }
+        )
         app.terminate()
     }
 
