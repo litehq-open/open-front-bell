@@ -26,7 +26,9 @@ struct SetupHoursPINView: View {
     var body: some View {
         SetupPage(
             title: Self.title,
-            subtitle: "Step 3 of 3"
+            subtitle: "Step 3 of 3",
+            keyboardButton: focused == nil ? nil : focused == .pin ? "Next" : "Done",
+            keyboardAction: { focused = focused == .pin ? .pinAgain : nil }
         ) {
             VStack(alignment: .leading, spacing: Look.sectionSpacing) {
                 if let missingBellMessage = flow.progress.missingBellMessage {
@@ -273,6 +275,8 @@ struct SetupHoursPINView: View {
                     SecureField("", text: $pinText)
                         .keyboardType(.numberPad)
                         .focused($focused, equals: .pin)
+                        .submitLabel(.next)
+                        .onSubmit { focused = .pinAgain }
                         .privacySensitive()
                         .accessibilityLabel("PIN (6 numbers)")
                 }
@@ -281,6 +285,8 @@ struct SetupHoursPINView: View {
                     SecureField("", text: $pinAgain)
                         .keyboardType(.numberPad)
                         .focused($focused, equals: .pinAgain)
+                        .submitLabel(.done)
+                        .onSubmit { focused = nil }
                         .privacySensitive()
                         .accessibilityLabel("Type the PIN again")
                 }

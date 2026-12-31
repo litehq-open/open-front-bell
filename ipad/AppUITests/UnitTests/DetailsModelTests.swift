@@ -299,13 +299,42 @@ struct DetailsModelTests {
         await waitForState(model, { $0 == .noAnswer(marlowLaw()) })
         await settle()
 
-        form.setTyping(true)
+        form.name = "A"
         clock.advance(by: 61)
         await settle()
         #expect(model.session?.state == .noAnswer(marlowLaw()))
 
-        form.setTyping(false)
+        clock.advance(by: 29)
+        await settle()
+        #expect(form.name == "A")
         clock.advance(by: 1)
+        await waitForState(model, { $0 == .idle })
+        #expect(model.session?.state == .idle)
+        model.sessionStateDidChange()
+        #expect(model.ringDetailsForm == nil)
+    }
+
+    @Test @MainActor func focusedEmptyFieldDoesNotHoldTheReturnToFirst() async {
+        let setup = makeModel(sender: RecordingSender(), waitSeconds: 10)
+        let model = setup.model
+        let clock = setup.clock
+        model.ring(marlowLaw())
+        guard let form = model.ringDetailsForm else {
+            Issue.record("expected a details form")
+            return
+        }
+        await settle()
+        form.setFocus(.name)
+        #expect(form.focusedField == .name)
+        #expect(!form.holdsAutoReturn)
+
+        clock.advance(by: 11)
+        await settle()
+        await waitForState(model, { $0 == .noAnswer(marlowLaw()) })
+        #expect(model.ringDetailsForm === form)
+        #expect(!form.holdsAutoReturn)
+        await settle()
+        clock.advance(by: 60)
         await waitForState(model, { $0 == .idle })
         #expect(model.session?.state == .idle)
         model.sessionStateDidChange()
@@ -508,7 +537,7 @@ struct DetailsModelTests {
         #expect(form.name.isEmpty)
     }
 
-    @Test @MainActor func afterHoursStaysWhileTyping() {
+    @Test @MainActor func afterHoursFocusedButEmptyClosesAfterNinetySeconds() {
         let setup = makeModel(closed: true, sender: RecordingSender())
         let model = setup.model
         let clock = setup.clock
@@ -517,15 +546,40 @@ struct DetailsModelTests {
             Issue.record("expected a details form")
             return
         }
-        form.setTyping(true)
-        clock.advance(by: 120)
+        form.setFocus(.name)
+        #expect(form.focusedField == .name)
+        #expect(!form.holdsAutoReturn)
+        #expect(model.afterHoursForm === form)
+        clock.advance(by: 89)
         model.checkAfterHoursIdle()
         #expect(model.afterHoursForm === form)
-
-        form.setTyping(false)
+        #expect(!form.holdsAutoReturn)
         clock.advance(by: 1)
         model.checkAfterHoursIdle()
         #expect(model.afterHoursForm == nil)
+    }
+
+    @Test @MainActor func afterHoursCharacterRestartsNinetySecondsAndWipesAtTheEnd() {
+        let setup = makeModel(closed: true, sender: RecordingSender())
+        let model = setup.model
+        let clock = setup.clock
+        model.openAfterHours(marlowLaw())
+        guard let form = model.afterHoursForm else {
+            Issue.record("expected a details form")
+            return
+        }
+        form.name = "A"
+        clock.advance(by: 60)
+        model.checkAfterHoursIdle()
+        form.name = "Alex"
+        clock.advance(by: 89)
+        model.checkAfterHoursIdle()
+        #expect(model.afterHoursForm === form)
+        #expect(form.name == "Alex")
+        clock.advance(by: 1)
+        model.checkAfterHoursIdle()
+        #expect(model.afterHoursForm == nil)
+        #expect(form.name.isEmpty)
     }
 
     @Test @MainActor func afterHoursTimerClosesOnItsOwn() async {

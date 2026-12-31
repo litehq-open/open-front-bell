@@ -5,6 +5,8 @@ import FrontBellCore
 struct SetupPage<Content: View, Footer: View>: View {
     let title: String
     let subtitle: String?
+    let keyboardButton: String?
+    let keyboardAction: () -> Void
     @ViewBuilder let content: Content
     @ViewBuilder let footer: Footer
 
@@ -13,11 +15,15 @@ struct SetupPage<Content: View, Footer: View>: View {
     init(
         title: String,
         subtitle: String? = nil,
+        keyboardButton: String? = nil,
+        keyboardAction: @escaping () -> Void = {},
         @ViewBuilder content: () -> Content,
         @ViewBuilder footer: () -> Footer
     ) {
         self.title = title
         self.subtitle = subtitle
+        self.keyboardButton = keyboardButton
+        self.keyboardAction = keyboardAction
         self.content = content()
         self.footer = footer()
     }
@@ -53,11 +59,16 @@ struct SetupPage<Content: View, Footer: View>: View {
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                footer
-                    .padding(.horizontal, horizontalPadding)
-                    .padding(.vertical, Look.noticeVerticalPadding)
-                    .frame(maxWidth: .infinity)
-                    .background(Look.background)
+                VStack(spacing: 0) {
+                    if let keyboardButton {
+                        KeyboardNavigationBar(title: keyboardButton, action: keyboardAction)
+                    }
+                    footer
+                        .padding(.horizontal, horizontalPadding)
+                        .padding(.vertical, Look.noticeVerticalPadding)
+                        .frame(maxWidth: .infinity)
+                        .background(Look.background)
+                }
             }
         }
         .background(
@@ -72,6 +83,23 @@ struct SetupPage<Content: View, Footer: View>: View {
             }
         }
         .background(Look.background.ignoresSafeArea())
+    }
+}
+
+struct KeyboardNavigationBar: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        HStack {
+            Spacer()
+            Button(title, action: action)
+                .accessibilityIdentifier(title == "Next" ? "keyboardNext" : "keyboardDone")
+        }
+        .padding(.horizontal, Look.cardsPadding)
+        .padding(.vertical, Look.noticeVerticalPadding)
+        .frame(maxWidth: .infinity)
+        .background(Look.background)
     }
 }
 
