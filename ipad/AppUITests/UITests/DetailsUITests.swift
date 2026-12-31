@@ -379,7 +379,80 @@ final class DetailsUITests: XCTestCase {
         press(app.buttons["keyboardDone"], in: app, leadsTo: .noKeyboard(in: app))
     }
 
+    func testPhoneFieldNextBarStandsAboveFullKeyboard() {
+        for (suffix, orientation, landscape) in photoOrientations {
+            let app = launch(Arguments.detailsClosed, orientation: orientation)
+            openAfterHours(app, "phone keyboard \(suffix)")
+            let phone = app.textFields[Fields.phone]
+            typeAtCursor("0210000000", into: phone, in: app, "phone keyboard \(suffix)")
+
+            let keyboard = app.keyboards.firstMatch
+            let next = app.buttons["keyboardNext"]
+            waitFor(.keyboard(in: app), in: app, "phone keyboard \(suffix)")
+            XCTAssertTrue(standsStill(next), "phone keyboard \(suffix): Next bar did not settle")
+
+            let windowFrame = app.windows.firstMatch.frame
+            let keyboardFrame = keyboard.frame
+            let nextFrame = next.frame
+            XCTAssertEqual(windowFrame.width > windowFrame.height, landscape, "phone keyboard \(suffix): orientation")
+            XCTAssertGreaterThan(
+                keyboardFrame.height,
+                windowFrame.height * 0.25,
+                "phone keyboard \(suffix): expected a full keyboard, not a floating number pad"
+            )
+            XCTAssertGreaterThan(
+                keyboardFrame.width,
+                windowFrame.width * 0.8,
+                "phone keyboard \(suffix): keyboard should span most of the window"
+            )
+            XCTAssertLessThanOrEqual(
+                nextFrame.maxY,
+                keyboardFrame.minY + 1,
+                "phone keyboard \(suffix): Next bar is below the keyboard"
+            )
+            XCTAssertLessThanOrEqual(
+                keyboardFrame.minY - nextFrame.maxY,
+                72,
+                "phone keyboard \(suffix): Next bar is in the bottom-right corner, not above the keyboard"
+            )
+            XCTAssertGreaterThanOrEqual(nextFrame.minX, windowFrame.minX, "phone keyboard \(suffix): Next is offscreen")
+            XCTAssertLessThanOrEqual(nextFrame.maxX, windowFrame.maxX, "phone keyboard \(suffix): Next is offscreen")
+            app.terminate()
+        }
+    }
+
     // MARK: Screenshots
+
+    func testScreenshotPhoneFieldInUse() {
+        for (suffix, orientation, landscape) in photoOrientations {
+            let app = launch(Arguments.detailsClosed, orientation: orientation)
+            openAfterHours(app, "phone-field-\(suffix)")
+            let phone = app.textFields[Fields.phone]
+            typeAtCursor("0210000000", into: phone, in: app, "phone-field-\(suffix)")
+
+            let keyboard = app.keyboards.firstMatch
+            let next = app.buttons["keyboardNext"]
+            waitFor(.keyboard(in: app), in: app, "phone-field-\(suffix)")
+            XCTAssertTrue(standsStill(next), "phone-field-\(suffix): Next bar did not settle")
+            XCTAssertEqual(
+                app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height,
+                landscape,
+                "phone-field-\(suffix): orientation"
+            )
+            XCTAssertGreaterThan(
+                keyboard.frame.height,
+                app.windows.firstMatch.frame.height * 0.25,
+                "phone-field-\(suffix): expected the full keyboard"
+            )
+            XCTAssertLessThanOrEqual(
+                next.frame.maxY,
+                keyboard.frame.minY + 1,
+                "phone-field-\(suffix): Next bar should be above the keyboard"
+            )
+            attachScreenshot(app, named: "phone-field-\(suffix)")
+            app.terminate()
+        }
+    }
 
     func testScreenshotRingingDetails() {
         for (suffix, orientation, landscape) in photoOrientations {
