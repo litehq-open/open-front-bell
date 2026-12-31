@@ -15,7 +15,7 @@ public final class DoorConnection {
     public private(set) var isUpdating = false
 
     /// Gets the last good settings after every tick, also when nothing changed.
-    @ObservationIgnored public var onSettings: ((DoorSettings) -> Void)?
+    @ObservationIgnored public var onSettings: (@MainActor (DoorSettings) -> Void)?
     @ObservationIgnored private let client: SystemClient
     @ObservationIgnored private let settings: SettingsStore
     @ObservationIgnored private let outbox: DetailsOutbox

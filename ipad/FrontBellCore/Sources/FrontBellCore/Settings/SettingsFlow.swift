@@ -27,7 +27,7 @@ public final class SettingsFlow {
     private var lastTouch: Date
     public private(set) var isClosed = false
     /// Called once the bells are found and their account is saved.
-    @ObservationIgnored public var onBellsFound: (() -> Void)?
+    @ObservationIgnored public var onBellsFound: (@MainActor () -> Void)?
 
     public var hasBellAccount: Bool { savedBellAccount }
 

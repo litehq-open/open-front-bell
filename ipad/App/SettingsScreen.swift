@@ -14,6 +14,7 @@ struct SettingsScreen: View {
     let onDone: () -> Void
     let onDisconnect: () -> Void
     let onConnect: () -> Void
+    var connection: DoorConnection? = nil
     @State private var pinText = ""
     @State private var name = ""
     @State private var welcome = ""
@@ -68,6 +69,7 @@ struct SettingsScreen: View {
                         .disabled(isWaiting)
                     Button("Cancel", action: onDone).buttonStyle(SetupSecondaryButtonStyle())
                 } else {
+                    if let connection { ConnectionBlock(connection: connection) }
                     section("Name and look") {
                         field("Building name", text: $name, focus: .buildingName)
                         SetupLabeledField("Color", focused: false) {
@@ -141,6 +143,9 @@ struct SettingsScreen: View {
                             Text(problem.message).lookFont(.small)
                             if let message = flow.bellAccountKeptMessage { Text(message).lookFont(.small) }
                         }
+                        if flow.mode == .connected { FoundBellsList(bells: flow.foundBells) }
+                        // When connected, only the bells are looked after here.
+                        Group {
                         ForEach(flow.setup.companies) { company in
                             let choices = flow.bellChoices(for: company.id)
                             VStack(alignment: .leading, spacing: Look.listSpacing) {
@@ -179,7 +184,8 @@ struct SettingsScreen: View {
                             Task { localMessage = await flow.edit(result); if localMessage == nil { addCompanyName = ""; addCompanyWhere = "" } }
                         }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                         if let outcome = flow.lastTestOutcome { Text(outcome == .rang ? "It rang." : "The bell did not ring.").lookFont(.small) }
-                    }.disabled(flow.mode.isReadOnly(.companies))
+                        }.disabled(flow.mode.isReadOnly(.companies))
+                    }
                     section("Bell") {
                         Text("How long the bell rings").lookFont(.body)
                         Picker("How long the bell rings", selection: Binding(

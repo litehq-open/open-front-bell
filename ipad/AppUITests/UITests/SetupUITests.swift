@@ -606,6 +606,48 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(waitForText(app, Words.startTitle, timeout: 5))
     }
 
+    func testConnectedWithoutSettingsShowsTheWaitingScreen() {
+        let app = launch(["--connected-waiting"])
+        let title = "Connected. Waiting for the settings."
+        XCTAssertTrue(waitForText(app, title, timeout: 8))
+        XCTAssertFalse(app.staticTexts[Words.startTitle].exists)
+        let again = app.buttons["Try again"]
+        XCTAssertTrue(again.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(again.frame.height, 43.5)
+        again.tap()
+        XCTAssertTrue(app.staticTexts[title].exists)
+    }
+
+    func testConnectionBlockIsBehindThePINAndConnectedSettingsFindBells() {
+        let app = launch(["--connected-pretend", "--finder", "three"])
+        XCTAssertTrue(waitForText(app, Words.visitorTitle, timeout: 8))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.06)).press(forDuration: 5.1)
+        let pin = app.secureTextFields["Enter your 6-number PIN"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Connection"].exists)
+        pin.tap()
+        pin.typeText(Sample.pin)
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, "Connection"))
+        XCTAssertTrue(app.staticTexts["System: system.example"].exists)
+        XCTAssertTrue(app.staticTexts["Door: Harbour House"].exists)
+        XCTAssertTrue(app.staticTexts["Details: None waiting"].exists)
+        XCTAssertTrue(waitForText(app, "Bells: No bells found yet", timeout: 10))
+        XCTAssertTrue(app.buttons["Update now"].waitForExistence(timeout: 5))
+
+        let email = app.textFields["Bell account email"]
+        XCTAssertTrue(email.isEnabled)
+        email.tap()
+        email.typeText(Sample.email)
+        let password = app.secureTextFields["Bell account password"]
+        password.tap()
+        password.typeText(Sample.password)
+        app.buttons["Find bells"].tap()
+        XCTAssertTrue(waitForText(app, "Bells found: Bell A, Bell B, Bell C", timeout: 10))
+        XCTAssertTrue(waitForText(app, "Bells: All 3 bells can be reached", timeout: 10))
+        XCTAssertFalse(app.buttons["Rename"].isEnabled)
+    }
+
     func testStepOneTimeZoneIsThisiPadAndSearchable() {
         let app = launch(["--setup-reset"])
         openStepOne(app)

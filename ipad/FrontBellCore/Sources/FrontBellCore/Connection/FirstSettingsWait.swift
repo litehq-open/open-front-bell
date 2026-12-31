@@ -9,11 +9,11 @@ public final class FirstSettingsWait {
 
     public private(set) var isAsking = false
     @ObservationIgnored private let time: any TimeSource
-    @ObservationIgnored private let ask: () async -> Bool
+    @ObservationIgnored private let ask: @MainActor () async -> Bool
     @ObservationIgnored private var hasSettings = false
 
     /// `ask` asks the system once and says whether there are settings now.
-    public init(time: any TimeSource = SystemTime(), ask: @escaping () async -> Bool) {
+    public init(time: any TimeSource = SystemTime(), ask: @escaping @MainActor () async -> Bool) {
         self.time = time
         self.ask = ask
     }

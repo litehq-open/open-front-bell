@@ -5,13 +5,13 @@ import Observation
 /// somebody types. They are applied as soon as the first screen is back.
 @MainActor
 public final class SettingsGate {
-    private let isInUse: () -> Bool
-    private let apply: (DoorSettings) -> Void
+    private let isInUse: @MainActor () -> Bool
+    private let apply: @MainActor (DoorSettings) -> Void
     private var waiting: DoorSettings?
     private var isWatching = false
 
     /// `isInUse` must read observable state, so its change is noticed.
-    public init(isInUse: @escaping () -> Bool, apply: @escaping (DoorSettings) -> Void) {
+    public init(isInUse: @escaping @MainActor () -> Bool, apply: @escaping @MainActor (DoorSettings) -> Void) {
         self.isInUse = isInUse
         self.apply = apply
     }
