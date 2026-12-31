@@ -100,6 +100,15 @@ final class DetailsUITests: XCTestCase {
         app.staticTexts[text].waitForExistence(timeout: timeout)
     }
 
+    private func waitForValue(_ element: XCUIElement, _ expected: String, timeout: TimeInterval = 3) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if (element.value as? String) == expected { return true }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        return (element.value as? String) == expected
+    }
+
     private func normalizedScreenshot() -> UIImage {
         let raw = XCUIScreen.main.screenshot().image
         guard raw.imageOrientation != .up, let cgImage = raw.cgImage else {
@@ -339,7 +348,7 @@ final class DetailsUITests: XCTestCase {
         message.tap()
         XCTAssertTrue(app.keyboards.firstMatch.exists)
         app.typeText("Here to visit")
-        XCTAssertEqual(message.value as? String, "Here to visit")
+        XCTAssertTrue(waitForValue(message, "Here to visit"), "message field held \(message.value as? String ?? "nothing")")
         XCTAssertTrue(message.isHittable, "message field should remain reachable above the keyboard")
         XCTAssertTrue(cancel.isHittable, "Cancel should remain reachable with the keyboard up")
         assertAboveKeyboard(
@@ -398,7 +407,7 @@ final class DetailsUITests: XCTestCase {
         name.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         app.typeText(Sample.name)
-        XCTAssertEqual(name.value as? String, Sample.name)
+        XCTAssertTrue(waitForValue(name, Sample.name), "name field held \(name.value as? String ?? "nothing")")
 
         XCTAssertTrue(waitForText(app, Words.noAnswer, timeout: 8))
         XCTAssertTrue(waitForText(app, Words.otherHeading, timeout: 3))
@@ -633,7 +642,7 @@ final class DetailsUITests: XCTestCase {
                 window: window,
                 label: "details-keyboard-\(suffix): name field"
             )
-            XCTAssertEqual(field.value as? String, Sample.name)
+            XCTAssertTrue(waitForValue(field, Sample.name), "details-keyboard-\(suffix): name field held \(field.value as? String ?? "nothing")")
 
             attachScreenshot(app, named: "details-keyboard-\(suffix)")
             app.terminate()
