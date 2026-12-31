@@ -8,7 +8,7 @@ A free iPad app for a locked front door. Visitors tap the company they came to s
 
 - Shows a list of companies on an iPad beside the door.
 - Rings a Wi-Fi bell over your local network. Ringing with the internet unplugged has not been checked yet.
-- Works on its own with no account. Connecting to your own software is described in `guide/`, but is not in the app yet.
+- Works on its own with no account. Connecting to your own software is described in `guide/` and is available from the start screen or Settings when the iPad is used on its own.
 
 ## What's inside
 

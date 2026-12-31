@@ -30,7 +30,12 @@ struct RootView: View {
                 )
             case .visitor:
                 if let settingsFlow = runtime.settingsFlow {
-                    SettingsScreen(flow: settingsFlow, onDone: { Task { await runtime.closeSettings() } }, onDisconnect: { Task { await runtime.disconnect() } })
+                    SettingsScreen(
+                        flow: settingsFlow,
+                        onDone: { Task { await runtime.closeSettings() } },
+                        onDisconnect: { Task { await runtime.disconnect() } },
+                        onConnect: { runtime.openConnect(fromSettings: true) }
+                    )
                 } else if let model = runtime.visitorModel,
                    let settings = model.settings,
                    let session = model.session {
