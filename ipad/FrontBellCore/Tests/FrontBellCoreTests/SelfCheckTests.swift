@@ -432,7 +432,7 @@ struct SelfCheckSupportTests {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let saved = Data(#"{"version":1,"buildingName":"Harbour House","color":"#0F6B4C","timeZone":"Pacific\/Auckland","companies":[{"id":"one","name":"Marlow Law","where":"Suite 1","bell_id":"bell-a"},{"id":"two","name":"Kauri Accounting"}],"hours":[{"day":"mon","from":"08:00","to":"17:00"}],"closedDates":["2027-01-01"],"mostShown":12,"mostVisitedIDs":["one"],"waitSeconds":45,"ringSeconds":10}"#.utf8)
+        let saved = Data(##"{"version":1,"buildingName":"Harbour House","color":"#0F6B4C","timeZone":"Pacific\/Auckland","companies":[{"id":"one","name":"Marlow Law","where":"Suite 1","bell_id":"bell-a"},{"id":"two","name":"Kauri Accounting"}],"hours":[{"day":"mon","from":"08:00","to":"17:00"}],"closedDates":["2027-01-01"],"mostShown":12,"mostVisitedIDs":["one"],"waitSeconds":45,"ringSeconds":10}"##.utf8)
         let store = OwnSetupStore(directory: directory)
         try saved.write(to: store.fileURL)
 
