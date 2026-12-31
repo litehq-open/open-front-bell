@@ -32,6 +32,19 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: { persist-credentials: false }
       - run: brew install xcodegen
+      - run: xcodegen generate
+        working-directory: ipad
+      - run: >-
+          xcodebuild test
+          -project ipad/OpenFrontBell.xcodeproj
+          -scheme OpenFrontBell
+          -configuration Debug
+          -destination "platform=iOS Simulator,name=iPad (A16)"
+          -derivedDataPath ipad/DerivedData
+          -only-testing:OpenFrontBellUITests/DetailsUITests/testAfterHoursNextAndDoneFollowShownFieldOrder
+          -test-iterations 20
+          -parallel-testing-enabled NO
+          CODE_SIGNING_ALLOWED=NO
       # The picture tests run on a real Mac before a release (ipad/bin/build);
       # GitHub's shared Macs are too slow for them.
       - run: ipad/bin/build
