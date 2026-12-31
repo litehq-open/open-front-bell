@@ -175,8 +175,8 @@ struct SettingsScreen: View {
                         field("Where to find them", text: $addCompanyWhere, focus: .addCompanyWhere)
                         Button("Add company") {
                             focused = nil
-                            let result = SetupEditing.addCompany(id: UUID().uuidString.lowercased(), name: addCompanyName, whereToFind: addCompanyWhere, to: flow.setup)
-                            Task { localMessage = await flow.edit(result); if localMessage == nil { addCompanyName = ""; addCompanyWhere = "" } }
+                            let name = addCompanyName, whereToFind = addCompanyWhere
+                            Task { localMessage = await flow.edit(SetupEditing.addCompany(id: UUID().uuidString.lowercased(), name: name, whereToFind: whereToFind, to: flow.setup)); if localMessage == nil { addCompanyName = ""; addCompanyWhere = "" } }
                         }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                         if let outcome = flow.lastTestOutcome { Text(outcome == .rang ? "It rang." : "The bell did not ring.").lookFont(.small) }
                     }.disabled(flow.mode.isReadOnly(.companies))
@@ -199,10 +199,10 @@ struct SettingsScreen: View {
                         .accessibilityLabel("How long the bell rings")
                     }
                     section("Opening hours and closed dates") {
-                        ForEach(Array(flow.setup.hours.enumerated()), id: \.offset) { index, hours in
+                        ForEach(Array(flow.setup.hours.enumerated()), id: \.offset) { _, hours in
                             HStack {
                                 Text("\(weekdayName(hours.day)) \(displayTime(hours.from)) to \(displayTime(hours.to))").lookFont(.body)
-                                Button("Remove") { Task { localMessage = await flow.edit(SetupEditing.removeHours(at: index, from: flow.setup)) } }
+                                Button("Remove") { Task { localMessage = await flow.edit(SetupEditing.removeHours(at: flow.setup.hours.firstIndex(of: hours) ?? -1, from: flow.setup)) } }
                             }
                         }
                         VStack(alignment: .leading, spacing: Look.fieldGroupSpacing) {

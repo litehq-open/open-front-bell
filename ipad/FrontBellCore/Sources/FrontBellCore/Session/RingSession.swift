@@ -75,7 +75,9 @@ import Observation
 
     private func start(_ company: Company, again: Bool) {
         let now = time.now()
-        if let lastTap, now.timeIntervalSince(lastTap) < 2 { return }
+        // A double tap is one ring. Once the bell has failed or nobody answered, "Ring again"
+        // is a new wish, however soon it comes.
+        if case .ringing = state, let lastTap, now.timeIntervalSince(lastTap) < 2 { return }
         stop(stopBell: false)
         lastTap = now
         currentCompany = company
