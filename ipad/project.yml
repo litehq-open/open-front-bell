@@ -14,6 +14,8 @@ settings:
   base:
     APP_BUNDLE_ID: org.example.openfrontbell
     SWIFT_VERSION: "6.0"
+    # The build number. ipad/bin/build replaces it with the number of commits.
+    CURRENT_PROJECT_VERSION: "1"
     SWIFT_STRICT_CONCURRENCY: complete
     TARGETED_DEVICE_FAMILY: "2"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"

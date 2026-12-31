@@ -19,6 +19,8 @@ struct AppLaunch: Sendable {
     var finderMode: SetupFinderMode?
     var setupCompanyCount: Int?
     var fixedTime: Date?
+    /// A clock the interface tests move themselves. Nil means the real time.
+    var heldTime: (any TimeSource)?
     var connectTransport: (any HTTPTransport)?
     var seedConnected = false
     var connectedTransport: (any HTTPTransport)?
@@ -54,6 +56,7 @@ final class AppRuntime {
     @ObservationIgnored let pin: DoorPIN
     @ObservationIgnored private let launch: AppLaunch
     var noAnimations: Bool { launch.noAnimations }
+    private var clock: any TimeSource { launch.heldTime ?? SystemTime() }
     @ObservationIgnored private var started = false
     @ObservationIgnored private(set) var ringer: TapoRinger?
     @ObservationIgnored private var prepareTask: Task<Void, Never>?
@@ -73,6 +76,9 @@ final class AppRuntime {
     @ObservationIgnored private var connectReturnsToSettings = false
     @ObservationIgnored private var connectionObserver: NSObjectProtocol?
     @ObservationIgnored private let connectionLifecycle = ConnectionLifecycle()
+    @ObservationIgnored private var systemContact = SystemContact()
+    @ObservationIgnored private var selfCheckTask: Task<Void, Never>?
+    @ObservationIgnored private(set) lazy var selfCheck: SelfCheck = makeSelfCheck()
     private(set) var connectCode: String?
     private(set) var connectApproveURL: URL?
     private(set) var connectMessage: String?
@@ -96,7 +102,7 @@ final class AppRuntime {
         self.bellNames = BellNames(directory: store.fileURL.deletingLastPathComponent())
         self.ringLengthStore = ringLengthStore ?? RingLengthStore(directory: store.fileURL.deletingLastPathComponent())
         self.keyStorage = storage
-        self.pin = pin ?? DoorPIN(keyStorage: storage)
+        self.pin = pin ?? DoorPIN(keyStorage: storage, time: launch.heldTime ?? SystemTime())
         self.deviceLink = DeviceLink(keyStorage: storage, transport: launch.connectTransport ?? URLSessionTransport())
     }
 
@@ -107,6 +113,7 @@ final class AppRuntime {
             showVisitor(model: AppModel(configuration: samples), prepareBells: false)
             return
         }
+        defer { startSelfCheck() }
 #if DEBUG
         if launch.seedConnected {
             await SettingsStore(directory: directory).forget()
@@ -297,6 +304,7 @@ final class AppRuntime {
             mode: connectedClient == nil ? .onItsOwn : .connected,
             findBells: findBells,
             testBell: testBell,
+            time: clock,
             ringLengthStore: ringLengthStore
         )
         await flow.refreshWait()
@@ -321,6 +329,7 @@ final class AppRuntime {
         let refreshSequence = connectionLifecycle.settingsRefreshSequence
         flow.close()
         settingsFlow = nil
+        await flow.waitForEdits()
         let settings = await connectedSettings?.settings
         guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else { return }
         if connectedClient != nil, let settings {
@@ -385,13 +394,13 @@ final class AppRuntime {
         ringer = makeRinger(for: setup)
         let time: any TimeSource
         #if DEBUG
-        if let fixedTime = launch.fixedTime {
+        if launch.heldTime == nil, let fixedTime = launch.fixedTime {
             time = ScaledTime(start: fixedTime, scale: 1)
         } else {
-            time = SystemTime()
+            time = clock
         }
         #else
-        time = SystemTime()
+        time = clock
         #endif
         let configuration = AppConfiguration(
             settings: settings,
@@ -421,8 +430,9 @@ final class AppRuntime {
         let outbox = DetailsOutbox(keyStorage: keyStorage, directory: directory, time: retryTime)
         let cleanup = ConnectionCleanup(keyStorage: keyStorage, settings: settingsStore, outbox: outbox)
         let client: SystemClient
+        let contact = SystemContact()
         do {
-            client = try SystemClient(address: record.address, key: record.key, transport: launch.connectedTransport ?? URLSessionTransport(), onSwitchedOff: {
+            client = try SystemClient(address: record.address, key: record.key, transport: ContactNotingTransport(base: launch.connectedTransport ?? URLSessionTransport(), contact: contact), onSwitchedOff: {
                 await cleanup.switchedOff()
             })
         } catch {
@@ -430,6 +440,7 @@ final class AppRuntime {
             await showSetupStart(ifConnectionIs: generation)
             return
         }
+        systemContact = contact
         connectedClient = client
         connectedSettings = settingsStore
         connectedOutbox = outbox
@@ -643,6 +654,74 @@ final class AppRuntime {
             await ringer.prepareAll()
         }
     }
+
+    // MARK: Self-check
+
+    static var appVersion: AppVersion { AppVersion(info: Bundle.main.infoDictionary) }
+
+    private func startSelfCheck() {
+        let selfCheck = selfCheck
+        selfCheckTask = Task { await selfCheck.run() }
+    }
+
+    private func makeSelfCheck() -> SelfCheck {
+        let probe = BellProbe(keyStorage: keyStorage)
+        let usesPretendBells = usesPretendBells
+        return SelfCheck(
+            version: Self.appVersion,
+            directory: store.fileURL.deletingLastPathComponent(),
+            read: { [weak self] in await self?.selfCheckInput() },
+            askBell: { id in
+                if usesPretendBells { return }
+                try await probe.ask(bellID: id)
+            }
+        )
+    }
+
+    private func selfCheckInput() async -> SelfCheckInput {
+        let connected = connectedClient != nil
+        let companies: [Company]
+        if connected {
+            companies = await connectedSettings?.settings?.companies ?? []
+        } else {
+            companies = await store.setup?.companies ?? []
+        }
+        let waiting = await connectedOutbox?.waitingCount ?? 0
+        let pinSet = (try? await pin.isSet()) ?? false
+        return SelfCheckInput(
+            companies: companies,
+            isConnected: connected,
+            pinSet: pinSet,
+            bellAccountSaved: (try? TapoAccount.load(from: keyStorage)) != nil,
+            waitingDetails: waiting > 0,
+            lastContact: systemContact.last
+        )
+    }
+
+    /// The "Check everything" screen. Its test ring uses the same ringer, sound and
+    /// ring length as a visitor's ring, with the bell account saved now.
+    func makeSelfCheckModel() -> SelfCheckModel? {
+        guard let flow = settingsFlow, flow.gate == .open else { return nil }
+        let bell: any BellRinging
+        if usesPretendBells {
+            bell = pretendBell
+        } else if let account = try? TapoAccount.load(from: keyStorage) {
+            let finder = BellFinder(account: account, keyStorage: keyStorage)
+            bell = TapoRinger(account: account, finder: finder, settings: TapoRinger.RingSettings(ownSetup: flow.setup))
+        } else {
+            bell = UnavailableBellRinger()
+        }
+        let selfCheck = selfCheck
+        return SelfCheckModel(bell: bell, check: { await selfCheck.check() })
+    }
+
+    #if DEBUG
+    private var usesPretendBells: Bool { launch.finderMode != nil }
+    private var pretendBell: any BellRinging { PretendBell() }
+    #else
+    private var usesPretendBells: Bool { false }
+    private var pretendBell: any BellRinging { UnavailableBellRinger() }
+    #endif
 
     // MARK: Bell services
 

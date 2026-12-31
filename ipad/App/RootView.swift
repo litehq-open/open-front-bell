@@ -42,7 +42,8 @@ struct RootView: View {
                         onDone: { Task { await runtime.closeSettings() } },
                         onDisconnect: { Task { await runtime.disconnect() } },
                         onConnect: { runtime.openConnect(fromSettings: true) },
-                        connection: runtime.connection
+                        connection: runtime.connection,
+                        makeSelfCheck: { runtime.makeSelfCheckModel() }
                     )
                 } else if let model = runtime.visitorModel,
                    let settings = model.settings,
@@ -131,6 +132,7 @@ struct VisitorRoot: View {
                             theme: model.theme,
                             time: Formatting.timeString(model.now, timeZone: zone),
                             hoursLine: model.bellHoursLine,
+                            clock: model.time,
                             onRing: { company in
                                 model.ring(company)
                             },

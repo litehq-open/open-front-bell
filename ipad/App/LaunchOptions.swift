@@ -8,6 +8,8 @@ struct LaunchOptions: Sendable {
     var useSamples = false
     var companyCount: Int?
     var bell = BellOutcome.rang
+    var bellDelaySeconds = 0
+    var holdClock = false
     var answer: RingAnswer?
     var waitSeconds: Int?
     var startTime: Date?
@@ -46,6 +48,13 @@ struct LaunchOptions: Sendable {
                     options.bell = outcome
                     index += 1
                 }
+            case "--bell-delay":
+                if index + 1 < arguments.count, let seconds = Int(arguments[index + 1]), (0...2).contains(seconds) {
+                    options.bellDelaySeconds = seconds
+                    index += 1
+                }
+            case "--hold-clock":
+                options.holdClock = true
             case "--answer":
                 if index + 1 < arguments.count, let answer = LaunchOptions.answer(from: arguments[index + 1]) {
                     options.answer = answer
@@ -125,6 +134,14 @@ struct LaunchOptions: Sendable {
         return plain.date(from: text)
     }
 
+    /// With `--hold-clock`: a clock that stands still until an interface test moves it.
+    func heldTime() -> HeldTime? {
+        guard holdClock else { return nil }
+        let time = HeldTime(start: startTime ?? Date())
+        time.listenForSteps()
+        return time
+    }
+
     /// Without `--samples` the app only shows the plain start screen.
     var configuration: AppConfiguration {
         guard useSamples else { return .setupOnly }
@@ -138,7 +155,7 @@ struct LaunchOptions: Sendable {
             sessionWait = Samples.settings.waitSeconds ?? 45
             scale = 1
         }
-        let time = ScaledTime(start: startTime ?? Date(), scale: scale)
+        let time: any TimeSource = heldTime() ?? ScaledTime(start: startTime ?? Date(), scale: scale)
         var samples: DoorSettings
         if let companyCount {
             samples = Samples.settings(companyCount: companyCount)
@@ -157,7 +174,7 @@ struct LaunchOptions: Sendable {
         }
         return AppConfiguration(
             settings: samples,
-            bell: PretendBell(outcome: bell),
+            bell: PretendBell(outcome: bell, delay: .seconds(bellDelaySeconds), time: time),
             system: system,
             details: sending,
             time: time,

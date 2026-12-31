@@ -769,3 +769,27 @@ private let harbour = Company(id: "harbour", name: "Harbour Legal", whereToFind:
     #expect(calls.count == 2)
     #expect(session.state == .ringing(marlow))
 }
+
+@Test @MainActor func ringAgainRightAfterAFastBellProblemReallyRings() async throws {
+    let clock = FakeClock(testStart())
+    let bell = FakeBell(outcome: .failed)
+    let session = RingSession(bell: bell, time: clock, waitSeconds: 10)
+
+    session.ring(marlow)
+    await settle()
+    #expect(session.state == .bellProblem(marlow))
+
+    // The bell failed at once, so Ring again is on the screen well within two seconds.
+    clock.advance(by: 1)
+    await bell.setOutcome(.rang)
+    session.ringAgain()
+    await settle()
+    #expect(await bell.calls.count == 2)
+    #expect(session.state == .ringing(marlow))
+
+    // A second tap while it rings is still one ring.
+    session.ringAgain()
+    await settle()
+    #expect(await bell.calls.count == 2)
+    session.cancel()
+}

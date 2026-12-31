@@ -16,6 +16,7 @@ struct FirstView: View {
     let theme: Theme
     let time: String
     let hoursLine: String?
+    let clock: any TimeSource
     let onRing: (Company) -> Void
     var onOpenSettings: (() -> Void)? = nil
     var onSearching: ((Bool) -> Void)? = nil
@@ -343,7 +344,7 @@ struct FirstView: View {
     @MainActor
     private func idleReset() async {
         do {
-            try await Task.sleep(for: .seconds(60))
+            try await clock.sleep(for: .seconds(60))
         } catch {
             return
         }

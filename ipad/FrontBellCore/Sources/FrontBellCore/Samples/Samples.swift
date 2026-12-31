@@ -126,13 +126,19 @@ public enum Samples {
 /// A bell that gives the same answer every time, for samples and tests.
 public struct PretendBell: BellRinging, Sendable {
     public let outcome: BellOutcome
+    /// How long the bell takes to answer, on `time`.
+    public let delay: Duration
+    private let time: any TimeSource
 
-    public init(outcome: BellOutcome = .rang) {
+    public init(outcome: BellOutcome = .rang, delay: Duration = .zero, time: any TimeSource = SystemTime()) {
         self.outcome = outcome
+        self.delay = delay
+        self.time = time
     }
 
     public func ring(bellID: String, timeout: Duration) async -> BellOutcome {
-        outcome
+        if delay > .zero { try? await time.sleep(for: delay) }
+        return outcome
     }
 
     public func stop(bellID: String) async -> Bool { true }

@@ -15,6 +15,7 @@ struct SettingsScreen: View {
     let onDisconnect: () -> Void
     let onConnect: () -> Void
     var connection: DoorConnection? = nil
+    let makeSelfCheck: () -> SelfCheckModel?
     @State private var pinText = ""
     @State private var name = ""
     @State private var welcome = ""
@@ -180,8 +181,8 @@ struct SettingsScreen: View {
                         field("Where to find them", text: $addCompanyWhere, focus: .addCompanyWhere)
                         Button("Add company") {
                             focused = nil
-                            let result = SetupEditing.addCompany(id: UUID().uuidString.lowercased(), name: addCompanyName, whereToFind: addCompanyWhere, to: flow.setup)
-                            Task { localMessage = await flow.edit(result); if localMessage == nil { addCompanyName = ""; addCompanyWhere = "" } }
+                            let name = addCompanyName, whereToFind = addCompanyWhere
+                            Task { localMessage = await flow.edit(SetupEditing.addCompany(id: UUID().uuidString.lowercased(), name: name, whereToFind: whereToFind, to: flow.setup)); if localMessage == nil { addCompanyName = ""; addCompanyWhere = "" } }
                         }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                         if let outcome = flow.lastTestOutcome { Text(outcome == .rang ? "It rang." : "The bell did not ring.").lookFont(.small) }
                         }.disabled(flow.mode.isReadOnly(.companies))
@@ -205,10 +206,10 @@ struct SettingsScreen: View {
                         .accessibilityLabel("How long the bell rings")
                     }
                     section("Opening hours and closed dates") {
-                        ForEach(Array(flow.setup.hours.enumerated()), id: \.offset) { index, hours in
+                        ForEach(Array(flow.setup.hours.enumerated()), id: \.offset) { _, hours in
                             HStack {
                                 Text("\(weekdayName(hours.day)) \(displayTime(hours.from)) to \(displayTime(hours.to))").lookFont(.body)
-                                Button("Remove") { Task { localMessage = await flow.edit(SetupEditing.removeHours(at: index, from: flow.setup)) } }
+                                Button("Remove") { Task { localMessage = await flow.edit(SetupEditing.removeHours(at: flow.setup.hours.firstIndex(of: hours) ?? -1, from: flow.setup)) } }
                             }
                         }
                         VStack(alignment: .leading, spacing: Look.fieldGroupSpacing) {
@@ -251,6 +252,12 @@ struct SettingsScreen: View {
                         Button("Change PIN") { focused = nil; let a = newPIN, b = confirmPIN; newPIN = ""; confirmPIN = ""; Task { localMessage = await flow.changePIN(a, confirmation: b) } }
                             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                     }
+                    SettingsCheckEverything(
+                        theme: Theme(hex: flow.setup.color),
+                        timeZone: flow.setup.timeZone,
+                        makeModel: makeSelfCheck,
+                        onTouch: { flow.touch() }
+                    )
                     if flow.mode == .connected {
                         Button("Disconnect from this system") { confirmsDisconnect = true }
                             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
@@ -260,6 +267,7 @@ struct SettingsScreen: View {
                     }
                     if let message = flow.message ?? localMessage { Text(message).lookFont(.body).foregroundStyle(Look.secondText) }
                     Button("Done", action: onDone).buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: flow.setup.color)))
+                    SettingsVersionLine()
                 }
             }
             .padding(Look.blockPadding)

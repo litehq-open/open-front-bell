@@ -241,6 +241,103 @@ private actor SettingsTestStore: SetupStoring {
     #expect(empty.showsBellAccountFields)
 }
 
+/// Holds every save until the test lets it go, like a slow disk.
+private actor SlowSettingsStore: SetupStoring {
+    private(set) var setup: OwnSetup?
+    private var held: [CheckedContinuation<Void, Never>] = []
+    private var isOpen = false
+
+    init(_ setup: OwnSetup) { self.setup = setup }
+
+    var waitingSaves: Int { held.count }
+
+    func save(_ newSetup: OwnSetup) async throws {
+        if !isOpen { await withCheckedContinuation { held.append($0) } }
+        setup = newSetup
+    }
+
+    func letSavesGo() {
+        isOpen = true
+        for save in held { save.resume() }
+        held = []
+    }
+
+    func forget() { setup = nil }
+}
+
+/// Holds the first save until a second edit is queued, then refuses it.
+private actor FirstSaveFailsSettingsStore: SetupStoring {
+    private(set) var setup: OwnSetup?
+    private(set) var attempts: [OwnSetup] = []
+    private var firstSave: CheckedContinuation<Void, Never>?
+
+    init(_ setup: OwnSetup) { self.setup = setup }
+
+    func save(_ newSetup: OwnSetup) async throws {
+        attempts.append(newSetup)
+        if attempts.count == 1 {
+            await withCheckedContinuation { firstSave = $0 }
+            throw OwnSetupError.invalid
+        }
+        setup = newSetup
+    }
+
+    var isHoldingFirstSave: Bool { firstSave != nil }
+    func refuseFirstSave() { firstSave?.resume(); firstSave = nil }
+    func forget() async { setup = nil }
+}
+
+@MainActor
+@Test func settingsKeepsBothCompaniesWhenTheSecondIsAddedBeforeTheFirstIsSaved() async throws {
+    let pin = DoorPIN(keyStorage: InMemoryKeyStorage(), time: FakeTime())
+    try await pin.set("482913")
+    let initial = OwnSetup(buildingName: "Harbour House", companies: [Company(id: "one", name: "Marlow Law")])
+    let store = SlowSettingsStore(initial)
+    let flow = SettingsFlow(setup: initial, store: store, pin: pin)
+    #expect(await flow.unlock("482913") == .open)
+
+    let first = Task { await flow.edit(SetupEditing.addCompany(id: "two", name: "Kauri Accounting", to: flow.setup)) }
+    while await store.waitingSaves == 0 { await Task.yield() }
+    let second = Task { await flow.edit(SetupEditing.addCompany(id: "three", name: "Bridge Physio", to: flow.setup)) }
+    await settle()
+    // Done, or the idle limit, may close Settings while the edits wait. They still count.
+    flow.close()
+    await store.letSavesGo()
+
+    #expect(await first.value == nil)
+    #expect(await second.value == nil)
+    await flow.waitForEdits()
+    #expect(flow.setup.companies.map(\.id) == ["one", "two", "three"])
+    #expect(await store.setup?.companies.map(\.id) == ["one", "two", "three"])
+}
+
+@MainActor
+@Test func settingsRunsQueuedEditAfterFirstSaveFails() async throws {
+    let pin = DoorPIN(keyStorage: InMemoryKeyStorage(), time: FakeTime())
+    try await pin.set("482913")
+    let initial = OwnSetup(buildingName: "Harbour House")
+    let store = FirstSaveFailsSettingsStore(initial)
+    let flow = SettingsFlow(setup: initial, store: store, pin: pin)
+    #expect(await flow.unlock("482913") == .open)
+
+    let first = Task { await flow.edit { $0.buildingName = "Harbour House East" } }
+    while !(await store.isHoldingFirstSave) { await Task.yield() }
+    let second = Task {
+        await flow.edit(SetupEditing.addCompany(id: "one", name: "Marlow Law", to: flow.setup))
+    }
+    await settle()
+    #expect(await store.attempts.count == 1)
+    await store.refuseFirstSave()
+
+    #expect(await first.value == false)
+    #expect(await second.value == nil)
+    await flow.waitForEdits()
+    #expect(await store.attempts.map(\.buildingName) == ["Harbour House East", "Harbour House"])
+    #expect(flow.setup.buildingName == "Harbour House")
+    #expect(flow.setup.companies.map(\.id) == ["one"])
+    #expect(await store.setup?.companies.map(\.id) == ["one"])
+}
+
 @MainActor
 @Test func settingsGateLockoutReopenEditsAndPinChange() async throws {
     let key = InMemoryKeyStorage()
