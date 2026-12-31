@@ -80,3 +80,5 @@ Start: "Let's set up your front door" with **Use it on its own** and **Connect i
 On its own, 3 steps: name, logo and color; companies and bells, with Test beside each bell; bell hours and a 6-number PIN. Then a reminder to turn on Guided Access.
 
 Settings open by holding the logo for 5 seconds, then the PIN. Five wrong PINs mean a one-minute wait. When connected, companies, hours and look come from the system, and the iPad shows them without editing.
+
+In own mode, Settings has a **Connect it to a system** row. Cancel and an expired code return to the same Settings screen. Disconnect or a system switch-off returns to the own visitor screen at once when a complete own setup is saved; otherwise the app returns to the start screen.
