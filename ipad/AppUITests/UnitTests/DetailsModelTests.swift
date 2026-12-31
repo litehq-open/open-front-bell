@@ -251,7 +251,7 @@ struct DetailsModelTests {
         #expect(form?.context == .whileRinging)
         #expect(form?.ringID != nil)
         #expect(form?.ringID == setup.model.session?.currentRingID)
-        #expect(form?.isShown(.message) == false)
+        #expect(form?.isShown(.message) == true)
         #expect(form?.isNeeded(.name) == true)
     }
 

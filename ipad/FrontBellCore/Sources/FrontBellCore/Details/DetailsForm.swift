@@ -15,7 +15,9 @@ public enum DetailsSaveResult: Equatable, Sendable {
 /// so the screens only draw it and the tests can drive it without the app.
 @MainActor @Observable public final class DetailsForm {
     public enum Context: Equatable, Sendable {
+        /// The form asks for name, then phone, email and message when settings ask for them.
         case whileRinging
+        /// The form asks for name, then phone, email and message when settings ask for them.
         case afterHours
     }
 
@@ -151,13 +153,13 @@ public enum DetailsSaveResult: Equatable, Sendable {
 
     /// The fields this form shows, in the order they appear on screen.
     ///
-    /// While the bell rings the form asks for name and, as settings say, phone
-    /// and email. After hours it also asks for a message when settings say so.
+    /// In both contexts, the form asks for name and, as settings say, phone,
+    /// email and message. Message is always last when shown.
     public var shownFields: [Field] {
         var fields: [Field] = [.name]
         if isAsked(ask.phone) { fields.append(.phone) }
         if isAsked(ask.email) { fields.append(.email) }
-        if context == .afterHours, isAsked(ask.message) { fields.append(.message) }
+        if isAsked(ask.message) { fields.append(.message) }
         return fields
     }
 
