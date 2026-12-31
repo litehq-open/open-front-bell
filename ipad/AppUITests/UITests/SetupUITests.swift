@@ -678,7 +678,9 @@ final class SetupUITests: XCTestCase {
             choose("Bell A", from: app.buttons["Bell for this company"], in: app, "\(suffix): bell menu")
             addCompany(app, named: Sample.company, whereToFind: Sample.whereToFind, suffix: suffix)
             addCompany(app, named: Sample.companyTwo, suffix: suffix)
-            waitForText(app, Sample.company, suffix)
+            // The company rows can be outside the visible accessibility tree after adding
+            // the second company. Bring the first row into view before checking it.
+            reach(app.staticTexts[Sample.company], in: app, upFirst: true, "\(suffix): first company remains in the list")
             reach(app.staticTexts["Companies"], in: app, upFirst: true, suffix)
             attachScreenshot(app, named: "setup-companies-\(suffix)")
 
