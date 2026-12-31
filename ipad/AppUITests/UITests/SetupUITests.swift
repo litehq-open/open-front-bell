@@ -303,7 +303,13 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["A PIN is set"].exists)
         XCTAssertTrue(app.staticTexts["No visitor details are waiting"].exists)
         XCTAssertFalse(app.buttons["Ring a test"].exists)
-        press(app.buttons["Back"], in: app, leadsTo: .text("Settings", in: app))
+        let checkAgain = app.buttons["Check again"]
+        press(
+            app.buttons["Back"], in: app,
+            leadsTo: ScreenState(name: "the self-check closed and Settings is available") {
+                !checkAgain.exists && checkEverything.exists && checkEverything.isEnabled
+            }
+        )
         app.terminate()
     }
 
@@ -502,7 +508,13 @@ final class SetupUITests: XCTestCase {
         press(app.buttons["Cancel"], in: app, leadsTo: .gone(ringing, "Ringing now."))
         waitFor(.shows(ringTest, "Ring a test"), in: app)
         XCTAssertFalse(ringing.exists)
-        press(app.buttons["Back"], in: app, leadsTo: .text("Settings", in: app))
+        let checkAgain = app.buttons["Check again"]
+        press(
+            app.buttons["Back"], in: app,
+            leadsTo: ScreenState(name: "the self-check closed and Settings is available") {
+                !checkAgain.exists && checkEverything.exists && checkEverything.isEnabled
+            }
+        )
         app.terminate()
     }
 
