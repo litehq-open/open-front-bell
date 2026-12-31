@@ -83,6 +83,24 @@ struct AppSupportTests {
         #expect(!AppLaunch.standard.noAnimations)
     }
 
+    @Test func holdClockStopsTheDoorClock() async throws {
+        let start = date("2026-01-04T20:41:00Z")
+        let arguments = ["--samples", "--hold-clock", "--bell-delay", "1", "--time", "2026-01-04T20:41:00Z"]
+        let options = LaunchOptions.parse(arguments)
+        #expect(options.holdClock)
+        #expect(options.bellDelaySeconds == 1)
+        let configuration = options.configuration
+        #expect(configuration.waitSeconds == Samples.waitSeconds)
+        let held = try #require(configuration.time as? HeldTime)
+        #expect(held.now() == start)
+        held.forward(by: 45)
+        #expect(configuration.time.now() == start.addingTimeInterval(45))
+
+        #expect(!LaunchOptions.parse(["--samples"]).holdClock)
+        #expect(LaunchOptions.parse(["--samples"]).heldTime() == nil)
+        #expect(LaunchOptions.parse(["--bell-delay", "3"]).bellDelaySeconds == 0)
+    }
+
     @Test func companyCountIsOnlyOneToThirty() {
         #expect(LaunchOptions.parse(["--companies", "1"]).companyCount == 1)
         #expect(LaunchOptions.parse(["--companies", "30"]).companyCount == 30)

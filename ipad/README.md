@@ -68,6 +68,8 @@ the visitor screens for the saved set-up.
 | `--bell rang\|failed\|none` | What the pretend bell answers (default `rang`). |
 | `--answer coming\|cannot-come\|waiting` | Add a pretend connected system with this answer. |
 | `--wait <seconds>` | Make the ring wait take this many real seconds (for tests). |
+| `--bell-delay <0-2>` | Seconds the pretend bell takes to answer (debug builds only, needs `--samples`). |
+| `--hold-clock` | Stop the door clock, so no screen changes by itself; the interface tests move it (debug builds only). |
 | `--time <ISO8601>` | Start the door clock at a fixed time, e.g. `2026-01-04T20:41:00Z`. |
 | `--setup-reset` | Forget the saved set-up and start at the first set-up screen (debug builds only). |
 | `--finder three\|none\|locked\|wrong-password\|denied` | What the pretend bell finder answers (debug builds only). `three` finds Bell A, Bell B and Bell C; `denied` pretends local network access was refused. |
