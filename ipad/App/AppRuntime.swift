@@ -60,6 +60,7 @@ final class AppRuntime {
     @ObservationIgnored private var healthScheduler: HealthScheduler?
     @ObservationIgnored private var healthTask: Task<Void, Never>?
     @ObservationIgnored private var connectTask: Task<Void, Never>?
+    @ObservationIgnored private var connectReturnsToSettings = false
     @ObservationIgnored private var connectionObserver: NSObjectProtocol?
     @ObservationIgnored private let connectionLifecycle = ConnectionLifecycle()
     private(set) var connectCode: String?
@@ -148,7 +149,8 @@ final class AppRuntime {
         Task { await refreshConnectedState() }
     }
 
-    func openConnect() {
+    func openConnect(fromSettings: Bool = false) {
+        connectReturnsToSettings = fromSettings
         connectCode = nil
         connectApproveURL = nil
         connectMessage = nil
@@ -164,7 +166,8 @@ final class AppRuntime {
         connectCode = nil
         connectApproveURL = nil
         connectMessage = nil
-        stage = .setup
+        stage = connectReturnsToSettings && settingsFlow != nil ? .visitor : .setup
+        connectReturnsToSettings = false
     }
 
     func connect(address: String) {
@@ -189,10 +192,20 @@ final class AppRuntime {
                 case .approved:
                     guard let record = try await deviceLink.stored() else { throw SystemError.invalid }
                     let ringSeconds = await ringLengthStore.seconds(migrating: (await store.setup)?.ringSeconds)
+                    settingsFlow?.close()
+                    settingsFlow = nil
+                    connectReturnsToSettings = false
                     await enterConnected(record, ringSeconds: ringSeconds)
                 case .expired:
                     connectMessage = "That code ran out. Try again."
                     isConnecting = false
+                    if connectReturnsToSettings {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        guard !Task.isCancelled, connectReturnsToSettings else { return }
+                        clearConnectState()
+                        stage = settingsFlow == nil ? .setup : .visitor
+                        connectReturnsToSettings = false
+                    }
                 case .cancelled:
                     break
                 }
@@ -283,9 +296,7 @@ final class AppRuntime {
         let flow = makeSetupFlow()
         await flow.open()
         guard connectionLifecycle.isCurrentConnection(generation) else { return }
-        flow.returnToStartScreen()
-        setupFlow = flow
-        stage = .setup
+        await restoreOwnSetupOrStart(flow: flow)
     }
 
     private func makeSetupFlow() -> SetupFlow {
@@ -473,14 +484,36 @@ final class AppRuntime {
     private func returnToSetupAfterSwitchOff() async {
         let generation = connectionLifecycle.beginConnection()
         healthTask?.cancel(); healthTask = nil
+        settingsFlow?.close()
+        settingsFlow = nil
         connectedClient = nil; connectedSettings = nil; connectedOutbox = nil; connectedDetails = nil; healthScheduler = nil
         visitorModel?.session?.reset(); visitorModel = nil
         let flow = makeSetupFlow()
         await flow.open()
         guard connectionLifecycle.isCurrentConnection(generation) else { return }
-        flow.returnToStartScreen()
-        setupFlow = flow
-        stage = .setup
+        await restoreOwnSetupOrStart(flow: flow)
+    }
+
+    private func restoreOwnSetupOrStart(flow: SetupFlow) async {
+        if flow.progress.isFinished, flow.setup.isValid, flow.hasPIN {
+            var setup = flow.setup
+            setup.ringSeconds = await ringLengthStore.seconds(migrating: setup.ringSeconds)
+            setupFlow = nil
+            enterVisitor(with: setup)
+        } else {
+            flow.returnToStartScreen()
+            setupFlow = flow
+            stage = .setup
+        }
+    }
+
+    private func clearConnectState() {
+        connectTask?.cancel()
+        connectTask = nil
+        connectCode = nil
+        connectApproveURL = nil
+        connectMessage = nil
+        isConnecting = false
     }
 
     private static func hasNonHTTPScheme(_ address: String) -> Bool {

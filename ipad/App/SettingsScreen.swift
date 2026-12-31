@@ -18,6 +18,7 @@ struct SettingsScreen: View {
     let flow: SettingsFlow
     let onDone: () -> Void
     let onDisconnect: () -> Void
+    let onConnect: () -> Void
     @State private var pinText = ""
     @State private var name = ""
     @State private var welcome = ""
@@ -251,6 +252,9 @@ struct SettingsScreen: View {
                     if flow.mode == .connected {
                         Button("Disconnect from this system") { confirmsDisconnect = true }
                             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                    } else {
+                        Button("Connect it to a system", action: onConnect)
+                            .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                     }
                     if let message = flow.message ?? localMessage { Text(message).lookFont(.body).foregroundStyle(Look.secondText) }
                     Button("Done", action: onDone).buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: flow.setup.color)))
@@ -272,7 +276,7 @@ struct SettingsScreen: View {
             Button("Disconnect", role: .destructive) { onDisconnect() }
             Button("Cancel", role: .cancel) { confirmsDisconnect = false }
         } message: {
-            Text("This iPad will return to the start screen.")
+            Text("This iPad will return to its own front door if it has one.")
         }
         .sheet(isPresented: $showsTimeZonePicker) {
             SetupTimeZonePicker(

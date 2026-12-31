@@ -6,6 +6,7 @@
 
 - **The app always makes the call**, over HTTPS. A connected system never needs a way into the building.
 - **Connecting** works like signing in on a TV. The app asks for a code and shows it, someone with permission enters that code in the connected system, and the app then collects a key for one door.
+- An iPad used on its own can connect from Settings.
 - **Settings** come from the connected system. The app keeps the last copy, so the first screen and the bells still work when the connection is down.
 - **A ring** goes to the bell directly. The app also tells the connected system, which decides who to alert.
 - **An answer** is read by asking about that ring every 2 seconds, for as long as `wait_seconds` says.
@@ -26,14 +27,14 @@ A new ring shows the company, where the visitor is, when it rang, and what happe
 
 The page shows details left by visitors: their name and any phone, email or message they chose to leave. It shows the ring they came from, if any. Never put visitor details in logs (rule 4).
 
-The page lists connected iPads without showing their keys. The pretend system shows the first 8 characters of each key's hash. The page can switch off one iPad or all iPads. The system then answers `401` for that key, and the iPad goes back to set-up (rule 2).
+The page lists connected iPads without showing their keys. The pretend system shows the first 8 characters of each key's hash. The page can switch off one iPad or all iPads. The system then answers `401` for that key, and the iPad forgets the key and visitor details. If it has its own setup, it goes back to its own front door at once. Otherwise it returns to the start screen (rule 2).
 
 The pretend system's page at `/` (see `pretend-system/README.md`) is the plain reference. A real phone page needs the same actions, not the same look.
 
 ## Rules for a connected system
 
 1. Keys belong to one iPad and can be switched off one at a time. Store only a hash.
-2. Answer `401` when a key is switched off. The app then drops back to its set-up screen and forgets the key and all visitor details. It keeps no way to reconnect by itself.
+2. Answer `401` when a key is switched off. The app forgets the key and visitor details. If the iPad has its own setup, it goes back to its own front door at once. Otherwise it returns to the start screen. It keeps no way to reconnect by itself.
 3. Limit attempts to enter a code. Codes last 10 minutes and work once.
 4. Never put visitor details in logs.
 5. Ignore fields you do not know, and expect the app to do the same.

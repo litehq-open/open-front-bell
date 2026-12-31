@@ -871,6 +871,52 @@ final class SetupUITests: XCTestCase {
         app.terminate()
     }
 
+    func testOwnSettingsCanOpenConnectAndReturnWithoutChangingVisitorSetup() {
+        let app = launch(["--setup-reset", "--finder", "three", "--time", mondayOpenTime()])
+        goToStepTwo(app, suffix: "settings-connect")
+        let skip = app.buttons["Skip bells for now"]
+        XCTAssertTrue(scrollUntilHittable(app, skip))
+        skip.tap()
+        addCompany(app, named: Sample.company, suffix: "settings-connect")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, Words.hoursTitle))
+        app.buttons["Add Monday, 9:00 to 17:00"].tap()
+        enterPIN(app, Sample.pin, suffix: "settings-connect")
+        app.buttons["Finish"].tap()
+        XCTAssertTrue(waitForText(app, Words.readyTitle, timeout: 5))
+        app.buttons["Open the front door"].tap()
+        XCTAssertTrue(waitForText(app, Words.visitorTitle, timeout: 8))
+
+        let logo = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.06))
+        logo.press(forDuration: 5.1)
+        let pin = app.secureTextFields["Enter your 6-number PIN"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        pin.tap()
+        pin.typeText(Sample.pin)
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, "Settings", timeout: 5))
+
+        let connect = app.buttons["Connect it to a system"]
+        XCTAssertTrue(scrollUntilHittable(app, connect))
+        XCTAssertGreaterThanOrEqual(connect.frame.height, 43.5)
+        connect.tap()
+        XCTAssertTrue(app.textFields["System address"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Connect"].exists)
+        XCTAssertTrue(app.buttons["Cancel"].exists)
+        let address = app.textFields["System address"]
+        address.tap()
+        address.typeText("http://example.invalid")
+        app.buttons["Connect"].tap()
+        XCTAssertTrue(waitForText(app, "Enter an address that starts with https://.", timeout: 3))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(waitForText(app, "Settings", timeout: 5))
+        let done = app.buttons["Done"]
+        XCTAssertTrue(scrollUntilHittable(app, done))
+        done.tap()
+        XCTAssertTrue(waitForText(app, Words.visitorTitle, timeout: 5))
+        XCTAssertTrue(app.staticTexts[Sample.company].exists)
+    }
+
     func testThreeHundredCompaniesOpenAtTheHoursStep() {
         let app = launch(["--setup-reset", "--setup-companies", "300"])
         XCTAssertTrue(waitForText(app, Words.hoursTitle, timeout: 5))
