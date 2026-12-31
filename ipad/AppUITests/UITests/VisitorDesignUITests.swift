@@ -8,8 +8,8 @@ final class VisitorDesignUITests: XCTestCase {
     private enum Arguments {
         static let open = ["--samples", "--time", "2026-01-04T20:41:00Z"]
         static let closed = ["--samples", "--time", "2026-01-04T06:00:00Z"]
-        static let shortWait = ["--wait", "2"]
         static let bellFailed = ["--bell", "failed"]
+        static let bellDelay = ["--bell-delay", "1"]
         static let details = ["--details"]
         static let phones = ["--company-phones"]
         static let nearBlack = ["--color", "#111111"]
@@ -27,6 +27,7 @@ final class VisitorDesignUITests: XCTestCase {
         static let afterHours = "Leave your details for Marlow Law"
         static let phone = "555 0100"
         static let ring = "Ring Marlow Law, Level 1, Suite 2"
+        static let ringing = "Ringing Marlow Law."
         static let leaveMessage = "Leave a message for Marlow Law, Level 1, Suite 2"
         static let closedRow = "Marlow Law, Level 1, Suite 2"
     }
@@ -34,35 +35,18 @@ final class VisitorDesignUITests: XCTestCase {
     private let orientations: [(suffix: String, orientation: UIDeviceOrientation)] = [
         ("upright", .portrait), ("sideways", .landscapeLeft),
     ]
+    private static let ringWait = 45
 
     // MARK: Helpers
 
-    private func launch(_ arguments: [String], orientation: UIDeviceOrientation = .portrait) -> XCUIApplication {
-        continueAfterFailure = false
-        XCUIDevice.shared.orientation = orientation
-        let app = XCUIApplication()
-        app.launchArguments = arguments + ["--no-animations"]
-        app.launch()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        let deadline = Date().addingTimeInterval(5)
-        while Date() < deadline {
-            let frame = app.windows.firstMatch.frame
-            if frame.width > 0, (frame.width > frame.height) == orientation.isLandscape { return app }
-            XCUIDevice.shared.orientation = orientation
-            Thread.sleep(forTimeInterval: 0.1)
-        }
-        XCTFail("The window did not turn")
-        return app
-    }
-
-    private func waitForText(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5) -> Bool {
-        app.staticTexts[text].waitForExistence(timeout: timeout)
-    }
-
     private func ringMarlow(_ app: XCUIApplication, until title: String) {
-        XCTAssertTrue(waitForText(app, Words.first))
-        app.buttons[Words.ring].tap()
-        XCTAssertTrue(waitForText(app, title), "missing \(title)")
+        waitForText(app, Words.first)
+        press(app.buttons[Words.ring], in: app, leadsTo: .text(Words.ringing, in: app))
+        if title == Words.bellProblem {
+            moveClock(by: 1, in: app, leadsTo: .text(Words.bellProblem, in: app))
+        } else {
+            moveClock(by: Self.ringWait, in: app, leadsTo: .text(title, in: app))
+        }
     }
 
     private func element(_ app: XCUIApplication, label: String) -> XCUIElement {
@@ -74,39 +58,19 @@ final class VisitorDesignUITests: XCTestCase {
         requireOnScreenKeyboard(app, "after hours")
         for _ in 0..<3 { app.buttons["keyboardNext"].tap() }
         app.buttons["keyboardDone"].tap()
-        let hidden = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch
-        )
-        XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 3), .completed)
+        waitFor(.noKeyboard(in: app), in: app, "after Done")
     }
 
     private func openAfterHours(_ app: XCUIApplication) {
-        XCTAssertTrue(waitForText(app, Words.closed))
-        app.buttons[Words.leaveMessage].tap()
-        XCTAssertTrue(waitForText(app, Words.afterHours))
-    }
-
-    private func attach(_ name: String) {
-        // Drawn again so that a sideways picture is saved wide, not turned.
-        let raw = XCUIScreen.main.screenshot().image
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let size = CGSize(width: raw.size.width * raw.scale, height: raw.size.height * raw.scale)
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            raw.draw(in: CGRect(origin: .zero, size: size))
-        }
-        let attachment = XCTAttachment(image: image)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
+        waitForText(app, Words.closed)
+        press(app.buttons[Words.leaveMessage], in: app, leadsTo: .text(Words.afterHours, in: app))
     }
 
     // MARK: Behaviour
 
     func testRingAgainComesFirst() {
         for extra in [[], Arguments.bellFailed] {
-            let app = launch(Arguments.open + Arguments.shortWait + extra)
+            let app = launch(Arguments.open + (extra.isEmpty ? [] : Arguments.bellDelay + extra))
             ringMarlow(app, until: extra.isEmpty ? Words.noAnswer : Words.bellProblem)
             let again = app.buttons["Ring again"].frame
             let another = app.buttons["Choose another company"].frame
@@ -119,25 +83,25 @@ final class VisitorDesignUITests: XCTestCase {
     }
 
     func testCompanyPhoneShowsOnNoAnswerAndBellProblem() {
-        let quiet = launch(Arguments.open + Arguments.phones + Arguments.shortWait)
+        let quiet = launch(Arguments.open + Arguments.phones)
         ringMarlow(quiet, until: Words.noAnswer)
         XCTAssertTrue(quiet.staticTexts[Words.noAnswerWithPhone].exists)
         XCTAssertTrue(quiet.staticTexts[Words.phone].exists)
         quiet.terminate()
 
-        let failed = launch(Arguments.open + Arguments.phones + Arguments.bellFailed + Arguments.shortWait)
+        let failed = launch(Arguments.open + Arguments.phones + Arguments.bellDelay + Arguments.bellFailed)
         ringMarlow(failed, until: Words.bellProblem)
         XCTAssertTrue(failed.staticTexts[Words.bellProblemWithPhone].exists)
         XCTAssertTrue(failed.staticTexts[Words.phone].exists)
         failed.terminate()
 
-        let details = launch(Arguments.open + Arguments.phones + Arguments.details + Arguments.shortWait)
+        let details = launch(Arguments.open + Arguments.phones + Arguments.details)
         ringMarlow(details, until: Words.noAnswer)
         XCTAssertTrue(details.staticTexts[Words.phone].exists)
     }
 
     func testWithoutAPhoneTheWordsSayTryAgain() {
-        let app = launch(Arguments.open + Arguments.shortWait)
+        let app = launch(Arguments.open)
         ringMarlow(app, until: Words.noAnswer)
         XCTAssertTrue(app.staticTexts[Words.noAnswerWithoutPhone].exists)
         XCTAssertFalse(app.staticTexts[Words.phone].exists)
@@ -145,29 +109,29 @@ final class VisitorDesignUITests: XCTestCase {
 
     func testNoDetailsSentenceIsGoneWhenDetailsAreOn() {
         let app = launch(Arguments.open + Arguments.details)
-        XCTAssertTrue(waitForText(app, Words.first))
+        waitForText(app, Words.first)
         XCTAssertFalse(app.staticTexts[Words.footer].exists)
     }
 
     func testClosedMarkShowsWithANearBlackOwnerColor() {
         let app = launch(Arguments.closed + Arguments.nearBlack)
-        XCTAssertTrue(waitForText(app, Words.closed))
+        waitForText(app, Words.closed)
         XCTAssertTrue(app.staticTexts["Closed"].exists)
         app.terminate()
 
         let open = launch(Arguments.open + Arguments.nearBlack)
-        XCTAssertTrue(waitForText(open, Words.first))
+        waitForText(open, Words.first)
         XCTAssertFalse(open.staticTexts["Closed"].exists)
     }
 
     func testClosedCardsSayLeaveAMessageOnlyWithDetails() {
         let connected = launch(Arguments.closed + Arguments.details)
-        XCTAssertTrue(waitForText(connected, Words.closed))
+        waitForText(connected, Words.closed)
         XCTAssertTrue(connected.buttons[Words.leaveMessage].exists)
         connected.terminate()
 
         let own = launch(Arguments.closed)
-        XCTAssertTrue(waitForText(own, Words.closed))
+        waitForText(own, Words.closed)
         XCTAssertFalse(own.buttons[Words.leaveMessage].exists)
         XCTAssertFalse(own.buttons[Words.closedRow].exists)
         XCTAssertTrue(element(own, label: Words.closedRow).exists)
@@ -204,7 +168,7 @@ final class VisitorDesignUITests: XCTestCase {
         openAfterHours(app)
         let name = app.textFields["Name, needed"]
         let phone = app.textFields["Phone"]
-        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        waitFor(.shows(name, "the name field"), in: app)
         XCTAssertGreaterThan(phone.frame.minY, name.frame.maxY)
     }
 
@@ -212,9 +176,9 @@ final class VisitorDesignUITests: XCTestCase {
 
     func testScreenshotNoAnswerPhone() {
         for (suffix, orientation) in orientations {
-            let app = launch(Arguments.open + Arguments.phones + Arguments.shortWait, orientation: orientation)
+            let app = launch(Arguments.open + Arguments.phones, orientation: orientation)
             ringMarlow(app, until: Words.noAnswer)
-            attach("no-answer-phone-\(suffix)")
+            attachScreenshot(app, named: "no-answer-phone-\(suffix)")
             app.terminate()
         }
     }
@@ -222,11 +186,11 @@ final class VisitorDesignUITests: XCTestCase {
     func testScreenshotBellProblemPhone() {
         for (suffix, orientation) in orientations {
             let app = launch(
-                Arguments.open + Arguments.phones + Arguments.bellFailed + Arguments.shortWait,
+                Arguments.open + Arguments.phones + Arguments.bellDelay + Arguments.bellFailed,
                 orientation: orientation
             )
             ringMarlow(app, until: Words.bellProblem)
-            attach("bell-problem-phone-\(suffix)")
+            attachScreenshot(app, named: "bell-problem-phone-\(suffix)")
             app.terminate()
         }
     }
@@ -234,12 +198,12 @@ final class VisitorDesignUITests: XCTestCase {
     func testScreenshotNoAnswerDetailsPhone() {
         for (suffix, orientation) in orientations {
             let app = launch(
-                Arguments.open + Arguments.phones + Arguments.details + Arguments.shortWait,
+                Arguments.open + Arguments.phones + Arguments.details,
                 orientation: orientation
             )
             ringMarlow(app, until: Words.noAnswer)
             requireOnScreenKeyboard(app, "no-answer-details-phone-\(suffix)")
-            attach("no-answer-details-phone-\(suffix)")
+            attachScreenshot(app, named: "no-answer-details-phone-\(suffix)")
             app.terminate()
         }
     }
@@ -247,12 +211,12 @@ final class VisitorDesignUITests: XCTestCase {
     func testScreenshotNearBlackOwnerColor() {
         for (suffix, orientation) in orientations {
             let open = launch(Arguments.open + Arguments.nearBlack, orientation: orientation)
-            XCTAssertTrue(waitForText(open, Words.first))
-            attach("first-dark-\(suffix)")
+            waitForText(open, Words.first)
+            attachScreenshot(open, named: "first-dark-\(suffix)")
             open.terminate()
             let closed = launch(Arguments.closed + Arguments.nearBlack, orientation: orientation)
-            XCTAssertTrue(waitForText(closed, Words.closed))
-            attach("closed-dark-\(suffix)")
+            waitForText(closed, Words.closed)
+            attachScreenshot(closed, named: "closed-dark-\(suffix)")
             closed.terminate()
         }
     }
@@ -260,8 +224,8 @@ final class VisitorDesignUITests: XCTestCase {
     func testScreenshotClosedWithDetails() {
         for (suffix, orientation) in orientations {
             let app = launch(Arguments.closed + Arguments.details, orientation: orientation)
-            XCTAssertTrue(waitForText(app, Words.closed))
-            attach("closed-details-\(suffix)")
+            waitForText(app, Words.closed)
+            attachScreenshot(app, named: "closed-details-\(suffix)")
             app.terminate()
         }
     }
@@ -271,7 +235,7 @@ final class VisitorDesignUITests: XCTestCase {
             let app = launch(Arguments.closed + Arguments.details, orientation: orientation)
             openAfterHours(app)
             putKeyboardAway(app)
-            attach("details-after-hours-no-keyboard-\(suffix)")
+            attachScreenshot(app, named: "details-after-hours-no-keyboard-\(suffix)")
             app.terminate()
         }
     }
