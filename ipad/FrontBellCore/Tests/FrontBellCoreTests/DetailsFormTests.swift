@@ -298,12 +298,11 @@ private func makeForm(
     #expect(!form.holdsAutoReturn)
 }
 
-@Test @MainActor func detailsFormHoldsAutoReturnWhileTypingOrWithinNinetySeconds() async {
+@Test @MainActor func detailsFormHoldsAutoReturnAfterTouchForNinetySeconds() async {
     let clock = detailsClock()
     let recorder = SaveRecorder()
     let form = makeForm(clock: clock, recorder: recorder)
 
-    #expect(!form.holdsAutoReturn)
     #expect(!form.holdsAutoReturn)
 
     form.touch()
