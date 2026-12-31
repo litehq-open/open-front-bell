@@ -71,41 +71,55 @@ private func makeForm(
 @Test @MainActor func detailsFormShowsNameAndAskedFields() async {
     let clock = detailsClock()
     let recorder = SaveRecorder()
+    for context in [DetailsForm.Context.whileRinging, .afterHours] {
+        for phone: Ask in [.off, .optional, .required] {
+            for email: Ask in [.off, .optional, .required] {
+                for message: Ask in [.off, .optional, .required] {
+                    let form = makeForm(
+                        clock: clock,
+                        ask: questions(phone: phone, email: email, message: message),
+                        context: context,
+                        recorder: recorder
+                    )
+                    var expected: [DetailsForm.Field] = [.name]
+                    if phone != .off { expected.append(.phone) }
+                    if email != .off { expected.append(.email) }
+                    if message != .off { expected.append(.message) }
+                    #expect(form.shownFields == expected)
+                }
+            }
+        }
+    }
 
-    let all = makeForm(
+    let ringing = makeForm(
         clock: clock,
-        ask: questions(phone: .required, email: .optional, message: .required),
+        ask: questions(phone: .off, email: .off, message: .required),
         context: .whileRinging,
         recorder: recorder
     )
-    #expect(all.shownFields == [.name, .phone, .email])
-    #expect(all.isShown(.name))
-    #expect(all.isShown(.phone))
-    #expect(all.isShown(.email))
-    #expect(!all.isShown(.message))
-    #expect(all.isNeeded(.name))
-    #expect(all.isNeeded(.phone))
-    #expect(!all.isNeeded(.email))
-    #expect(!all.isNeeded(.message))
+    #expect(ringing.isShown(.message))
+    #expect(!ringing.isNeeded(.message))
+    #expect(ringing.missing == [.name])
+    ringing.name = "Alex Reed"
+    #expect(ringing.canSend)
+    ringing.message = "Here to visit"
+    #expect(ringing.canSend)
+    #expect(ringing.makeDetails()?.message == "Here to visit")
+    await ringing.send()
+    let saved = await recorder.calls
+    #expect(saved.first?.message == "Here to visit")
 
     let afterHours = makeForm(
         clock: clock,
-        ask: questions(phone: .off, email: .optional, message: .required),
+        ask: questions(phone: .off, email: .off, message: .required),
         context: .afterHours,
         recorder: recorder
     )
-    #expect(afterHours.shownFields == [.name, .email, .message])
-    #expect(!afterHours.isShown(.phone))
     #expect(afterHours.isNeeded(.message))
-    #expect(!afterHours.isNeeded(.email))
-
-    let off = makeForm(
-        clock: clock,
-        ask: questions(phone: .off, email: .off, message: .off),
-        context: .afterHours,
-        recorder: recorder
-    )
-    #expect(off.shownFields == [.name])
+    #expect(afterHours.missing == [.name, .message])
+    afterHours.name = "Alex Reed"
+    #expect(afterHours.missing == [.message])
+    #expect(!afterHours.canSend)
 }
 
 @Test @MainActor func detailsFormKnowsTheLengthsTheGuideAllows() {
@@ -138,7 +152,7 @@ private func makeForm(
     let form = makeForm(clock: clock, ringID: ringID, recorder: recorder)
 
     #expect(form.phase == .editing)
-    #expect(form.shownFields == [.name, .phone, .email])
+    #expect(form.shownFields == [.name, .phone, .email, .message])
     #expect(form.missing == [.name, .phone])
     #expect(!form.canSend)
     #expect(form.makeDetails() == nil)

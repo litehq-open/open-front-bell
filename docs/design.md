@@ -65,10 +65,11 @@ First compare the number of companies with `most_shown`. More than `most_shown` 
 A bell cannot talk back, so nobody can answer until they reach the door. A connected iPad uses that wait: the bell and its words fill the top of the screen (the left when on its side), and a short form fills the rest.
 
 - Words: **Tell them who's here.** If you'd like to, while you wait. The bell is already ringing. After No answer they become **Leave your details.** So Marlow Law can get back to you.
-- Name, then phone and email as settings say, then Send. No sliding, no extra step to open it. The ring never waits for it.
+- Name, then phone and email as settings say, then message last when settings ask for it. A required message counts as optional while the bell rings, so nothing stops the ring or the answer. No sliding, no extra step to open it. The ring never waits for the form.
 - After Send: **Thanks, your details are sent.** The bell part carries on as before.
 - What is typed stays when Ringing becomes No answer or the visitor taps Ring again. It is cleared, unsent, on Cancel, Choose another company, Someone is on the way, or 90 seconds without a touch.
 - Nothing is sent before Send is tapped.
+- After hours, name, phone, email and message follow settings as before, and a required message still blocks Send.
 - An iPad used on its own has nowhere to send details, so it shows no form.
 
 "Someone is coming" appears only after a real answer. The app never guesses.
@@ -80,3 +81,5 @@ Start: "Let's set up your front door" with **Use it on its own** and **Connect i
 On its own, 3 steps: name, logo and color; companies and bells, with Test beside each bell; bell hours and a 6-number PIN. Then a reminder to turn on Guided Access.
 
 Settings open by holding the logo for 5 seconds, then the PIN. Five wrong PINs mean a one-minute wait. When connected, companies, hours and look come from the system, and the iPad shows them without editing.
+
+In own mode, Settings has a **Connect it to a system** row. Cancel and an expired code return to the same Settings screen. Disconnect or a system switch-off returns to the own visitor screen at once when a complete own setup is saved; otherwise the app returns to the start screen.

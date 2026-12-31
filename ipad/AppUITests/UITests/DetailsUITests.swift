@@ -296,7 +296,7 @@ final class DetailsUITests: XCTestCase {
 
     // MARK: Behaviour
 
-    func testDetailsFormShowsLabelsTargetsAndNoMessageWhileRinging() {
+    func testDetailsFormShowsMessageLastWhileRingingAndSendsIt() {
         let app = launch(Arguments.detailsOpen)
         openRingingForm(app, suffix: "labels")
         XCTAssertTrue(app.staticTexts[Words.ringingWords].exists)
@@ -310,7 +310,8 @@ final class DetailsUITests: XCTestCase {
         XCTAssertTrue(email.exists, "missing email field")
         XCTAssertFalse(app.textFields["Phone, needed"].exists)
         XCTAssertFalse(app.textFields["Email, needed"].exists)
-        XCTAssertFalse(element(app, label: Fields.message).exists, "message belongs to after hours only")
+        let message = element(app, label: Fields.message)
+        XCTAssertTrue(message.waitForExistence(timeout: 3), "settings ask for a message while ringing")
         XCTAssertFalse(
             app.staticTexts[Fields.plainName].exists,
             "visible labels should not be read a second time by VoiceOver"
@@ -319,6 +320,8 @@ final class DetailsUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(name.frame.height, 63.5)
         XCTAssertGreaterThanOrEqual(phone.frame.height, 63.5)
         XCTAssertGreaterThanOrEqual(email.frame.height, 63.5)
+        XCTAssertGreaterThanOrEqual(message.frame.height, 63.5)
+        XCTAssertGreaterThanOrEqual(message.frame.minY, email.frame.maxY, "message should be last")
 
         let send = app.buttons[Words.send]
         let cancel = app.buttons[Words.cancel]
@@ -327,6 +330,33 @@ final class DetailsUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(send.frame.height, 63.5)
         XCTAssertGreaterThanOrEqual(cancel.frame.height, 63.5)
         XCTAssertFalse(send.isEnabled, "Send should wait for the needed name")
+
+        XCTAssertTrue(scrollFormUntilHittable(app, name, up: false))
+        name.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        app.typeText(Sample.name)
+        XCTAssertTrue(scrollFormUntilHittable(app, message))
+        message.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        app.typeText("Here to visit")
+        XCTAssertEqual(message.value as? String, "Here to visit")
+        XCTAssertTrue(message.isHittable, "message field should remain reachable above the keyboard")
+        XCTAssertTrue(cancel.isHittable, "Cancel should remain reachable with the keyboard up")
+        assertAboveKeyboard(
+            message,
+            keyboard: app.keyboards.firstMatch.frame,
+            window: app.windows.firstMatch.frame,
+            label: "ringing message field"
+        )
+        assertAboveKeyboard(
+            cancel,
+            keyboard: app.keyboards.firstMatch.frame,
+            window: app.windows.firstMatch.frame,
+            label: "Cancel"
+        )
+        XCTAssertTrue(scrollFormUntilHittable(app, send))
+        send.tap()
+        XCTAssertTrue(waitForText(app, Words.sent, timeout: 5), "typed message should send")
     }
 
     func testFieldsUseRightKeyboards() {

@@ -1,6 +1,6 @@
 # Open Front Bell
 
-A free iPad app for a locked front door. Visitors tap the company they came to see, a bell rings in that office, and someone comes to open the door. No typing.
+A free iPad app for a locked front door. Visitors tap the company they came to see, a bell rings in that office, and someone comes to open the door. On its own, the app asks visitors for nothing. When connected, the form asks for what the system's settings ask for, including a message while the bell rings.
 
 **Status: early work. Nothing here is ready at a real door. The app rings a TP-Link Tapo H100, but it has not yet been heard ringing a real bell from the iPad app. On 26 December 2026, commands from a computer on the same Wi-Fi were accepted by two real H100 bells.**
 
@@ -8,7 +8,7 @@ A free iPad app for a locked front door. Visitors tap the company they came to s
 
 - Shows a list of companies on an iPad beside the door.
 - Rings a Wi-Fi bell over your local network. Ringing with the internet unplugged has not been checked yet.
-- Works on its own with no account. Connecting to your own software is described in `guide/`, but is not in the app yet.
+- Works on its own with no account. Connecting to your own software is described in `guide/` and is available from the start screen or Settings when the iPad is used on its own.
 
 ## What's inside
 
@@ -31,7 +31,7 @@ The app does not unlock doors. A bell must never be wired to a lock.
 
 ## Privacy
 
-On its own, the app asks visitors for nothing. The following describes a connection the app does not have yet: it gets company names and bell settings, never a list of the people who work there. Anything a visitor types is deleted from the iPad once the connected system confirms it.
+On its own, the app asks visitors for nothing. When connected, the form asks for what the system's settings ask for, including a message while the bell rings. Anything a visitor types is deleted from the iPad once the connected system confirms it.
 
 ## Help
 

@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 @testable import FrontBellCore
 
@@ -8,6 +9,236 @@ private actor SettingsTestStore: SetupStoring {
     init(_ setup: OwnSetup, fails: Bool = false) { self.setup = setup; self.fails = fails }
     func save(_ newSetup: OwnSetup) throws { if fails { throw OwnSetupError.invalid }; setup = newSetup }
     func forget() {}
+}
+
+@MainActor
+@Test func settingsNotifiesObserversWhenAFoundAccountStopsShowingFields() async {
+    let key = InMemoryKeyStorage()
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let flow = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { _ in [SetupBell(id: "bell-a", name: "Bell A")] }
+    )
+    let changed = LockedBox(false)
+
+    withObservationTracking {
+        _ = flow.showsBellAccountFields
+    } onChange: {
+        changed.set(true)
+    }
+
+    await flow.findBells(account: TapoAccount(email: "bells@example.com", password: "sample-password"))
+
+    #expect(changed.get())
+    #expect(!flow.showsBellAccountFields)
+}
+
+@MainActor
+@Test func settingsFindsWithTypedAccountSavesOnlyItsHashAndAllowsAnotherAccount() async throws {
+    let key = InMemoryKeyStorage()
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let requested = LockedBox<TapoAccount?>(nil)
+    let flow = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { account in
+            requested.set(account)
+            return [SetupBell(id: "bell-a", name: "Bell A")]
+        }
+    )
+    #expect(!flow.hasBellAccount)
+    #expect(flow.showsBellAccountFields)
+
+    let account = TapoAccount(email: "bells@example.com", password: "sample-password")
+    await flow.findBells(account: account)
+
+    #expect(flow.foundBells == [SetupBell(id: "bell-a", name: "Bell A")])
+    #expect(requested.get() == account)
+    #expect(try key.load(.bellAccount) == account.storedHash)
+    #expect(flow.hasBellAccount)
+    #expect(!flow.showsBellAccountFields)
+
+    flow.useAnotherBellAccount()
+    #expect(flow.showsBellAccountFields)
+    let other = TapoAccount(email: "other@example.com", password: "another-sample-password")
+    await flow.findBells(account: other)
+    #expect(requested.get() == other)
+    #expect(try key.load(.bellAccount) == other.storedHash)
+    #expect(!flow.showsBellAccountFields)
+}
+
+@MainActor
+@Test func settingsWrongTypedAccountKeepsSavedAccount() async throws {
+    let key = InMemoryKeyStorage()
+    let oldAccount = TapoAccount(email: "old@example.com", password: "old-sample-password")
+    try oldAccount.save(to: key)
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let flow = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { _ in throw TapoBellError.wrongSignIn }
+    )
+
+    await flow.findBells(account: TapoAccount(email: "bells@example.com", password: "sample-password"))
+
+    #expect(try TapoAccount.load(from: key) == oldAccount)
+    #expect(flow.hasBellAccount)
+    #expect(flow.showsBellAccountFields)
+    #expect(flow.bellProblem == .wrongEmailOrPassword)
+    #expect(flow.bellAccountKeptMessage == "The bells keep using the saved bell account.")
+}
+
+@MainActor
+@Test func settingsNoBellsFoundKeepsSavedAccount() async throws {
+    let key = InMemoryKeyStorage()
+    let oldAccount = TapoAccount(email: "old@example.com", password: "old-sample-password")
+    try oldAccount.save(to: key)
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let flow = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { _ in [] }
+    )
+
+    flow.useAnotherBellAccount()
+    await flow.findBells(account: TapoAccount(email: "bells@example.com", password: "sample-password"))
+
+    #expect(try TapoAccount.load(from: key) == oldAccount)
+    #expect(flow.hasBellAccount)
+    #expect(flow.bellProblem == .noneFound)
+    #expect(flow.bellAccountKeptMessage == "The bells keep using the saved bell account.")
+    #expect(flow.isEnteringAnotherBellAccount)
+    #expect(flow.showsBellAccountFields)
+    #expect(flow.foundBells.isEmpty)
+}
+
+@MainActor
+@Test func settingsFirstAccountWithNoBellsFoundStoresNothing() async throws {
+    let key = InMemoryKeyStorage()
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let flow = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { _ in [] }
+    )
+
+    await flow.findBells(account: TapoAccount(email: "bells@example.com", password: "sample-password"))
+
+    #expect(try key.load(.bellAccount) == nil)
+    #expect(!flow.hasBellAccount)
+    #expect(flow.showsBellAccountFields)
+    #expect(flow.bellProblem == .noneFound)
+    #expect(flow.bellAccountKeptMessage == nil)
+    #expect(flow.foundBells.isEmpty)
+}
+
+@MainActor
+@Test func settingsNetworkFailureKeepsSavedAccount() async throws {
+    let key = InMemoryKeyStorage()
+    let oldAccount = TapoAccount(email: "old@example.com", password: "old-sample-password")
+    try oldAccount.save(to: key)
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let flow = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { _ in throw URLError(.notConnectedToInternet) }
+    )
+
+    await flow.findBells(account: TapoAccount(email: "bells@example.com", password: "sample-password"))
+
+    #expect(try TapoAccount.load(from: key) == oldAccount)
+    #expect(flow.hasBellAccount)
+    #expect(flow.bellProblem == .failed)
+    #expect(flow.bellAccountKeptMessage == "The bells keep using the saved bell account.")
+}
+
+@MainActor
+@Test func settingsSuccessfulTypedAccountReplacesSavedAccount() async throws {
+    let key = InMemoryKeyStorage()
+    try TapoAccount(email: "old@example.com", password: "old-sample-password").save(to: key)
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let flow = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { _ in [SetupBell(id: "bell-a", name: "Bell A")] }
+    )
+    let newAccount = TapoAccount(email: "bells@example.com", password: "sample-password")
+
+    await flow.findBells(account: newAccount)
+
+    #expect(try key.load(.bellAccount) == newAccount.storedHash)
+    #expect(flow.hasBellAccount)
+    #expect(!flow.showsBellAccountFields)
+    #expect(flow.bellAccountKeptMessage == nil)
+    #expect(flow.foundBells == [SetupBell(id: "bell-a", name: "Bell A")])
+}
+
+@MainActor
+@Test func settingsFirstWrongTypedAccountStoresNothing() async throws {
+    let key = InMemoryKeyStorage()
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let flow = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { _ in throw TapoBellError.wrongSignIn }
+    )
+
+    await flow.findBells(account: TapoAccount(email: "bells@example.com", password: "sample-password"))
+
+    #expect(try key.load(.bellAccount) == nil)
+    #expect(!flow.hasBellAccount)
+    #expect(flow.showsBellAccountFields)
+    #expect(flow.bellAccountKeptMessage == nil)
+}
+
+@MainActor
+@Test func settingsShowsAccountFieldsAfterRefusedSavedAccountAndWithoutAnAccountReportsProblem() async throws {
+    let key = InMemoryKeyStorage()
+    let setup = OwnSetup(buildingName: "Harbour House")
+    let wrong = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { _ in throw TapoBellError.wrongSignIn }
+    )
+    await wrong.findBells(account: TapoAccount(email: "bells@example.com", password: "sample-password"))
+    #expect(wrong.bellProblem == .wrongEmailOrPassword)
+    #expect(wrong.showsBellAccountFields)
+
+    let locked = SettingsFlow(
+        setup: setup,
+        store: SettingsTestStore(setup),
+        pin: DoorPIN(keyStorage: key),
+        keyStorage: key,
+        findBells: { _ in throw TapoBellError.locked }
+    )
+    await locked.findBells(account: TapoAccount(email: "bells@example.com", password: "sample-password"))
+    #expect(locked.bellProblem == .locked)
+    #expect(locked.showsBellAccountFields)
+
+    let empty = SettingsFlow(setup: setup, store: SettingsTestStore(setup), pin: DoorPIN(keyStorage: key))
+    try TapoAccount.remove(from: key)
+    await empty.findBells()
+    #expect(empty.bellProblem == .failed)
+    #expect(empty.showsBellAccountFields)
 }
 
 @MainActor
@@ -97,12 +328,15 @@ private actor SettingsTestStore: SetupStoring {
     try await pin.set("482913")
     let initial = OwnSetup(buildingName: "Harbour House", ringSeconds: 5)
     let store = SettingsTestStore(initial)
-    let flow = SettingsFlow(setup: initial, store: store, pin: pin, mode: .connected)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ring-flow-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let ringStore = RingLengthStore(directory: directory)
+    let flow = SettingsFlow(setup: initial, store: store, pin: pin, mode: .connected, ringLengthStore: ringStore)
     _ = await flow.unlock("482913")
 
     #expect(await flow.setRingSeconds(10))
     #expect(flow.setup.ringSeconds == 10)
-    #expect(await store.setup?.ringSeconds == 10)
+    #expect(await ringStore.seconds() == 10)
     #expect(!(await flow.edit { $0.buildingName = "Harbour House East" }))
     #expect(!(await flow.edit { $0.companies.append(Company(id: "one", name: "Northlight Studio")) }))
     #expect(flow.setup.buildingName == "Harbour House")
@@ -118,12 +352,15 @@ private actor SettingsTestStore: SetupStoring {
     try await pin.set("482913")
     let initial = OwnSetup(buildingName: "Harbour House", ringSeconds: 5)
     let store = SettingsTestStore(initial)
-    let flow = SettingsFlow(setup: initial, store: store, pin: pin, time: time)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ring-flow-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let ringStore = RingLengthStore(directory: directory)
+    let flow = SettingsFlow(setup: initial, store: store, pin: pin, time: time, ringLengthStore: ringStore)
     #expect(await flow.unlock("482913") == .open)
 
     #expect(await flow.setRingSeconds(10))
     #expect(flow.setup.ringSeconds == 10)
-    #expect(await store.setup?.ringSeconds == 10)
+    #expect(await ringStore.seconds() == 10)
 }
 
 @MainActor

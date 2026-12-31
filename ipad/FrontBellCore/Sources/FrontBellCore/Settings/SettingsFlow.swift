@@ -11,10 +11,14 @@ public final class SettingsFlow {
     private var savedPIN = ""
     public private(set) var foundBells: [SetupBell] = []
     public private(set) var bellProblem: SetupBellProblem?
+    public private(set) var bellAccountKeptMessage: String?
+    public private(set) var isEnteringAnotherBellAccount = false
+    public private(set) var savedBellAccount: Bool
     public private(set) var testingBellID: String?
     public private(set) var lastTestOutcome: BellOutcome?
     public let mode: SetupMode
     private let store: any SetupStoring
+    private let ringLengthStore: RingLengthStore
     private let pin: DoorPIN
     private let findBellsClosure: @Sendable (TapoAccount) async throws -> [SetupBell]
     private let testBellClosure: @Sendable (String) async -> BellOutcome
@@ -23,12 +27,22 @@ public final class SettingsFlow {
     private var lastTouch: Date
     public private(set) var isClosed = false
 
+    public var hasBellAccount: Bool { savedBellAccount }
+
+    public var showsBellAccountFields: Bool {
+        if !savedBellAccount { return true }
+        if isEnteringAnotherBellAccount { return true }
+        return bellProblem == .wrongEmailOrPassword || bellProblem == .locked
+    }
+
     public init(setup: OwnSetup, store: any SetupStoring, pin: DoorPIN, keyStorage: any KeyStorage = InMemoryKeyStorage(), mode: SetupMode = .onItsOwn,
                 findBells: @escaping @Sendable (TapoAccount) async throws -> [SetupBell] = { _ in [] },
                 testBell: @escaping @Sendable (String) async -> BellOutcome = { _ in .failed },
-                time: any TimeSource = SystemTime()) {
+                time: any TimeSource = SystemTime(), ringLengthStore: RingLengthStore? = nil) {
         self.setup = setup; self.store = store; self.pin = pin; self.mode = mode
+        self.ringLengthStore = ringLengthStore ?? RingLengthStore(directory: (store as? OwnSetupStore)?.fileURL.deletingLastPathComponent())
         self.keyStorage = keyStorage; self.findBellsClosure = findBells; self.testBellClosure = testBell
+        self.savedBellAccount = (try? TapoAccount.load(from: keyStorage)) != nil
         self.time = time; self.lastTouch = time.now()
     }
 
@@ -52,9 +66,38 @@ public final class SettingsFlow {
     public func findBells() async {
         bellProblem = nil
         guard let account = try? TapoAccount.load(from: keyStorage) else { bellProblem = .failed; return }
+        await findBells(account: account)
+    }
+
+    public func useAnotherBellAccount() {
+        isEnteringAnotherBellAccount = true
+    }
+
+    public func findBells(account: TapoAccount) async {
+        bellProblem = nil
+        bellAccountKeptMessage = nil
+        foundBells = []
+        testingBellID = nil
+        lastTestOutcome = nil
         do { foundBells = try await findBellsClosure(account).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }; if foundBells.isEmpty { bellProblem = .noneFound } }
-        catch let error as TapoBellError { bellProblem = error == .wrongSignIn ? .wrongEmailOrPassword : (error == .locked ? .locked : .failed) }
-        catch { bellProblem = .failed }
+        catch let error as TapoBellError {
+            bellProblem = error == .wrongSignIn ? .wrongEmailOrPassword : (error == .locked ? .locked : .failed)
+            if savedBellAccount { bellAccountKeptMessage = "The bells keep using the saved bell account." }
+            return
+        }
+        catch {
+            bellProblem = .failed
+            if savedBellAccount { bellAccountKeptMessage = "The bells keep using the saved bell account." }
+            return
+        }
+        guard !foundBells.isEmpty else {
+            if savedBellAccount { bellAccountKeptMessage = "The bells keep using the saved bell account." }
+            return
+        }
+        do { try account.save(to: keyStorage) }
+        catch { bellProblem = .failed; return }
+        savedBellAccount = true
+        isEnteringAnotherBellAccount = false
     }
 
     public func testBell(_ id: String) async {
@@ -123,7 +166,7 @@ public final class SettingsFlow {
         var candidate = setup
         candidate.ringSeconds = seconds
         guard candidate.isValid else { message = "Your changes could not be saved. Try again."; return false }
-        do { try await store.save(candidate); setup = candidate; message = nil; return true }
+        do { try await ringLengthStore.save(seconds); setup = candidate; message = nil; return true }
         catch { message = "Your changes could not be saved. Try again."; return false }
     }
 

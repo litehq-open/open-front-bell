@@ -18,6 +18,7 @@ struct SettingsScreen: View {
     let flow: SettingsFlow
     let onDone: () -> Void
     let onDisconnect: () -> Void
+    let onConnect: () -> Void
     @State private var pinText = ""
     @State private var name = ""
     @State private var welcome = ""
@@ -37,6 +38,8 @@ struct SettingsScreen: View {
     @State private var companyToRemove: Company?
     @State private var showsTimeZonePicker = false
     @State private var confirmsDisconnect = false
+    @State private var bellEmail = ""
+    @State private var bellPassword = ""
     @FocusState private var focusedField: EditableField?
 
     private var colorBinding: Binding<Color> {
@@ -101,15 +104,55 @@ struct SettingsScreen: View {
                         }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                     }.disabled(flow.mode.isReadOnly(.look))
                     section("Companies and bells") {
-                        Button("Find bells") { Task { await flow.findBells() } }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
-                        if let problem = flow.bellProblem { Text(problem.message).lookFont(.small) }
+                        if flow.showsBellAccountFields {
+                            SetupLabeledField("Bell account email", focused: false) {
+                                TextField("", text: $bellEmail)
+                                    .textContentType(.emailAddress)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .keyboardType(.emailAddress)
+                                    .accessibilityLabel("Bell account email")
+                                    .onChange(of: bellEmail) { _, _ in flow.touch() }
+                            }
+                            SetupLabeledField("Bell account password", focused: false) {
+                                SecureField("", text: $bellPassword)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .privacySensitive()
+                                    .accessibilityLabel("Bell account password")
+                                    .onChange(of: bellPassword) { _, _ in flow.touch() }
+                            }
+                            Button("Find bells") { findBells() }
+                                .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                                .disabled(bellEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || bellPassword.isEmpty)
+                            if flow.hasBellAccount {
+                                Button("Use another bell account") {
+                                    bellEmail = ""
+                                    bellPassword = ""
+                                    flow.useAnotherBellAccount()
+                                }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                            }
+                        } else {
+                            Button("Use another bell account") {
+                                bellEmail = ""
+                                bellPassword = ""
+                                flow.useAnotherBellAccount()
+                            }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                            Button("Find bells") { Task { await flow.findBells() } }
+                                .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                        }
+                        if let problem = flow.bellProblem {
+                            Text(problem.message).lookFont(.small)
+                            if let message = flow.bellAccountKeptMessage { Text(message).lookFont(.small) }
+                        }
                         ForEach(flow.setup.companies) { company in
+                            let choices = flow.bellChoices(for: company.id)
                             VStack(alignment: .leading, spacing: Look.listSpacing) {
                                 Text(company.name).lookFont(.body)
                                 Text(company.whereToFind ?? "No location set").lookFont(.small)
                                 Menu {
                                     Button(SetupFlow.noBellText) { Task { localMessage = await flow.edit(SetupEditing.assignBell(nil, to: company.id, in: flow.setup)) } }
-                                    ForEach(flow.bellChoices(for: company.id)) { choice in
+                                    ForEach(choices) { choice in
                                         Button(choice.name) { Task { localMessage = await flow.edit(SetupEditing.assignBell(choice.id, to: company.id, in: flow.setup)) } }.disabled(!choice.isAvailable)
                                     }
                                 } label: { Text(company.bellID.flatMap { id in flow.foundBells.first(where: { $0.id == id })?.name } ?? SetupFlow.noBellText) }
@@ -209,6 +252,9 @@ struct SettingsScreen: View {
                     if flow.mode == .connected {
                         Button("Disconnect from this system") { confirmsDisconnect = true }
                             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                    } else {
+                        Button("Connect it to a system", action: onConnect)
+                            .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                     }
                     if let message = flow.message ?? localMessage { Text(message).lookFont(.body).foregroundStyle(Look.secondText) }
                     Button("Done", action: onDone).buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: flow.setup.color)))
@@ -230,7 +276,7 @@ struct SettingsScreen: View {
             Button("Disconnect", role: .destructive) { onDisconnect() }
             Button("Cancel", role: .cancel) { confirmsDisconnect = false }
         } message: {
-            Text("This iPad will return to the start screen.")
+            Text("This iPad will return to its own front door if it has one.")
         }
         .sheet(isPresented: $showsTimeZonePicker) {
             SetupTimeZonePicker(
@@ -256,6 +302,15 @@ struct SettingsScreen: View {
                 await flow.refreshWait()
             }
         }
+    }
+
+    private func findBells() {
+        let email = bellEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        let password = bellPassword
+        bellEmail = ""
+        bellPassword = ""
+        let account = TapoAccount(email: email, password: password)
+        Task { await flow.findBells(account: account) }
     }
 
     private var isWaiting: Bool { if case .waiting = flow.gate { true } else { false } }
