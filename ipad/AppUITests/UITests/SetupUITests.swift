@@ -917,7 +917,7 @@ final class SetupUITests: XCTestCase {
         done.tap()
         let keyboard = app.keyboards.firstMatch
         let hiddenAfterNotice = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "exists == false"), evaluatedObject: keyboard
+            predicate: NSPredicate(format: "exists == false"), object: keyboard
         )
         XCTAssertEqual(XCTWaiter.wait(for: [hiddenAfterNotice], timeout: 3), .completed)
 
@@ -935,7 +935,7 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 3))
         done.tap()
         let hiddenAfterCompany = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "exists == false"), evaluatedObject: keyboard
+            predicate: NSPredicate(format: "exists == false"), object: keyboard
         )
         XCTAssertEqual(XCTWaiter.wait(for: [hiddenAfterCompany], timeout: 3), .completed)
 
@@ -953,7 +953,7 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 3))
         done.tap()
         let hiddenAfterPIN = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "exists == false"), evaluatedObject: keyboard
+            predicate: NSPredicate(format: "exists == false"), object: keyboard
         )
         XCTAssertEqual(XCTWaiter.wait(for: [hiddenAfterPIN], timeout: 3), .completed)
         app.terminate()
