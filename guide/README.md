@@ -14,7 +14,7 @@
 
 ## What is never sent
 
-- The names, emails or phone numbers of people who work in the building.
+- The names, emails or phone numbers of people who work in the building. A company's `phone` in the settings is its business number, never a person's.
 - Bell passwords. They are typed into the iPad and stay in its keychain.
 
 ## The phone page
