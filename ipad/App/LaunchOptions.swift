@@ -20,6 +20,9 @@ struct LaunchOptions: Sendable {
     var pretendConnect = false
     var pretendApprovalPage = false
     var pretendConnectedRuntime = false
+    /// Gives every sample company the made-up business number.
+    var companyPhones = false
+    var ownerColor: String?
 
     static var current: LaunchOptions {
         parse(CommandLine.arguments)
@@ -93,6 +96,13 @@ struct LaunchOptions: Sendable {
             case "--connect-approve-page":
                 options.pretendConnect = true
                 options.pretendApprovalPage = true
+            case "--company-phones":
+                options.companyPhones = true
+            case "--color":
+                if index + 1 < arguments.count, RGB(hex: arguments[index + 1]) != nil {
+                    options.ownerColor = arguments[index + 1]
+                    index += 1
+                }
             case "--connected-pretend":
                 options.pretendConnectedRuntime = true
             default:
@@ -140,6 +150,12 @@ struct LaunchOptions: Sendable {
             samples = Samples.settings(companyCount: companyCount)
         } else {
             samples = Samples.settings
+        }
+        if let ownerColor { samples.color = ownerColor }
+        if companyPhones {
+            for index in samples.companies.indices {
+                samples.companies[index].phone = Samples.companyPhone
+            }
         }
         var system: (any ConnectedSystem)?
         var sending: (any DetailsSending)?

@@ -30,9 +30,9 @@ final class VisitorScreensUITests: XCTestCase {
         static let comingMessage = "Marlow Law saw your bell. Please wait by the door."
         static let comingClears = "This screen clears automatically."
         static let noAnswer = "No answer yet."
-        static let noAnswerMessage = "Marlow Law may be in a meeting."
+        static let noAnswerMessage = "Marlow Law may be in a meeting. Please try again."
         static let bellProblem = "We couldn't ring the bell."
-        static let bellProblemMessage = "Please try again, or give them a call."
+        static let bellProblemMessage = "Please try again."
         static let closed = "We're closed right now."
         static let nextOpen = "Open again Monday at 8:00am."
         static let setup = "Let's set up your front door"
@@ -115,6 +115,10 @@ final class VisitorScreensUITests: XCTestCase {
 
     private func waitForText(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5) -> Bool {
         app.staticTexts[text].waitForExistence(timeout: timeout)
+    }
+
+    private func closedCompany(_ app: XCUIApplication, _ label: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
     }
 
     private func scrollResultsUntilVisible(_ app: XCUIApplication, _ element: XCUIElement) {
@@ -319,6 +323,7 @@ final class VisitorScreensUITests: XCTestCase {
                 let field = app.textFields["Find a company"]
                 XCTAssertTrue(field.waitForExistence(timeout: timeout), "\(base)-\(suffix): missing search field")
                 field.tap()
+                requireOnScreenKeyboard(app, "\(base)-\(suffix)", timeout: timeout)
                 app.typeText(search)
             }
             for wait in waits {
@@ -455,12 +460,11 @@ final class VisitorScreensUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[Words.nextOpen].exists)
         XCTAssertTrue(app.staticTexts["Harbour House"].exists)
         XCTAssertTrue(app.staticTexts["7:00pm"].exists)
-        XCTAssertEqual(app.buttons.count, 6)
+        XCTAssertEqual(app.buttons.count, 0, "closed companies should not be buttons")
         XCTAssertFalse(app.staticTexts["Ring"].exists)
         XCTAssertFalse(app.staticTexts[Words.footer].exists)
-        let marlow = app.buttons[Cards.marlowClosed]
+        let marlow = closedCompany(app, Cards.marlowClosed)
         XCTAssertTrue(marlow.exists)
-        XCTAssertFalse(marlow.isEnabled)
         marlow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         Thread.sleep(forTimeInterval: 0.5)
         XCTAssertTrue(app.staticTexts[Words.closed].exists)
@@ -682,7 +686,7 @@ final class VisitorScreensUITests: XCTestCase {
     }
 
     func testScreenshotClosed() {
-        capture("closed", arguments: Arguments.closed, title: Words.closed, card: Cards.marlowClosed)
+        capture("closed", arguments: Arguments.closed, title: Words.closed, waits: ["Closed"])
     }
 
     func testScreenshotSetupStart() {

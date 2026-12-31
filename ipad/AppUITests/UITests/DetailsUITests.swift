@@ -51,6 +51,7 @@ final class DetailsUITests: XCTestCase {
     private enum Cards {
         static let ringMarlow = "Ring Marlow Law, Level 1, Suite 2"
         static let closedMarlow = "Marlow Law, Level 1, Suite 2"
+        static let leaveMarlow = "Leave a message for Marlow Law, Level 1, Suite 2"
     }
 
     private enum Fields {
@@ -219,7 +220,7 @@ final class DetailsUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 3), "\(suffix): missing name field")
         XCTAssertTrue(scrollFormUntilHittable(app, name, up: false), "\(suffix): name field is not reachable")
         name.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "\(suffix): keyboard did not open")
+        requireOnScreenKeyboard(app, suffix)
         app.typeText(Sample.name)
         let send = app.buttons[Words.send]
         XCTAssertTrue(send.waitForExistence(timeout: 3), "\(suffix): missing Send button")
@@ -334,7 +335,7 @@ final class DetailsUITests: XCTestCase {
 
         XCTAssertTrue(scrollFormUntilHittable(app, name, up: false))
         name.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        requireOnScreenKeyboard(app, "details")
         app.typeText(Sample.name)
         XCTAssertTrue(scrollFormUntilHittable(app, message))
         message.tap()
@@ -367,7 +368,7 @@ final class DetailsUITests: XCTestCase {
         let name = app.textFields[Fields.name]
         XCTAssertTrue(name.waitForExistence(timeout: 3))
         name.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        requireOnScreenKeyboard(app, "details")
         XCTAssertTrue(
             key(app, "a").waitForExistence(timeout: 2),
             "name should use the letter keyboard"
@@ -397,7 +398,7 @@ final class DetailsUITests: XCTestCase {
         let name = app.textFields[Fields.name]
         XCTAssertTrue(name.waitForExistence(timeout: 3))
         name.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        requireOnScreenKeyboard(app, "details")
         app.typeText(Sample.name)
         XCTAssertEqual(name.value as? String, Sample.name)
 
@@ -431,7 +432,7 @@ final class DetailsUITests: XCTestCase {
         let name = app.textFields[Fields.name]
         XCTAssertTrue(name.waitForExistence(timeout: 3))
         name.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        requireOnScreenKeyboard(app, "details")
         app.typeText(Sample.name)
         app.buttons[Words.cancel].tap()
         XCTAssertTrue(waitForText(app, Words.firstTitle, timeout: 3))
@@ -452,7 +453,7 @@ final class DetailsUITests: XCTestCase {
         XCTAssertTrue(waitForText(app, Words.otherHeading, timeout: 3))
         XCTAssertTrue(app.staticTexts[Words.otherWords].exists)
         XCTAssertTrue(app.textFields[Fields.name].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "bell-problem details should open the keyboard")
+        requireOnScreenKeyboard(app, "bell-problem details")
         XCTAssertTrue(app.buttons[Words.ringAgain].exists)
         XCTAssertTrue(app.buttons[Words.chooseAnother].exists)
         XCTAssertGreaterThanOrEqual(app.buttons[Words.ringAgain].frame.height, 63.5)
@@ -475,9 +476,10 @@ final class DetailsUITests: XCTestCase {
             ["--samples", "--answer", "waiting", "--time", "2026-01-04T06:00:00Z", "--wait", "60"]
         )
         XCTAssertTrue(waitForText(closedApp, Words.closed))
-        let card = closedApp.buttons[Cards.closedMarlow]
+        XCTAssertFalse(closedApp.buttons[Cards.closedMarlow].exists)
+        XCTAssertFalse(closedApp.buttons[Cards.leaveMarlow].exists)
+        let card = element(closedApp, label: Cards.closedMarlow)
         XCTAssertTrue(card.exists)
-        XCTAssertFalse(card.isEnabled)
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         Thread.sleep(forTimeInterval: 0.5)
         XCTAssertTrue(closedApp.staticTexts[Words.closed].exists)
@@ -487,7 +489,7 @@ final class DetailsUITests: XCTestCase {
     func testAfterHoursDetailsOpenPrivacyBackAndClear() {
         let app = launch(Arguments.detailsClosed)
         XCTAssertTrue(waitForText(app, Words.closed))
-        let card = app.buttons[Cards.closedMarlow]
+        let card = app.buttons[Cards.leaveMarlow]
         XCTAssertTrue(card.exists)
         XCTAssertTrue(card.isEnabled, "connected details cards should open after hours")
         card.tap()
@@ -524,13 +526,13 @@ final class DetailsUITests: XCTestCase {
 
         XCTAssertTrue(scrollFormUntilHittable(app, name, up: false))
         name.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        requireOnScreenKeyboard(app, "details")
         app.typeText(Sample.name)
         app.buttons[Words.back].tap()
         XCTAssertTrue(waitForText(app, Words.closed, timeout: 3))
         XCTAssertFalse(app.staticTexts[Words.afterHoursTitle].exists)
 
-        app.buttons[Cards.closedMarlow].tap()
+        app.buttons[Cards.leaveMarlow].tap()
         XCTAssertTrue(waitForText(app, Words.afterHoursTitle, timeout: 3))
         let fresh = app.textFields[Fields.name]
         XCTAssertTrue(fresh.waitForExistence(timeout: 3))
@@ -540,9 +542,9 @@ final class DetailsUITests: XCTestCase {
     func testAfterHoursCanSend() {
         let app = launch(Arguments.detailsClosed)
         XCTAssertTrue(waitForText(app, Words.closed))
-        app.buttons[Cards.closedMarlow].tap()
+        app.buttons[Cards.leaveMarlow].tap()
         XCTAssertTrue(waitForText(app, Words.afterHoursTitle, timeout: 3))
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "after-hours details should open the keyboard")
+        requireOnScreenKeyboard(app, "after-hours details")
         fillNameAndSend(app, suffix: "after-hours-send")
         XCTAssertTrue(waitForText(app, Words.sent, timeout: 5))
         waitForKeyboardToHide(app)
@@ -554,9 +556,9 @@ final class DetailsUITests: XCTestCase {
     func testAfterHoursNextAndDoneFollowShownFieldOrder() {
         let app = launch(Arguments.detailsClosed)
         XCTAssertTrue(waitForText(app, Words.closed))
-        app.buttons[Cards.closedMarlow].tap()
+        app.buttons[Cards.leaveMarlow].tap()
         XCTAssertTrue(waitForText(app, Words.afterHoursTitle, timeout: 3))
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        requireOnScreenKeyboard(app, "details")
 
         app.typeText("Alex Reed")
         app.buttons["keyboardNext"].tap()
@@ -614,10 +616,7 @@ final class DetailsUITests: XCTestCase {
 
             field.tap()
             let keyboardElement = app.keyboards.firstMatch
-            XCTAssertTrue(
-                keyboardElement.waitForExistence(timeout: 3),
-                "details-keyboard-\(suffix): keyboard did not open"
-            )
+            requireOnScreenKeyboard(app, "details-keyboard-\(suffix)")
             app.typeText(Sample.name)
             Thread.sleep(forTimeInterval: 0.3)
 
@@ -709,7 +708,7 @@ final class DetailsUITests: XCTestCase {
             XCTAssertTrue(waitForText(app, Words.otherHeading, timeout: 3))
             XCTAssertTrue(app.staticTexts[Words.otherWords].exists)
             XCTAssertTrue(app.textFields[Fields.name].exists)
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "no-answer details should open the keyboard")
+            requireOnScreenKeyboard(app, "no-answer details")
             XCTAssertTrue(app.buttons[Words.ringAgain].exists)
             XCTAssertTrue(app.buttons[Words.chooseAnother].exists)
             attachScreenshot(app, named: "no-answer-details-\(suffix)")
@@ -721,13 +720,13 @@ final class DetailsUITests: XCTestCase {
         for (suffix, orientation, _) in photoOrientations {
             let app = launch(Arguments.detailsClosed, orientation: orientation)
             XCTAssertTrue(waitForText(app, Words.closed))
-            let card = app.buttons[Cards.closedMarlow]
+            let card = app.buttons[Cards.leaveMarlow]
             XCTAssertTrue(card.waitForExistence(timeout: 3))
             XCTAssertTrue(card.isEnabled)
             card.tap()
             XCTAssertTrue(waitForText(app, Words.afterHoursTitle, timeout: 3))
             XCTAssertTrue(app.textFields[Fields.name].exists)
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "after-hours details should open the keyboard")
+            requireOnScreenKeyboard(app, "after-hours details")
             XCTAssertTrue(app.buttons[Words.privacy].exists)
             XCTAssertTrue(app.buttons[Words.back].exists)
             attachScreenshot(app, named: "details-after-hours-\(suffix)")

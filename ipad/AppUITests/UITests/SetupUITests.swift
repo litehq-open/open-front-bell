@@ -26,6 +26,7 @@ final class SetupUITests: XCTestCase {
         static let password = "sample-bell-account-password"
         static let pin = "395827"
         static let whereToFind = "Level 2"
+        static let phone = "555 0100"
     }
 
     private let orientations: [(suffix: String, orientation: UIDeviceOrientation, landscape: Bool)] = [
@@ -407,7 +408,7 @@ final class SetupUITests: XCTestCase {
         return emptyValue
     }
 
-    private func addCompany(_ app: XCUIApplication, named name: String, whereToFind: String? = nil, suffix: String) {
+    private func addCompany(_ app: XCUIApplication, named name: String, whereToFind: String? = nil, phone: String? = nil, suffix: String) {
         let field = app.textFields["Company name (needed)"]
         XCTAssertTrue(scrollUntilHittable(app, field), "\(suffix): company name field not reachable")
         let add = app.buttons["Add company"]
@@ -431,6 +432,12 @@ final class SetupUITests: XCTestCase {
                 name,
                 "\(suffix): company name changed while typing where to find. \(screenSummary(app))"
             )
+        }
+        if let phone {
+            let phoneField = app.textFields["Company phone"]
+            XCTAssertTrue(scrollUntilHittable(app, phoneField), "\(suffix): company phone field not reachable")
+            typeAndEndEditing(app, field: phoneField, text: phone, button: add, suffix: suffix)
+            XCTAssertEqual(phoneField.value as? String, phone)
         }
         XCTAssertTrue(scrollUntilHittable(app, add), "\(suffix): Add company not reachable")
         XCTAssertTrue(add.isEnabled, "\(suffix): Add company should be enabled. \(screenSummary(app))")
@@ -932,6 +939,11 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(location.waitForExistence(timeout: 3))
         app.typeText("Front desk")
         XCTAssertTrue((location.value as? String)?.contains("Front desk") == true)
+        next.tap()
+        let phone = app.textFields["Company phone"]
+        XCTAssertTrue(phone.waitForExistence(timeout: 3))
+        app.typeText("555 0100")
+        XCTAssertEqual(phone.value as? String, "555 0100")
         XCTAssertTrue(done.waitForExistence(timeout: 3))
         done.tap()
         let hiddenAfterCompany = XCTNSPredicateExpectation(
@@ -1125,7 +1137,10 @@ final class SetupUITests: XCTestCase {
             waitForText(app, "Bell A", timeout: 5),
             "visitor: missing Bell A. \(screenSummary(app))"
         )
-        addCompany(app, named: Sample.company, whereToFind: Sample.whereToFind, suffix: "visitor")
+        addCompany(
+            app, named: Sample.company, whereToFind: Sample.whereToFind, phone: Sample.phone, suffix: "visitor"
+        )
+        XCTAssertTrue(app.staticTexts[Sample.phone].exists, "the added company should show its phone")
         let choose = app.buttons["Choose bell for \(Sample.company)"]
         XCTAssertTrue(scrollUntilHittable(app, choose), "Choose bell not reachable")
         let bellA = app.buttons["Bell A"]

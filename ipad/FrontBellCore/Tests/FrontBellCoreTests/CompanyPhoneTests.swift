@@ -72,6 +72,26 @@ private func refused(_ result: SetupEditResult) -> SetupProblem? {
     #expect(again.doorSettings().companies.first?.phone == "555 0100")
 }
 
+@Test @MainActor func aPhoneAddedInSetupIsSavedWithTheDoor() async throws {
+    let directory = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let storage = InMemoryKeyStorage()
+    let flow = SetupFlow(
+        store: OwnSetupStore(directory: directory),
+        pin: DoorPIN(keyStorage: storage, time: FakeTime()),
+        keyStorage: storage,
+        findBells: { _ in [] },
+        testBell: { _ in .none }
+    )
+    await flow.open()
+    flow.setBuildingName("Harbour House")
+    #expect(flow.addCompany(name: "Marlow Law", phone: String(repeating: "5", count: 41)) == .phoneTooLong)
+    #expect(flow.addCompany(name: "Marlow Law", phone: " 555 0100 ") == nil)
+    await flow.waitForPendingSaves()
+    let saved = try #require(await OwnSetupStore(directory: directory).setup)
+    #expect(saved.companies.map(\.phone) == ["555 0100"])
+}
+
 @Test func companyPhoneUsesTheNameInTheGuide() throws {
     let company = try JSONDecoder().decode(
         Company.self, from: Data(#"{"id":"1","name":"Marlow Law","phone":"555 0100"}"#.utf8)
