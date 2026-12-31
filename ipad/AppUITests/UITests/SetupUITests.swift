@@ -812,6 +812,65 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[Sample.company].exists)
     }
 
+    func testSkippedBellsCanBeAddedAndTestedFromSettings() {
+        let app = launch(["--setup-reset", "--finder", "three", "--time", mondayOpenTime()])
+        goToStepTwo(app, suffix: "settings-bells")
+        let skip = app.buttons["Skip bells for now"]
+        XCTAssertTrue(scrollUntilHittable(app, skip))
+        skip.tap()
+        addCompany(app, named: Sample.company, suffix: "settings-bells")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, Words.hoursTitle))
+        app.buttons["Add Monday, 9:00 to 17:00"].tap()
+        enterPIN(app, Sample.pin, suffix: "settings-bells")
+        app.buttons["Finish"].tap()
+        XCTAssertTrue(waitForText(app, Words.readyTitle, timeout: 5))
+        app.buttons["Open the front door"].tap()
+        XCTAssertTrue(waitForText(app, Words.visitorTitle, timeout: 8))
+
+        let logo = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.06))
+        logo.press(forDuration: 5.1)
+        XCTAssertTrue(app.secureTextFields["Enter your 6-number PIN"].waitForExistence(timeout: 5))
+        let pin = app.secureTextFields["Enter your 6-number PIN"]
+        pin.tap()
+        pin.typeText(Sample.pin)
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, "Settings", timeout: 5))
+
+        let email = app.textFields["Bell account email"]
+        XCTAssertTrue(scrollUntilHittable(app, email))
+        email.tap()
+        waitForKeyboard(app, field: email)
+        app.typeText(Sample.email)
+        let password = app.secureTextFields["Bell account password"]
+        XCTAssertTrue(scrollUntilHittable(app, password))
+        password.tap()
+        waitForKeyboard(app, field: password)
+        app.typeText(Sample.password)
+        hideKeyboard(app)
+        let find = app.buttons["Find bells"]
+        XCTAssertTrue(scrollUntilHittable(app, find))
+        XCTAssertTrue(find.isEnabled, "Find bells should be enabled after typing")
+        find.tap()
+        let another = app.buttons["Use another bell account"]
+        if !another.waitForExistence(timeout: 5) {
+            XCTFail("Use another bell account did not appear after Find bells. Screen:\n\(app.debugDescription)")
+        }
+        XCTAssertFalse(password.exists, "The account fields should clear after a successful find")
+
+        let choose = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "No bell yet")).firstMatch
+        XCTAssertTrue(scrollUntilHittable(app, choose))
+        let bell = app.buttons["Bell A"]
+        openMenu(app, choose, expecting: bell)
+        XCTAssertTrue(bell.waitForExistence(timeout: 3))
+        bell.tap()
+        let test = app.buttons["Test bell"]
+        XCTAssertTrue(scrollUntilHittable(app, test))
+        test.tap()
+        XCTAssertTrue(waitForText(app, "It rang.", timeout: 5))
+        app.terminate()
+    }
+
     func testThreeHundredCompaniesOpenAtTheHoursStep() {
         let app = launch(["--setup-reset", "--setup-companies", "300"])
         XCTAssertTrue(waitForText(app, Words.hoursTitle, timeout: 5))
@@ -819,6 +878,29 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(waitForText(app, Words.bellsTitle))
         XCTAssertTrue(app.staticTexts[Sample.company].waitForExistence(timeout: 5))
         XCTAssertTrue(waitForAny(app, "No bell yet"))
+    }
+
+    func testHoursStepPointsBackToCompaniesAndBellsWhenCompanyHasNoBell() {
+        let app = launch(["--setup-reset", "--setup-companies", "1", "--finder", "three"])
+        XCTAssertTrue(waitForText(app, Words.hoursTitle))
+        XCTAssertTrue(app.staticTexts["No company has a bell yet."].waitForExistence(timeout: 3))
+        let goToBells = app.buttons["Companies and bells"]
+        XCTAssertTrue(scrollUntilHittable(app, goToBells))
+        goToBells.tap()
+        XCTAssertTrue(waitForText(app, Words.bellsTitle))
+
+        findBells(app, suffix: "hours-bells")
+        XCTAssertTrue(waitForText(app, "Bell A", timeout: 5))
+        let choose = app.buttons["Choose bell for Northwind Studio"]
+        XCTAssertTrue(scrollUntilHittable(app, choose))
+        let bell = app.buttons["Bell A"]
+        openMenu(app, choose, expecting: bell)
+        bell.tap()
+        XCTAssertTrue(waitForValue(choose, "Bell A"))
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, Words.hoursTitle))
+        XCTAssertFalse(app.staticTexts["No company has a bell yet."].exists)
+        app.terminate()
     }
 
     // MARK: Hours, PIN and finish
@@ -848,13 +930,22 @@ final class SetupUITests: XCTestCase {
         let closedPicker = setupPicker(app, id: "setup-closed-date", label: "Closed date")
         XCTAssertTrue(scrollUntilHittable(app, closedPicker), "closed date picker not reachable")
         XCTAssertGreaterThanOrEqual(closedPicker.frame.height, 43.5)
+        let closedDateText = todayText()
         let addClosed = app.buttons["Add closed date"]
         XCTAssertTrue(scrollUntilHittable(app, addClosed), "Add closed date not reachable")
+        XCTAssertTrue(scrollAboveFooter(app, addClosed), "Add closed date is under the footer")
         addClosed.tap()
-        XCTAssertTrue(waitForText(app, todayText()))
+        let removeClosed = app.buttons["Remove closed date \(closedDateText)"]
+        let deadline = Date().addingTimeInterval(5)
+        var removeClosedExists = removeClosed.exists
+        while !removeClosedExists && Date() < deadline {
+            dragUp(app)
+            removeClosedExists = removeClosed.exists
+        }
+        XCTAssertTrue(removeClosedExists, "The first tap should add the closed date. \(screenSummary(app))")
         XCTAssertTrue(scrollUntilHittable(app, addClosed), "Add closed date not reachable again")
         addClosed.tap()
-        XCTAssertTrue(waitForText(app, "That date is already closed."))
+        XCTAssertTrue(waitForText(app, "That date is already closed.", timeout: 5), screenSummary(app))
 
         enterPIN(app, "123456", suffix: "easy")
         XCTAssertTrue(waitForText(app, "Choose 6 numbers that are harder to guess."))

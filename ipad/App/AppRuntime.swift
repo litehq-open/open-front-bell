@@ -227,11 +227,25 @@ final class AppRuntime {
         }
         guard let setup else { return }
         let storage = keyStorage
+        let findBells: @Sendable (TapoAccount) async throws -> [SetupBell]
+        let testBell: @Sendable (String) async -> BellOutcome
+        #if DEBUG
+        if let finderMode = launch.finderMode {
+            findBells = { _ in try Self.pretendFind(finderMode) }
+            testBell = { _ in .rang }
+        } else {
+            findBells = { account in try await Self.realFind(account: account, keyStorage: storage) }
+            testBell = { id in await Self.realTest(bellID: id, keyStorage: storage) }
+        }
+        #else
+        findBells = { account in try await Self.realFind(account: account, keyStorage: storage) }
+        testBell = { id in await Self.realTest(bellID: id, keyStorage: storage) }
+        #endif
         let flow = SettingsFlow(
             setup: setup, store: store, pin: pin, keyStorage: storage,
             mode: connectedClient == nil ? .onItsOwn : .connected,
-            findBells: { account in try await Self.realFind(account: account, keyStorage: storage) },
-            testBell: { id in await Self.realTest(bellID: id, keyStorage: storage) },
+            findBells: findBells,
+            testBell: testBell,
             ringLengthStore: ringLengthStore
         )
         await flow.refreshWait()
