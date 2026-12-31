@@ -189,10 +189,6 @@ final class AppRuntime {
                 case .approved:
                     guard let record = try await deviceLink.stored() else { throw SystemError.invalid }
                     let ringSeconds = await ringLengthStore.seconds(migrating: (await store.setup)?.ringSeconds)
-                    let settings = SettingsStore()
-                    let outbox = DetailsOutbox(keyStorage: keyStorage)
-                    let switcher = SetupModeSwitcher(keyStorage: keyStorage, ownSetup: store, settings: settings, outbox: outbox)
-                    await switcher.didConnectToSystem()
                     await enterConnected(record, ringSeconds: ringSeconds)
                 case .expired:
                     connectMessage = "That code ran out. Try again."

@@ -40,9 +40,6 @@ public struct SetupModeSwitcher: Sendable {
         self.outbox = outbox
     }
 
-    /// Call after connecting to a system. The iPad's own setup remains available if it leaves.
-    public func didConnectToSystem() async {}
-
     /// Leaves the connected system. Clears its link, settings and waiting details; the PIN stays.
     public func didLeaveSystem() async throws {
         await settings.forget()
