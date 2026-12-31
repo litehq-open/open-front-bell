@@ -525,13 +525,15 @@ final class DetailsUITests: XCTestCase {
             openAfterHours(app, suffix)
             XCTAssertTrue(app.textFields[Fields.name].exists)
             waitFor(.typing(in: app.textFields[Fields.name], app), in: app, "after-hours details should open the keyboard")
+            requireOnScreenKeyboard(app, "after-hours details \(suffix)")
             let title = app.staticTexts[Words.afterHoursTitle]
             let field = app.textFields[Fields.name]
             XCTAssertEqual(app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height, landscape)
             if landscape {
-                XCTAssertLessThanOrEqual(title.frame.maxX, field.frame.minX + 1, "sideways after-hours form should sit beside its title")
+                XCTAssertEqual(field.frame.minY, app.textFields[Fields.phone].frame.minY, accuracy: 1, "sideways after-hours Name and Phone should sit beside each other")
+                XCTAssertLessThan(title.frame.maxY, field.frame.minY, "sideways after-hours fields should sit below their title")
             } else {
-                XCTAssertLessThanOrEqual(title.frame.maxY, field.frame.minY + 1, "upright after-hours form should sit below its title")
+                XCTAssertLessThan(title.frame.maxY, field.frame.minY, "upright after-hours fields should sit below their title")
             }
             XCTAssertTrue(app.buttons[Words.privacy].exists)
             XCTAssertTrue(app.buttons[Words.back].exists)
