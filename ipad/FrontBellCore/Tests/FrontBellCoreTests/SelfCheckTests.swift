@@ -455,7 +455,7 @@ struct SelfCheckSupportTests {
 @Suite("The build number")
 struct BuildNumberTests {
     @Test("it is the number of commits, and 1 without git or without the whole history")
-    func buildNumber() throws {
+    func buildNumber() async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let bin = directory.appendingPathComponent("whole/ipad/bin", isDirectory: true)
@@ -464,23 +464,34 @@ struct BuildNumberTests {
             .appendingPathComponent("../../../bin/build").standardizedFileURL
         try FileManager.default.copyItem(at: script, to: bin.appendingPathComponent("build"))
         let whole = directory.appendingPathComponent("whole")
-        #expect(try run("ipad/bin/build", "--build-number", in: whole) == "1")
+        #expect(try await run("ipad/bin/build", "--build-number", in: whole) == "1")
 
-        try run("git", "init", "-q", in: whole)
-        try run("git", "add", "ipad", in: whole)
+        try await run("git", "init", "-q", in: whole)
+        try await run("git", "add", "ipad", in: whole)
         for number in 1...3 {
-            try run(
+            try await run(
                 "git", "-c", "user.name=Sample", "-c", "user.email=sample@harbour.example",
                 "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "Change \(number)", in: whole)
         }
-        #expect(try run("ipad/bin/build", "--build-number", in: whole) == "3")
+        #expect(try await run("ipad/bin/build", "--build-number", in: whole) == "3")
 
-        try run("git", "clone", "-q", "--depth", "1", whole.absoluteString, "shallow", in: directory)
-        #expect(try run("ipad/bin/build", "--build-number", in: directory.appendingPathComponent("shallow")) == "1")
+        try await run("git", "clone", "-q", "--depth", "1", whole.absoluteString, "shallow", in: directory)
+        #expect(try await run("ipad/bin/build", "--build-number", in: directory.appendingPathComponent("shallow")) == "1")
     }
 
+    /// Waits on a thread of its own, so the other tests keep theirs.
     @discardableResult
-    private func run(_ arguments: String..., in directory: URL) throws -> String {
+    private func run(_ arguments: String..., in directory: URL) async throws -> String {
+        let (output, status) = try await withCheckedThrowingContinuation { continuation in
+            Thread.detachNewThread {
+                continuation.resume(with: Result { try Self.launch(arguments, in: directory) })
+            }
+        }
+        #expect(status == 0, "\(arguments)")
+        return output
+    }
+
+    private static func launch(_ arguments: [String], in directory: URL) throws -> (String, Int32) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = arguments
@@ -492,8 +503,8 @@ struct BuildNumberTests {
         try process.run()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        #expect(process.terminationStatus == 0, "\(arguments)")
-        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return (text, process.terminationStatus)
     }
 }
 #endif
