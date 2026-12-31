@@ -119,6 +119,7 @@ struct VisitorRoot: View {
                             theme: model.theme,
                             time: Formatting.timeString(model.now, timeZone: zone),
                             hoursLine: model.bellHoursLine,
+                            clock: model.time,
                             onRing: { company in
                                 model.ring(company)
                             },

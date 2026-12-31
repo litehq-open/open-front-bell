@@ -52,10 +52,11 @@ if [ "${IPAD_SCREENSHOTS:-1}" = 0 ]; then
     echo "Leaving out ${#SKIP[@]} picture tests."
 fi
 
+# A test may take 10 minutes: a shared Mac can stand still for a long time in the middle of one.
 xcodebuild test \
     ${SKIP[@]+"${SKIP[@]}"} \
     -test-timeouts-enabled YES \
-    -default-test-execution-time-allowance 300 \
+    -default-test-execution-time-allowance 600 \
     -maximum-test-execution-time-allowance 600 \
     -project OpenFrontBell.xcodeproj \
     -scheme OpenFrontBell \

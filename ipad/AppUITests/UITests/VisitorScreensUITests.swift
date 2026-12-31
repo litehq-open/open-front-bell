@@ -6,7 +6,6 @@ final class VisitorScreensUITests: XCTestCase {
     private enum Arguments {
         static let open = ["--samples", "--time", "2026-01-04T20:41:00Z"]
         static let closed = ["--samples", "--time", "2026-01-04T06:00:00Z"]
-        static let shortWait = ["--wait", "2"]
         static let coming = ["--answer", "coming"]
         static let bellFailed = ["--bell", "failed"]
         static let accessibility = [
@@ -90,104 +89,30 @@ final class VisitorScreensUITests: XCTestCase {
         SampleCompany(name: "Silver Birch Spa", suite: 30),
     ]
 
+    /// Seconds the held clock moves for the ring wait and the Coming screen to end.
+    private static let ringWait = 45
+    private static let comingWait = 20
+
     // MARK: Helpers
 
-    private func launch(_ arguments: [String], orientation: UIDeviceOrientation = .portrait) -> XCUIApplication {
-        continueAfterFailure = false
-        XCUIDevice.shared.orientation = orientation
-        let app = XCUIApplication()
-        app.launchArguments = arguments + ["--no-animations"]
-        app.launch()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        waitForWindow(app, landscape: orientation.isLandscape)
-        return app
+    private func ringMarlow(_ app: XCUIApplication, leadsTo title: String = Words.ringingMarlow) {
+        waitForText(app, Words.firstTitle)
+        press(app.buttons[Cards.marlow], in: app, leadsTo: .text(title, in: app))
     }
 
-    private func waitForWindow(_ app: XCUIApplication, landscape: Bool, timeout: TimeInterval = 5) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let frame = app.windows.firstMatch.frame
-            if frame.width > 0, (frame.width > frame.height) == landscape { return }
-            XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
-            Thread.sleep(forTimeInterval: 0.1)
-        }
-    }
-
-    private func waitForText(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5) -> Bool {
-        app.staticTexts[text].waitForExistence(timeout: timeout)
-    }
-
-    private func scrollResultsUntilVisible(_ app: XCUIApplication, _ element: XCUIElement) {
-        for _ in 0..<8 {
-            guard !element.exists else { return }
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.42))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.12))
-            start.press(forDuration: 0.05, thenDragTo: end)
-        }
-    }
-
-    private func recoverFindScreen(_ app: XCUIApplication, query: String, openAllCompanies: Bool) {
-        let findIsShowing = app.staticTexts[Words.findTitle].exists
-        if !findIsShowing {
-            if openAllCompanies {
-                app.buttons["See all 30 companies"].tap()
-            }
-        }
-        let search = app.textFields[Words.findTitle]
-        XCTAssertTrue(search.waitForExistence(timeout: 3))
-        let currentQuery = search.value as? String ?? ""
-        if currentQuery != query {
-            search.tap()
-            if !currentQuery.isEmpty {
-                search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: currentQuery.count))
-            }
-            search.typeText(query)
-        }
-        XCTAssertTrue(waitForText(app, Words.findTitle, timeout: 3))
-        XCTAssertTrue(waitForText(app, Words.findExplanation, timeout: 3))
-        XCTAssertEqual(search.value as? String, query)
-    }
-
-    private func waitForAny(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if app.staticTexts[text].exists || app.buttons[text].exists || app.textFields[text].exists {
-                return true
-            }
-            Thread.sleep(forTimeInterval: 0.1)
-        }
-        return app.staticTexts[text].exists || app.buttons[text].exists || app.textFields[text].exists
-    }
-
-    private func waitForCards(
-        _ app: XCUIApplication,
-        labels: [String],
-        columns: Int,
-        timeout: TimeInterval = 5
-    ) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
+    private func waitForCards(_ app: XCUIApplication, labels: [String], columns: Int) -> Bool {
+        isReached {
+            let window = app.windows.firstMatch.frame.insetBy(dx: -1, dy: -1)
             var frames: [CGRect] = []
-            var allThere = true
             for label in labels {
                 let button = app.buttons[label]
-                if button.exists {
-                    let frame = button.frame
-                    if frame.width > 0, frame.height > 0 {
-                        frames.append(frame)
-                        continue
-                    }
-                }
-                allThere = false
-                break
+                guard button.exists else { return false }
+                let frame = button.frame
+                guard frame.width > 0, frame.height > 0, window.contains(frame) else { return false }
+                frames.append(frame)
             }
-            if allThere {
-                let columnPositions = Set(frames.map { Int($0.minX.rounded()) })
-                if columnPositions.count == columns { return true }
-            }
-            Thread.sleep(forTimeInterval: 0.1)
+            return Set(frames.map { Int($0.minX.rounded()) }).count == columns
         }
-        return false
     }
 
     private func assertCardsInsideWindow(
@@ -217,79 +142,6 @@ final class VisitorScreensUITests: XCTestCase {
         return (sorted.map(\.ringLabel), false)
     }
 
-    private func normalizedScreenshot() -> UIImage {
-        let raw = XCUIScreen.main.screenshot().image
-        guard raw.imageOrientation != .up, let cgImage = raw.cgImage else {
-            return raw
-        }
-        let rotates: Bool
-        switch raw.imageOrientation {
-        case .left, .right, .leftMirrored, .rightMirrored:
-            rotates = true
-        default:
-            rotates = false
-        }
-        let width = rotates ? cgImage.height : cgImage.width
-        let height = rotates ? cgImage.width : cgImage.height
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format)
-        return renderer.image { _ in
-            raw.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
-        }
-    }
-
-    private func topRowIsAllBlack(_ image: UIImage) -> Bool {
-        guard let cgImage = image.cgImage else { return false }
-        let width = cgImage.width
-        guard width > 0, cgImage.height > 0 else { return false }
-        guard let row = cgImage.cropping(to: CGRect(x: 0, y: 0, width: width, height: 1)) else {
-            return false
-        }
-        let bytesPerPixel = 4
-        var pixels = [UInt8](repeating: 0, count: width * bytesPerPixel)
-        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(
-                data: buffer.baseAddress,
-                width: width,
-                height: 1,
-                bitsPerComponent: 8,
-                bytesPerRow: width * bytesPerPixel,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return false }
-            context.draw(row, in: CGRect(x: 0, y: 0, width: width, height: 1))
-            return true
-        }
-        guard drawn else { return false }
-        for index in stride(from: 0, to: pixels.count, by: bytesPerPixel) {
-            if pixels[index] > 4 || pixels[index + 1] > 4 || pixels[index + 2] > 4 {
-                return false
-            }
-        }
-        return true
-    }
-
-    private func attachScreenshot(_ app: XCUIApplication, named name: String) {
-        let image = normalizedScreenshot()
-        if name.hasSuffix("-sideways") {
-            XCTAssertGreaterThan(
-                image.size.width,
-                image.size.height,
-                "\(name): sideways picture is not wider than high"
-            )
-            XCTAssertFalse(
-                topRowIsAllBlack(image),
-                "\(name): top row of pixels is all black"
-            )
-        }
-        let attachment = XCTAttachment(image: image)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-
     private func capture(
         _ base: String,
         arguments: [String],
@@ -297,34 +149,24 @@ final class VisitorScreensUITests: XCTestCase {
         card: String? = nil,
         tap: String? = nil,
         titleAfterTap: String? = nil,
+        titleAfterRingWait: String? = nil,
         search: String? = nil,
-        waits: [String] = [],
-        timeout: TimeInterval = 5
+        waits: [String] = []
     ) {
         for (suffix, orientation) in [("upright", UIDeviceOrientation.portrait), ("sideways", UIDeviceOrientation.landscapeLeft)] {
+            let label = "\(base)-\(suffix)"
             let app = launch(arguments, orientation: orientation)
-            XCTAssertTrue(waitForText(app, title, timeout: timeout), "\(base)-\(suffix): missing \(title)")
-            if let card {
-                XCTAssertTrue(app.buttons[card].waitForExistence(timeout: timeout), "\(base)-\(suffix): missing card \(card)")
+            waitForText(app, title, label)
+            if let card { waitFor(.shows(app.buttons[card], "the card \(card)"), in: app, label) }
+            if let tap, let titleAfterTap {
+                press(app.buttons[tap], in: app, leadsTo: .text(titleAfterTap, in: app), label)
             }
-            if let tap {
-                let button = app.buttons[tap]
-                XCTAssertTrue(button.waitForExistence(timeout: timeout), "\(base)-\(suffix): missing button \(tap)")
-                button.tap()
-                if let titleAfterTap {
-                    XCTAssertTrue(waitForText(app, titleAfterTap, timeout: timeout), "\(base)-\(suffix): missing \(titleAfterTap)")
-                }
+            if let titleAfterRingWait {
+                moveClock(by: Self.ringWait, in: app, leadsTo: .text(titleAfterRingWait, in: app))
             }
-            if let search {
-                let field = app.textFields["Find a company"]
-                XCTAssertTrue(field.waitForExistence(timeout: timeout), "\(base)-\(suffix): missing search field")
-                field.tap()
-                app.typeText(search)
-            }
-            for wait in waits {
-                XCTAssertTrue(waitForAny(app, wait, timeout: timeout), "\(base)-\(suffix): missing \(wait)")
-            }
-            attachScreenshot(app, named: "\(base)-\(suffix)")
+            if let search { enter(search, into: app.textFields[Words.findTitle], in: app, label) }
+            for wait in waits { waitFor(.named(wait, in: app), in: app, label) }
+            attachScreenshot(app, named: label)
             app.terminate()
         }
     }
@@ -333,7 +175,7 @@ final class VisitorScreensUITests: XCTestCase {
 
     func testFirstScreenShowsCompaniesInNameOrderAndRings() {
         let app = launch(Arguments.open)
-        XCTAssertTrue(waitForText(app, Words.firstTitle))
+        waitForText(app, Words.firstTitle)
         XCTAssertTrue(app.staticTexts["Harbour House"].exists)
         XCTAssertTrue(app.staticTexts["9:41am"].exists)
         XCTAssertTrue(app.staticTexts[Words.hoursLine].exists)
@@ -357,23 +199,19 @@ final class VisitorScreensUITests: XCTestCase {
                           "\(Cards.all[index]) is not after \(Cards.all[index - 1])")
         }
 
-        app.buttons[Cards.marlow].tap()
-        XCTAssertTrue(waitForText(app, Words.ringingMarlow, timeout: 3))
+        ringMarlow(app)
         XCTAssertTrue(app.staticTexts[Words.ringingMessage].exists)
         let cancel = app.buttons["Cancel"]
         XCTAssertTrue(cancel.exists)
         XCTAssertGreaterThanOrEqual(cancel.frame.height, 63.5)
-        cancel.tap()
-        XCTAssertTrue(waitForText(app, Words.firstTitle, timeout: 3))
+        press(cancel, in: app, leadsTo: .text(Words.firstTitle, in: app))
         XCTAssertFalse(app.staticTexts[Words.ringingMarlow].exists)
     }
 
     func testNotAnsweredShowsNoAnswerAndRingAgainWorks() {
-        let app = launch(Arguments.open + Arguments.shortWait)
-        XCTAssertTrue(waitForText(app, Words.firstTitle))
-        app.buttons[Cards.marlow].tap()
-        XCTAssertTrue(waitForText(app, Words.ringingMarlow, timeout: 3))
-        XCTAssertTrue(waitForText(app, Words.noAnswer, timeout: 3))
+        let app = launch(Arguments.open)
+        ringMarlow(app)
+        moveClock(by: Self.ringWait, in: app, leadsTo: .text(Words.noAnswer, in: app))
         XCTAssertTrue(app.staticTexts[Words.noAnswerMessage].exists)
         XCTAssertFalse(app.staticTexts[Words.coming].exists)
         XCTAssertFalse(app.buttons["Leave your details"].exists)
@@ -384,18 +222,14 @@ final class VisitorScreensUITests: XCTestCase {
         XCTAssertTrue(another.exists)
         XCTAssertGreaterThanOrEqual(again.frame.height, 63.5)
         XCTAssertGreaterThanOrEqual(another.frame.height, 63.5)
-        again.tap()
-        XCTAssertTrue(waitForText(app, Words.ringingMarlow, timeout: 3))
-        XCTAssertTrue(waitForText(app, Words.noAnswer, timeout: 3))
-        app.buttons["Choose another company"].tap()
-        XCTAssertTrue(waitForText(app, Words.firstTitle, timeout: 3))
+        press(again, in: app, leadsTo: .text(Words.ringingMarlow, in: app))
+        moveClock(by: Self.ringWait, in: app, leadsTo: .text(Words.noAnswer, in: app))
+        press(another, in: app, leadsTo: .text(Words.firstTitle, in: app))
     }
 
     func testAnsweredShowsComingAndReturnsToFirst() {
-        let app = launch(Arguments.open + Arguments.coming + ["--wait", "1"])
-        XCTAssertTrue(waitForText(app, Words.firstTitle))
-        app.buttons[Cards.marlow].tap()
-        XCTAssertTrue(waitForText(app, Words.coming, timeout: 3))
+        let app = launch(Arguments.open + Arguments.coming)
+        ringMarlow(app, leadsTo: Words.coming)
         XCTAssertTrue(app.staticTexts[Words.comingMessage].exists)
         XCTAssertTrue(app.staticTexts[Words.comingClears].exists)
         let done = app.buttons["Done"]
@@ -403,24 +237,19 @@ final class VisitorScreensUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(done.frame.height, 63.5)
         XCTAssertFalse(app.buttons["Cancel"].exists)
         XCTAssertFalse(app.staticTexts[Words.ringingMarlow].exists)
-        XCTAssertTrue(waitForText(app, Words.firstTitle, timeout: 3))
+        moveClock(by: Self.comingWait, in: app, leadsTo: .text(Words.firstTitle, in: app))
     }
 
     func testComingDoneReturnsToFirst() {
         let app = launch(Arguments.open + Arguments.coming)
-        XCTAssertTrue(waitForText(app, Words.firstTitle))
-        app.buttons[Cards.marlow].tap()
-        XCTAssertTrue(waitForText(app, Words.coming, timeout: 3))
-        app.buttons["Done"].tap()
-        XCTAssertTrue(waitForText(app, Words.firstTitle, timeout: 3))
+        ringMarlow(app, leadsTo: Words.coming)
+        press(app.buttons["Done"], in: app, leadsTo: .text(Words.firstTitle, in: app))
         XCTAssertFalse(app.staticTexts[Words.coming].exists)
     }
 
     func testBellFailureShowsBellProblem() {
-        let app = launch(Arguments.open + Arguments.bellFailed + Arguments.shortWait)
-        XCTAssertTrue(waitForText(app, Words.firstTitle))
-        app.buttons[Cards.marlow].tap()
-        XCTAssertTrue(waitForText(app, Words.bellProblem, timeout: 3))
+        let app = launch(Arguments.open + Arguments.bellFailed)
+        ringMarlow(app, leadsTo: Words.bellProblem)
         XCTAssertTrue(app.staticTexts[Words.bellProblemMessage].exists)
         XCTAssertFalse(app.staticTexts[Words.coming].exists)
         XCTAssertFalse(app.staticTexts[Words.ringingMarlow].exists)
@@ -433,25 +262,21 @@ final class VisitorScreensUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(another.frame.height, 63.5)
     }
 
+    /// The bell takes a second to answer, so both rings can be seen before each problem.
     func testBellProblemButtonsWork() {
-        let app = launch(Arguments.open + Arguments.bellFailed + Arguments.shortWait)
-        XCTAssertTrue(waitForText(app, Words.firstTitle))
-        app.buttons[Cards.marlow].tap()
-        XCTAssertTrue(waitForText(app, Words.bellProblem, timeout: 3))
-        let again = app.buttons["Ring again"]
-        XCTAssertTrue(again.waitForExistence(timeout: 3))
-        Thread.sleep(forTimeInterval: 0.6)
-        again.tap()
-        XCTAssertTrue(waitForText(app, Words.bellProblem, timeout: 3))
+        let app = launch(Arguments.open + Arguments.bellFailed + ["--bell-delay", "1"])
+        ringMarlow(app)
+        moveClock(by: 1, in: app, leadsTo: .text(Words.bellProblem, in: app))
+        press(app.buttons["Ring again"], in: app, leadsTo: .text(Words.ringingMarlow, in: app))
+        moveClock(by: 1, in: app, leadsTo: .text(Words.bellProblem, in: app))
         XCTAssertFalse(app.staticTexts[Words.firstTitle].exists)
-        app.buttons["Choose another company"].tap()
-        XCTAssertTrue(waitForText(app, Words.firstTitle, timeout: 3))
+        press(app.buttons["Choose another company"], in: app, leadsTo: .text(Words.firstTitle, in: app))
         XCTAssertFalse(app.staticTexts[Words.bellProblem].exists)
     }
 
     func testClosedShowsNextOpeningAndCardsDoNothing() {
         let app = launch(Arguments.closed)
-        XCTAssertTrue(waitForText(app, Words.closed))
+        waitForText(app, Words.closed)
         XCTAssertTrue(app.staticTexts[Words.nextOpen].exists)
         XCTAssertTrue(app.staticTexts["Harbour House"].exists)
         XCTAssertTrue(app.staticTexts["7:00pm"].exists)
@@ -461,16 +286,16 @@ final class VisitorScreensUITests: XCTestCase {
         let marlow = app.buttons[Cards.marlowClosed]
         XCTAssertTrue(marlow.exists)
         XCTAssertFalse(marlow.isEnabled)
+        XCTAssertTrue(standsStill(marlow))
         marlow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertFalse(app.staticTexts[Words.ringingMarlow].waitForExistence(timeout: Limit.absence))
         XCTAssertTrue(app.staticTexts[Words.closed].exists)
-        XCTAssertFalse(app.staticTexts[Words.ringingMarlow].exists)
         XCTAssertFalse(app.staticTexts[Words.firstTitle].exists)
     }
 
     func testSetupStartWithoutSamplesHasOnlyTheTwoChoices() {
         let app = launch(["--setup-reset"])
-        XCTAssertTrue(waitForText(app, Words.setup))
+        waitForText(app, Words.setup)
         XCTAssertEqual(app.buttons.count, 2)
         XCTAssertTrue(app.buttons["Use it on its own"].exists)
         XCTAssertTrue(app.buttons["Connect it to a system"].exists)
@@ -479,22 +304,21 @@ final class VisitorScreensUITests: XCTestCase {
     }
 
     func testTargetsAreAtLeast64Points() {
-        let app = launch(Arguments.open + Arguments.shortWait)
-        XCTAssertTrue(waitForText(app, Words.firstTitle))
+        let app = launch(Arguments.open)
+        waitForText(app, Words.firstTitle)
         for label in Cards.all {
             let button = app.buttons[label]
-            XCTAssertTrue(button.waitForExistence(timeout: 2), label)
+            waitFor(.shows(button, "the card"), in: app, label)
             XCTAssertGreaterThanOrEqual(button.frame.height, 63.5, label)
         }
-        app.buttons[Cards.marlow].tap()
-        XCTAssertTrue(waitForText(app, Words.ringingMarlow, timeout: 3))
+        ringMarlow(app)
         let cancel = app.buttons["Cancel"]
         XCTAssertTrue(cancel.exists)
         XCTAssertGreaterThanOrEqual(cancel.frame.height, 63.5)
-        XCTAssertTrue(waitForText(app, Words.noAnswer, timeout: 3))
+        moveClock(by: Self.ringWait, in: app, leadsTo: .text(Words.noAnswer, in: app))
         let again = app.buttons["Ring again"]
         let another = app.buttons["Choose another company"]
-        XCTAssertTrue(again.waitForExistence(timeout: 2))
+        waitFor(.shows(again, "Ring again"), in: app)
         XCTAssertTrue(another.exists)
         XCTAssertGreaterThanOrEqual(again.frame.height, 63.5)
         XCTAssertGreaterThanOrEqual(another.frame.height, 63.5)
@@ -502,10 +326,9 @@ final class VisitorScreensUITests: XCTestCase {
 
     func testCardsUseTwoColumnsUprightAndOnItsSide() {
         let app = launch(Arguments.open)
-        XCTAssertTrue(waitForText(app, Words.firstTitle))
+        waitForText(app, Words.firstTitle)
         XCTAssertTrue(waitForCards(app, labels: Cards.all, columns: 2))
-        XCUIDevice.shared.orientation = .landscapeLeft
-        waitForWindow(app, landscape: true)
+        turn(app, to: .landscapeLeft)
         XCTAssertTrue(waitForCards(app, labels: Cards.all, columns: 2))
     }
 
@@ -521,13 +344,11 @@ final class VisitorScreensUITests: XCTestCase {
         for item in cases {
             let expected = expectedCompanies(for: item.count)
             let app = launch(Arguments.open + ["--companies", "\(item.count)"])
-            XCTAssertTrue(waitForText(app, Words.firstTitle), "\(item.count) companies: missing first title")
+            waitForText(app, Words.firstTitle, "\(item.count) companies")
             if expected.mostVisited {
-                XCTAssertTrue(waitForText(app, Words.mostVisited, timeout: 3), "\(item.count) companies: missing most visited")
-                XCTAssertTrue(
-                    app.buttons["See all \(item.count) companies"].waitForExistence(timeout: 3),
-                    "\(item.count) companies: missing see all button"
-                )
+                waitForText(app, Words.mostVisited, "\(item.count) companies")
+                let seeAll = app.buttons["See all \(item.count) companies"]
+                waitFor(.shows(seeAll, "the see all button"), in: app, "\(item.count) companies")
                 let hidden = Self.sampleCompanies[expected.labels.count]
                 XCTAssertFalse(
                     app.buttons[hidden.ringLabel].exists,
@@ -540,8 +361,7 @@ final class VisitorScreensUITests: XCTestCase {
             )
             assertCardsInsideWindow(app, labels: expected.labels)
 
-            XCUIDevice.shared.orientation = .landscapeLeft
-            waitForWindow(app, landscape: true)
+            turn(app, to: .landscapeLeft)
             XCTAssertTrue(
                 waitForCards(app, labels: expected.labels, columns: item.sideways),
                 "\(item.count) companies sideways: expected \(item.sideways) columns"
@@ -553,18 +373,14 @@ final class VisitorScreensUITests: XCTestCase {
 
     func testSearchFindsCompaniesAndBack() {
         let app = launch(Arguments.open + ["--companies", "30"])
-        XCTAssertTrue(waitForText(app, Words.firstTitle))
-        XCTAssertTrue(waitForText(app, Words.mostVisited, timeout: 3))
-        let search = app.textFields["Find a company"]
-        XCTAssertTrue(search.waitForExistence(timeout: 3))
-        search.tap()
-        app.typeText("l")
-        recoverFindScreen(app, query: "l", openAllCompanies: false)
-        XCTAssertTrue(waitForText(app, Words.findTitle, timeout: 3))
-        XCTAssertTrue(waitForText(app, Words.findExplanation, timeout: 3))
-        app.typeText("e")
-        recoverFindScreen(app, query: "le", openAllCompanies: false)
-        XCTAssertEqual(app.textFields["Find a company"].value as? String, "le")
+        waitForText(app, Words.firstTitle)
+        waitForText(app, Words.mostVisited)
+        let search = app.textFields[Words.findTitle]
+        enter("l", into: search, in: app, "first letter")
+        waitForText(app, Words.findTitle)
+        waitForText(app, Words.findExplanation)
+        // The cursor must still be in the field, with nobody pressing it again.
+        typeAtCursor("e", into: search, in: app, expecting: "le", "second letter")
 
         let found = [
             "Ring Dale & Sons, Suite 13",
@@ -576,16 +392,15 @@ final class VisitorScreensUITests: XCTestCase {
         ]
         for label in found {
             let result = app.buttons[label]
-            scrollResultsUntilVisible(app, result)
-            XCTAssertTrue(result.waitForExistence(timeout: 3), label)
+            for _ in 0..<Limit.drags where !result.exists { drag(app, towardsTop: false) }
+            waitFor(.shows(result, "the company"), in: app, label)
         }
         XCTAssertFalse(app.buttons["Ring Marlow Law, Suite 1"].exists)
         XCTAssertFalse(app.buttons["Ring Alder & Co, Suite 7"].exists)
 
-        app.buttons["Back"].tap()
-        XCTAssertTrue(waitForText(app, Words.firstTitle, timeout: 3))
-        XCTAssertTrue(waitForText(app, Words.mostVisited, timeout: 3))
-        XCTAssertTrue(app.buttons["See all 30 companies"].waitForExistence(timeout: 3))
+        press(app.buttons["Back"], in: app, leadsTo: .text(Words.firstTitle, in: app))
+        waitForText(app, Words.mostVisited)
+        waitFor(.shows(app.buttons["See all 30 companies"], "the see all button"), in: app)
         let cleared = app.textFields["Find a company"].value as? String ?? ""
         XCTAssertNotEqual(cleared, "le")
         XCTAssertFalse(app.buttons["Ring Dale & Sons, Suite 13"].exists)
@@ -593,35 +408,28 @@ final class VisitorScreensUITests: XCTestCase {
 
     func testSearchFindsNothing() {
         let app = launch(Arguments.open + ["--companies", "30"])
-        XCTAssertTrue(waitForText(app, Words.firstTitle))
+        waitForText(app, Words.firstTitle)
         let seeAll = app.buttons["See all 30 companies"]
-        XCTAssertTrue(seeAll.waitForExistence(timeout: 3))
-        seeAll.tap()
-        XCTAssertTrue(waitForText(app, Words.findTitle, timeout: 3))
-        let search = app.textFields["Find a company"]
-        XCTAssertTrue(search.waitForExistence(timeout: 3))
-        search.tap()
-        app.typeText("zzzz")
-        recoverFindScreen(app, query: "zzzz", openAllCompanies: true)
-        XCTAssertTrue(waitForText(app, Words.nothingFound, timeout: 3))
+        press(seeAll, in: app, leadsTo: .text(Words.findTitle, in: app))
+        enter("zzzz", into: app.textFields[Words.findTitle], in: app)
+        waitForText(app, Words.nothingFound)
         XCTAssertTrue(app.staticTexts[Words.nothingFoundWords].exists)
         XCTAssertFalse(app.buttons["Ring Marlow Law, Suite 1"].exists)
         XCTAssertFalse(app.buttons["Ring Alder & Co, Suite 7"].exists)
-        app.buttons["Back"].tap()
-        XCTAssertTrue(waitForText(app, Words.firstTitle, timeout: 3))
-        XCTAssertTrue(app.buttons["See all 30 companies"].waitForExistence(timeout: 3))
+        press(app.buttons["Back"], in: app, leadsTo: .text(Words.firstTitle, in: app))
+        waitFor(.shows(seeAll, "the see all button"), in: app)
     }
 
     func testAccessibilityTextSizeUsesOneColumn() {
         let app = launch(Arguments.open + Arguments.accessibility)
-        XCTAssertTrue(waitForText(app, Words.firstTitle))
+        waitForText(app, Words.firstTitle)
         let first = app.buttons[Cards.bridge]
         var swipes = 0
         while !first.exists && swipes < 6 {
             app.swipeUp()
             swipes += 1
         }
-        XCTAssertTrue(first.exists)
+        XCTAssertTrue(standsStill(first))
         let window = app.windows.firstMatch.frame
         XCTAssertGreaterThan(first.frame.width, window.width * 0.7)
         XCTAssertGreaterThanOrEqual(first.frame.height, 63.5)
@@ -636,48 +444,45 @@ final class VisitorScreensUITests: XCTestCase {
     func testScreenshotRinging() {
         capture(
             "ringing",
-            arguments: Arguments.open + Arguments.shortWait,
+            arguments: Arguments.open,
             title: Words.firstTitle,
             card: Cards.marlow,
             tap: Cards.marlow,
-            titleAfterTap: Words.ringingMarlow,
-            timeout: 3
+            titleAfterTap: Words.ringingMarlow
         )
     }
 
     func testScreenshotComing() {
         capture(
             "coming",
-            arguments: Arguments.open + Arguments.coming + Arguments.shortWait,
+            arguments: Arguments.open + Arguments.coming,
             title: Words.firstTitle,
             card: Cards.marlow,
             tap: Cards.marlow,
-            titleAfterTap: Words.coming,
-            timeout: 3
+            titleAfterTap: Words.coming
         )
     }
 
     func testScreenshotNoAnswer() {
         capture(
             "no-answer",
-            arguments: Arguments.open + Arguments.shortWait,
+            arguments: Arguments.open,
             title: Words.firstTitle,
             card: Cards.marlow,
             tap: Cards.marlow,
-            titleAfterTap: Words.noAnswer,
-            timeout: 5
+            titleAfterTap: Words.ringingMarlow,
+            titleAfterRingWait: Words.noAnswer
         )
     }
 
     func testScreenshotBellProblem() {
         capture(
             "bell-problem",
-            arguments: Arguments.open + Arguments.bellFailed + Arguments.shortWait,
+            arguments: Arguments.open + Arguments.bellFailed,
             title: Words.firstTitle,
             card: Cards.marlow,
             tap: Cards.marlow,
-            titleAfterTap: Words.bellProblem,
-            timeout: 3
+            titleAfterTap: Words.bellProblem
         )
     }
 
@@ -760,13 +565,13 @@ final class VisitorScreensUITests: XCTestCase {
 
     func testScreenshotFirstAccessibility() {
         let app = launch(Arguments.open + Arguments.accessibility)
-        XCTAssertTrue(waitForText(app, Words.firstTitle))
+        waitForText(app, Words.firstTitle)
         attachScreenshot(app, named: "first-accessibility-upright")
     }
 
     func testScreenshotThirtyAccessibility() {
         let app = launch(Arguments.open + ["--companies", "30"] + Arguments.accessibility)
-        XCTAssertTrue(waitForText(app, Words.firstTitle))
+        waitForText(app, Words.firstTitle)
         attachScreenshot(app, named: "thirty-accessibility-upright")
     }
 }
