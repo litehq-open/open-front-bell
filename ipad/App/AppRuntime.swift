@@ -437,8 +437,9 @@ final class AppRuntime {
         let details = DetailsSendingService(client: client, keyStorage: keyStorage, directory: directory, time: SystemTime(), outbox: outbox, retryTime: retryTime)
         connectedDetails = details
         if connectionObserver == nil {
-            connectionObserver = NotificationCenter.default.addObserver(forName: .frontBellNeedsSetup, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in await self?.returnToSetupAfterSwitchOff() }
+            connectionObserver = NotificationCenter.default.addObserver(forName: .frontBellNeedsSetup, object: nil, queue: .main) { [weak self] note in
+                let ended = (note.object as? SettingsStore).map(ObjectIdentifier.init)
+                Task { @MainActor in await self?.returnToSetupAfterSwitchOff(ended) }
             }
         }
         if await openConnectedDoor(ifConnectionIs: generation, ringSeconds: preferredRingSeconds) { return }
@@ -574,9 +575,10 @@ final class AppRuntime {
         connectedDetails = nil
     }
 
-    private func returnToSetupAfterSwitchOff() async {
-        // Two messages can both hear that the key is off. Leaving once is enough.
-        guard connectedClient != nil else { return }
+    private func returnToSetupAfterSwitchOff(_ ended: ObjectIdentifier?) async {
+        // Two messages can both hear that the key is off. Leaving once is enough, and
+        // an old connection never ends a newer one.
+        guard let current = connectedSettings, ObjectIdentifier(current) == ended else { return }
         let generation = connectionLifecycle.beginConnection()
         forgetConnection()
         settingsFlow?.close()
