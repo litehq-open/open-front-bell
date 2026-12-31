@@ -26,6 +26,8 @@ public final class SettingsFlow {
     private let time: any TimeSource
     private var lastTouch: Date
     public private(set) var isClosed = false
+    /// Called once the bells are found and their account is saved.
+    @ObservationIgnored public var onBellsFound: (() -> Void)?
 
     public var hasBellAccount: Bool { savedBellAccount }
 
@@ -98,6 +100,7 @@ public final class SettingsFlow {
         catch { bellProblem = .failed; return }
         savedBellAccount = true
         isEnteringAnotherBellAccount = false
+        onBellsFound?()
     }
 
     public func testBell(_ id: String) async {
@@ -154,6 +157,12 @@ public final class SettingsFlow {
         guard candidate.isValid else { message = "Your changes could not be saved. Try again."; return false }
         do { try await store.save(candidate); setup = candidate; message = nil; return true }
         catch { message = "Your changes could not be saved. Try again."; return false }
+    }
+
+    /// Shows newer settings of the connected system. They are read only here.
+    public func showFromSystem(_ settings: DoorSettings) {
+        guard mode == .connected, !isClosed else { return }
+        setup = OwnSetup.connected(from: settings, ringSeconds: setup.ringSeconds)
     }
 
     /// Ring length is local to this iPad, including while connected.

@@ -235,8 +235,6 @@ public actor SystemClient: ConnectedSystem {
         _ path: String, method: String, body: (any Encodable)? = nil, auth: Bool = true,
         extra: [String: String] = [:], alsoReceived: Set<Int> = []
     ) async throws -> HTTPReply {
-        // Once the key is off nothing more goes out with this client.
-        if auth, key == nil, authGeneration > 0 { throw SystemError.switchedOff }
         guard let url = URL(string: root.absoluteString + "/" + path),
               url.scheme?.lowercased() == "https",
               let host = url.host, host.caseInsensitiveCompare(root.host ?? "") == .orderedSame else {
@@ -325,6 +323,8 @@ public actor SystemClient: ConnectedSystem {
 
     /// A system from before this message answers 404 or 405. That counts as received.
     public func cancel(ringID: UUID) async throws {
+        // A cancel can come late. Without a key it has nobody to go to.
+        if key == nil, authGeneration > 0 { throw SystemError.switchedOff }
         _ = try await call("rings/\(ringID.uuidString)", method: "DELETE", alsoReceived: [404, 405])
     }
 
