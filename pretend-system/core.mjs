@@ -15,6 +15,7 @@ export const routes = [
   ['GET', /^\/settings$/],
   ['PUT', /^\/rings\/[^/]+$/],
   ['GET', /^\/rings\/[^/]+$/],
+  ['DELETE', /^\/rings\/[^/]+$/],
   ['PUT', /^\/details\/[^/]+$/],
   ['PUT', /^\/health$/],
 ];
@@ -224,7 +225,7 @@ export function createSystem({ now = () => Date.now(), random = crypto.randomByt
       }
       if (action === 'answer') {
         const ring = rings.get(args[0]);
-        if (ring && (args[1] === 'coming' || args[1] === 'cannot_come')) ring.state = args[1];
+        if (ring && !ring.cancelled && (args[1] === 'coming' || args[1] === 'cannot_come')) ring.state = args[1];
         return [303, {}, { location: '/' }];
       }
       if (action === 'notice') {
@@ -291,6 +292,12 @@ export function createSystem({ now = () => Date.now(), random = crypto.randomByt
         ? [200, { state: ring.state }]
         : [404, { code: 'not_found', message: 'Unknown ring' }];
     }
+    if (m && method === 'DELETE') {
+      // Only the ring is touched. Its answer and any details left stay as they are.
+      const ring = rings.get(m[1]);
+      if (ring) ring.cancelled = true;
+      return [204, {}];
+    }
 
     m = path.match(/^\/details\/([^/]+)$/);
     if (m && method === 'PUT') {
@@ -323,10 +330,12 @@ export function page(system) {
   const ringRows = [...rings].map(([id, r]) =>
     `<li><strong>${escapeHtml(nameOf(r.company_id))}</strong> — ring ${escapeHtml(id)}, ` +
     `bell ${escapeHtml(r.bell)}, state ${escapeHtml(r.state)}` +
-    `<form method="post"><input type="hidden" name="action" value="answer:${escapeHtml(id)}:coming">` +
-    `<button>On my way</button></form>` +
-    `<form method="post"><input type="hidden" name="action" value="answer:${escapeHtml(id)}:cannot_come">` +
-    `<button>Can't come now</button></form></li>`).join('');
+    (r.cancelled
+      ? ', cancelled by the visitor'
+      : `<form method="post"><input type="hidden" name="action" value="answer:${escapeHtml(id)}:coming">` +
+        `<button>On my way</button></form>` +
+        `<form method="post"><input type="hidden" name="action" value="answer:${escapeHtml(id)}:cannot_come">` +
+        `<button>Can't come now</button></form>`) + `</li>`).join('');
 
   const detailRows = [...details].map(([id, d]) =>
     `<li><strong>${escapeHtml(nameOf(d.company_id))}</strong> (${escapeHtml(id)}): ` +
