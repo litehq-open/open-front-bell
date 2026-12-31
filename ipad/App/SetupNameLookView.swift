@@ -26,7 +26,15 @@ struct SetupNameLookView: View {
     var body: some View {
         SetupPage(
             title: Self.title,
-            subtitle: "Step 1 of 3"
+            subtitle: "Step 1 of 3",
+            keyboardButton: focused == nil ? nil : focused == .notice ? "Done" : "Next",
+            keyboardAction: {
+                switch focused {
+                case .buildingName: focused = .welcome
+                case .welcome: focused = .notice
+                case .notice, nil: focused = nil
+                }
+            }
         ) {
             VStack(alignment: .leading, spacing: Look.sectionSpacing) {
                 SetupLabeledField("Building name (needed)", focused: focused == .buildingName) {
@@ -34,6 +42,7 @@ struct SetupNameLookView: View {
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
                         .submitLabel(.next)
+                        .onSubmit { focused = .welcome }
                         .focused($focused, equals: .buildingName)
                         .accessibilityLabel("Building name (needed)")
                 }
@@ -49,6 +58,8 @@ struct SetupNameLookView: View {
                     TextField("", text: welcomeBinding, axis: .vertical)
                         .lineLimit(2...4)
                         .textInputAutocapitalization(.sentences)
+                        .submitLabel(.next)
+                        .onSubmit { focused = .notice }
                         .focused($focused, equals: .welcome)
                         .accessibilityLabel("Welcome words")
                 }
@@ -57,6 +68,8 @@ struct SetupNameLookView: View {
                     TextField("", text: noticeBinding, axis: .vertical)
                         .lineLimit(2...4)
                         .textInputAutocapitalization(.sentences)
+                        .submitLabel(.done)
+                        .onSubmit { focused = nil }
                         .focused($focused, equals: .notice)
                         .accessibilityLabel("Small notice")
                 }
@@ -93,6 +106,9 @@ struct SetupNameLookView: View {
                     .buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: flow.setup.color)))
                     .disabled(!flow.canContinue(from: .nameAndLook))
             }
+        }
+        .onAppear {
+            if focused == nil { focused = .buildingName }
         }
         .sheet(isPresented: $showsTimeZonePicker) {
             SetupTimeZonePicker(

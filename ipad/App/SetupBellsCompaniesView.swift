@@ -29,7 +29,15 @@ struct SetupBellsCompaniesView: View {
     var body: some View {
         SetupPage(
             title: Self.title,
-            subtitle: "Step 2 of 3"
+            subtitle: "Step 2 of 3",
+            keyboardButton: focused == nil ? nil : focused == .email || focused == .companyName ? "Next" : "Done",
+            keyboardAction: {
+                switch focused {
+                case .email: focused = .password
+                case .companyName: focused = .companyWhere
+                case .password, .companyWhere, .rename, nil: focused = nil
+                }
+            }
         ) {
             VStack(alignment: .leading, spacing: Look.sectionSpacing) {
                 bellsSection
@@ -103,6 +111,8 @@ struct SetupBellsCompaniesView: View {
                         .autocorrectionDisabled()
                         .keyboardType(.emailAddress)
                         .focused($focused, equals: .email)
+                        .submitLabel(.next)
+                        .onSubmit { focused = .password }
                         .accessibilityLabel("Bell account email")
                 }
 
@@ -111,6 +121,8 @@ struct SetupBellsCompaniesView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .focused($focused, equals: .password)
+                        .submitLabel(.done)
+                        .onSubmit { focused = nil }
                         .privacySensitive()
                         .accessibilityLabel("Bell account password")
                 }
@@ -216,6 +228,8 @@ struct SetupBellsCompaniesView: View {
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
                         .focused($focused, equals: .companyName)
+                        .submitLabel(.next)
+                        .onSubmit { focused = .companyWhere }
                         .accessibilityLabel("Company name (needed)")
                 }
 
@@ -224,6 +238,8 @@ struct SetupBellsCompaniesView: View {
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
                         .focused($focused, equals: .companyWhere)
+                        .submitLabel(.done)
+                        .onSubmit { focused = nil }
                         .accessibilityLabel("Where to find them")
                 }
 
@@ -266,6 +282,8 @@ struct SetupBellsCompaniesView: View {
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
                         .focused($focused, equals: .rename)
+                        .submitLabel(.done)
+                        .onSubmit { focused = nil }
                         .accessibilityLabel("Rename company")
                 }
                 HStack(spacing: Look.listSpacing) {

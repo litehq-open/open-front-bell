@@ -871,6 +871,94 @@ final class SetupUITests: XCTestCase {
         app.terminate()
     }
 
+    func testSettingsKeyboardNextAndDoneNavigation() {
+        let app = launch(["--setup-reset", "--finder", "three", "--time", mondayOpenTime()])
+        goToStepTwo(app, suffix: "settings-keyboard")
+        let skip = app.buttons["Skip bells for now"]
+        XCTAssertTrue(scrollUntilHittable(app, skip))
+        skip.tap()
+        addCompany(app, named: Sample.company, suffix: "settings-keyboard")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, Words.hoursTitle))
+        app.buttons["Add Monday, 9:00 to 17:00"].tap()
+        enterPIN(app, Sample.pin, suffix: "settings-keyboard")
+        app.buttons["Finish"].tap()
+        XCTAssertTrue(waitForText(app, Words.readyTitle, timeout: 5))
+        app.buttons["Open the front door"].tap()
+        XCTAssertTrue(waitForText(app, Words.visitorTitle, timeout: 8))
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.06)).press(forDuration: 5.1)
+        let pin = app.secureTextFields["Enter your 6-number PIN"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        pin.tap()
+        pin.typeText(Sample.pin)
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, "Settings", timeout: 5))
+
+        let building = app.textFields["Building name"]
+        XCTAssertTrue(scrollUntilHittable(app, building))
+        building.tap()
+        waitForKeyboard(app, field: building)
+        app.typeText(" Tower")
+        let next = app.buttons["keyboardNext"]
+        XCTAssertTrue(next.waitForExistence(timeout: 3))
+        next.tap()
+        let welcome = app.textFields["Welcome words"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 3))
+        app.typeText("Welcome in")
+        XCTAssertTrue((welcome.value as? String)?.contains("Welcome in") == true)
+        next.tap()
+        let notice = app.textFields["Notice"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 3))
+        app.typeText("Please wait")
+        XCTAssertTrue((notice.value as? String)?.contains("Please wait") == true)
+        let done = app.buttons["keyboardDone"]
+        XCTAssertTrue(done.waitForExistence(timeout: 3))
+        done.tap()
+        let keyboard = app.keyboards.firstMatch
+        let hiddenAfterNotice = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: keyboard
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [hiddenAfterNotice], timeout: 3), .completed)
+
+        let company = app.textFields["Company name"]
+        XCTAssertTrue(scrollUntilHittable(app, company))
+        company.tap()
+        waitForKeyboard(app, field: company)
+        app.typeText("Sample company")
+        XCTAssertTrue(next.waitForExistence(timeout: 3))
+        next.tap()
+        let location = app.textFields["Where to find them"]
+        XCTAssertTrue(location.waitForExistence(timeout: 3))
+        app.typeText("Front desk")
+        XCTAssertTrue((location.value as? String)?.contains("Front desk") == true)
+        XCTAssertTrue(done.waitForExistence(timeout: 3))
+        done.tap()
+        let hiddenAfterCompany = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: keyboard
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [hiddenAfterCompany], timeout: 3), .completed)
+
+        let newPIN = app.secureTextFields["New 6-number PIN"]
+        XCTAssertTrue(scrollUntilHittable(app, newPIN))
+        newPIN.tap()
+        waitForKeyboard(app, field: newPIN)
+        app.typeText("123456")
+        XCTAssertTrue(next.waitForExistence(timeout: 3))
+        next.tap()
+        let confirmPIN = app.secureTextFields["Type the PIN again"]
+        XCTAssertTrue(confirmPIN.waitForExistence(timeout: 3))
+        app.typeText("654321")
+        XCTAssertFalse((confirmPIN.value as? String ?? "").isEmpty)
+        XCTAssertTrue(done.waitForExistence(timeout: 3))
+        done.tap()
+        let hiddenAfterPIN = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: keyboard
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [hiddenAfterPIN], timeout: 3), .completed)
+        app.terminate()
+    }
+
     func testOwnSettingsCanOpenConnectAndReturnWithoutChangingVisitorSetup() {
         let app = launch(["--setup-reset", "--finder", "three", "--time", mondayOpenTime()])
         goToStepTwo(app, suffix: "settings-connect")
@@ -1094,8 +1182,11 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(building.waitForExistence(timeout: 3))
         replaceText(building, with: "Harbour House East", app: app)
         app.buttons["Save name and look"].tap()
-        app.buttons["Done"].tap()
-        XCTAssertTrue(app.staticTexts["Harbour House East"].waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForValue(building, "Harbour House East"))
+        let done = app.buttons["Done"]
+        XCTAssertTrue(scrollUntilHittable(app, done))
+        done.tap()
+        XCTAssertTrue(waitForText(app, "Harbour House East", timeout: 5))
         app.terminate()
 
         let relaunched = launch(["--time", time])

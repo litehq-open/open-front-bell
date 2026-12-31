@@ -211,6 +211,7 @@ final class DetailsUITests: XCTestCase {
         card.tap()
         XCTAssertTrue(waitForText(app, Words.ringingTitle, timeout: 3), "\(suffix): missing ringing title")
         XCTAssertTrue(waitForText(app, Words.ringingHeading, timeout: 3), "\(suffix): missing details heading")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "\(suffix): keyboard opened while the bell is ringing")
     }
 
     private func fillNameAndSend(_ app: XCUIApplication, suffix: String) {
@@ -451,6 +452,7 @@ final class DetailsUITests: XCTestCase {
         XCTAssertTrue(waitForText(app, Words.otherHeading, timeout: 3))
         XCTAssertTrue(app.staticTexts[Words.otherWords].exists)
         XCTAssertTrue(app.textFields[Fields.name].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "bell-problem details should open the keyboard")
         XCTAssertTrue(app.buttons[Words.ringAgain].exists)
         XCTAssertTrue(app.buttons[Words.chooseAnother].exists)
         XCTAssertGreaterThanOrEqual(app.buttons[Words.ringAgain].frame.height, 63.5)
@@ -504,12 +506,13 @@ final class DetailsUITests: XCTestCase {
 
         let message = element(app, label: Fields.message)
         XCTAssertTrue(message.waitForExistence(timeout: 3), "after hours should show the message field")
+        XCTAssertTrue(scrollFormUntilHittable(app, message))
         XCTAssertGreaterThanOrEqual(message.frame.height, 63.5)
 
         let privacy = app.buttons[Words.privacy]
         XCTAssertTrue(privacy.waitForExistence(timeout: 3))
-        XCTAssertGreaterThanOrEqual(privacy.frame.height, 63.5)
         XCTAssertTrue(scrollFormUntilHittable(app, privacy))
+        XCTAssertGreaterThanOrEqual(privacy.frame.height, 63.5)
         privacy.tap()
         XCTAssertTrue(waitForText(app, Words.privacy, timeout: 3))
         XCTAssertTrue(
@@ -539,12 +542,35 @@ final class DetailsUITests: XCTestCase {
         XCTAssertTrue(waitForText(app, Words.closed))
         app.buttons[Cards.closedMarlow].tap()
         XCTAssertTrue(waitForText(app, Words.afterHoursTitle, timeout: 3))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "after-hours details should open the keyboard")
         fillNameAndSend(app, suffix: "after-hours-send")
         XCTAssertTrue(waitForText(app, Words.sent, timeout: 5))
         waitForKeyboardToHide(app)
         XCTAssertFalse(app.textFields[Fields.name].exists)
         app.buttons[Words.back].tap()
         XCTAssertTrue(waitForText(app, Words.closed, timeout: 3))
+    }
+
+    func testAfterHoursNextAndDoneFollowShownFieldOrder() {
+        let app = launch(Arguments.detailsClosed)
+        XCTAssertTrue(waitForText(app, Words.closed))
+        app.buttons[Cards.closedMarlow].tap()
+        XCTAssertTrue(waitForText(app, Words.afterHoursTitle, timeout: 3))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+
+        app.typeText("Alex Reed")
+        app.buttons["keyboardNext"].tap()
+        app.typeText("0210000000")
+        app.buttons["keyboardNext"].tap()
+        app.typeText("alex@example.com")
+        app.buttons["keyboardNext"].tap()
+        app.typeText("Here to visit")
+        XCTAssertEqual(app.textFields[Fields.name].value as? String, "Alex Reed")
+        XCTAssertEqual(app.textFields[Fields.phone].value as? String, "0210000000")
+        XCTAssertEqual(app.textFields[Fields.email].value as? String, "alex@example.com")
+        app.buttons["keyboardDone"].tap()
+        waitForKeyboardToHide(app)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
     }
 
     // MARK: Screenshots
@@ -597,6 +623,7 @@ final class DetailsUITests: XCTestCase {
 
             let window = app.windows.firstMatch.frame
             let keyboard = keyboardElement.frame
+            let send = app.buttons[Words.send]
             XCTAssertEqual(
                 window.width > window.height,
                 landscape,
@@ -633,9 +660,24 @@ final class DetailsUITests: XCTestCase {
                 window: window,
                 label: "details-keyboard-\(suffix): name field"
             )
+            // The label is hidden from VoiceOver on purpose; the field top edge measures its visible row.
+            XCTAssertGreaterThanOrEqual(
+                field.frame.minY,
+                window.minY + 32,
+                "details-keyboard-\(suffix): the visible name label row above the field is inside the window"
+            )
+            XCTAssertEqual(field.label, Fields.name, "details-keyboard-\(suffix): name field label is missing")
             XCTAssertEqual(field.value as? String, Sample.name)
 
-            attachScreenshot(app, named: "details-keyboard-\(suffix)")
+            attachScreenshot(app, named: "details-keyboard-field-\(suffix)")
+            XCTAssertTrue(scrollFormUntilHittable(app, send), "details-keyboard-\(suffix): Send is not reachable with the keyboard open")
+            assertAboveKeyboard(
+                send,
+                keyboard: keyboardElement.frame,
+                window: app.windows.firstMatch.frame,
+                label: "details-keyboard-\(suffix): Send"
+            )
+            attachScreenshot(app, named: "details-keyboard-send-\(suffix)")
             app.terminate()
         }
     }
@@ -667,6 +709,7 @@ final class DetailsUITests: XCTestCase {
             XCTAssertTrue(waitForText(app, Words.otherHeading, timeout: 3))
             XCTAssertTrue(app.staticTexts[Words.otherWords].exists)
             XCTAssertTrue(app.textFields[Fields.name].exists)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "no-answer details should open the keyboard")
             XCTAssertTrue(app.buttons[Words.ringAgain].exists)
             XCTAssertTrue(app.buttons[Words.chooseAnother].exists)
             attachScreenshot(app, named: "no-answer-details-\(suffix)")
@@ -684,6 +727,7 @@ final class DetailsUITests: XCTestCase {
             card.tap()
             XCTAssertTrue(waitForText(app, Words.afterHoursTitle, timeout: 3))
             XCTAssertTrue(app.textFields[Fields.name].exists)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "after-hours details should open the keyboard")
             XCTAssertTrue(app.buttons[Words.privacy].exists)
             XCTAssertTrue(app.buttons[Words.back].exists)
             attachScreenshot(app, named: "details-after-hours-\(suffix)")

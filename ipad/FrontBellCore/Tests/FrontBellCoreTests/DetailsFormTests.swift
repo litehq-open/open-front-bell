@@ -312,15 +312,11 @@ private func makeForm(
     #expect(!form.holdsAutoReturn)
 }
 
-@Test @MainActor func detailsFormHoldsAutoReturnWhileTypingOrWithinNinetySeconds() async {
+@Test @MainActor func detailsFormHoldsAutoReturnAfterTouchForNinetySeconds() async {
     let clock = detailsClock()
     let recorder = SaveRecorder()
     let form = makeForm(clock: clock, recorder: recorder)
 
-    #expect(!form.holdsAutoReturn)
-    form.setTyping(true)
-    #expect(form.holdsAutoReturn)
-    form.setTyping(false)
     #expect(!form.holdsAutoReturn)
 
     form.touch()
@@ -391,15 +387,39 @@ private func makeForm(
     }
 }
 
-@Test @MainActor func detailsFormLeftOpenWithTheCursorInAFieldNoLongerHoldsTheScreen() async {
+@Test @MainActor func detailsFormFocusedWithoutTypingDoesNotHoldTheScreen() async {
     let clock = detailsClock()
     let form = makeForm(clock: clock, recorder: SaveRecorder())
-    form.setTyping(true)
-    form.name = "Alex Reed"
+    form.setFocus(.name)
+    #expect(form.focusedField == .name)
+    // Choosing a field does not touch or hold the form.
+    #expect(!form.holdsAutoReturn)
     await settle()
-    #expect(form.holdsAutoReturn)
+    #expect(!form.holdsAutoReturn)
     clock.advance(by: 90)
     await settle()
     #expect(form.name == "")
+    #expect(!form.holdsAutoReturn)
+    #expect(form.focusedField == .name)
+}
+
+@Test @MainActor func detailsFormCharacterRestartsIdleAndWipesAtTheEnd() async {
+    let clock = detailsClock()
+    let form = makeForm(clock: clock, recorder: SaveRecorder())
+    form.setFocus(.name)
+    #expect(form.focusedField == .name)
+    form.name = "A"
+    #expect(form.holdsAutoReturn)
+    await settle()
+    clock.advance(by: 60)
+    await settle()
+    form.name = "Alex"
+    await settle()
+    clock.advance(by: 89)
+    await settle()
+    #expect(form.name == "Alex")
+    clock.advance(by: 1)
+    await settle()
+    #expect(form.name.isEmpty)
     #expect(!form.holdsAutoReturn)
 }
