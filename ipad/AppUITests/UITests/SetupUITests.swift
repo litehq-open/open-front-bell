@@ -606,6 +606,39 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(waitForText(app, Words.startTitle, timeout: 5))
     }
 
+    func testCheckEverythingSaysTheFactsBehindThePINAndSettingsEndsWithTheVersion() {
+        let app = launch(["--connected-pretend"])
+        XCTAssertTrue(waitForText(app, Words.visitorTitle, timeout: 8))
+        let logo = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.06))
+        logo.press(forDuration: 5.1)
+        let pin = app.secureTextFields["Enter your 6-number PIN"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Check everything"].exists)
+        pin.tap()
+        pin.typeText(Sample.pin)
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(waitForText(app, "Settings", timeout: 5))
+
+        let version = app.staticTexts["settingsVersion"]
+        XCTAssertTrue(version.waitForExistence(timeout: 3))
+        let versionWords = version.label
+        XCTAssertNotNil(
+            versionWords.range(of: "^Version 1\\.0 \\(build [0-9]+\\)$", options: .regularExpression), versionWords)
+
+        let checkEverything = app.buttons["Check everything"]
+        XCTAssertTrue(scrollUntilHittable(app, checkEverything))
+        checkEverything.tap()
+        XCTAssertTrue(waitForText(app, "No bell: Harbour Legal", timeout: 5))
+        XCTAssertTrue(app.staticTexts[versionWords].exists)
+        XCTAssertTrue(app.staticTexts["1 company"].exists)
+        XCTAssertTrue(app.staticTexts["A PIN is set"].exists)
+        XCTAssertTrue(app.staticTexts["No visitor details are waiting"].exists)
+        XCTAssertFalse(app.buttons["Ring a test"].exists)
+        app.buttons["Back"].tap()
+        XCTAssertTrue(waitForText(app, "Settings", timeout: 5))
+        app.terminate()
+    }
+
     func testStepOneTimeZoneIsThisiPadAndSearchable() {
         let app = launch(["--setup-reset"])
         openStepOne(app)
@@ -868,6 +901,23 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(scrollUntilHittable(app, test))
         test.tap()
         XCTAssertTrue(waitForText(app, "It rang.", timeout: 5))
+
+        let checkEverything = app.buttons["Check everything"]
+        XCTAssertTrue(scrollUntilHittable(app, checkEverything))
+        checkEverything.tap()
+        XCTAssertTrue(waitForText(app, "Every company has a bell", timeout: 5))
+        XCTAssertTrue(app.staticTexts["1 company"].exists)
+        XCTAssertTrue(app.staticTexts["Bell id bell-a"].exists)
+        XCTAssertFalse(app.staticTexts["Ringing now."].exists, "A check must never ring")
+        let ringTest = app.buttons["Ring a test"]
+        XCTAssertTrue(scrollUntilHittable(app, ringTest))
+        ringTest.tap()
+        XCTAssertTrue(waitForText(app, "Ringing now.", timeout: 5))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(ringTest.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Ringing now."].exists)
+        app.buttons["Back"].tap()
+        XCTAssertTrue(waitForText(app, "Settings", timeout: 5))
         app.terminate()
     }
 

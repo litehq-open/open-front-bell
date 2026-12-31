@@ -218,7 +218,7 @@ struct SelfCheckFileTests {
     }
 }
 
-@Suite("Asking a bell without ringing it")
+@Suite("Asking a bell without ringing it", .serialized)
 struct BellProbeTests {
     private func probe(for server: PretendH100, account: TapoAccount = TapoTestValues.account) async throws -> BellProbe {
         let storage = InMemoryKeyStorage()
@@ -234,7 +234,7 @@ struct BellProbeTests {
         let check = SelfCheck(
             version: version, directory: directory,
             read: { input(companies: [Company(id: "1", name: "Marlow Law", bellID: bellID)]) },
-            askBell: { try await probe.ask(bellID: $0, timeout: 1) }
+            askBell: { try await probe.ask(bellID: $0) }
         )
         return try #require(await check.check()?.report.bells.first)
     }
