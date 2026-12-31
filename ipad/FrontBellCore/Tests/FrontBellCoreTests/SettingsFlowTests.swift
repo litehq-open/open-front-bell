@@ -328,12 +328,15 @@ private actor SettingsTestStore: SetupStoring {
     try await pin.set("482913")
     let initial = OwnSetup(buildingName: "Harbour House", ringSeconds: 5)
     let store = SettingsTestStore(initial)
-    let flow = SettingsFlow(setup: initial, store: store, pin: pin, mode: .connected)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ring-flow-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let ringStore = RingLengthStore(directory: directory)
+    let flow = SettingsFlow(setup: initial, store: store, pin: pin, mode: .connected, ringLengthStore: ringStore)
     _ = await flow.unlock("482913")
 
     #expect(await flow.setRingSeconds(10))
     #expect(flow.setup.ringSeconds == 10)
-    #expect(await store.setup?.ringSeconds == 10)
+    #expect(await ringStore.seconds() == 10)
     #expect(!(await flow.edit { $0.buildingName = "Harbour House East" }))
     #expect(!(await flow.edit { $0.companies.append(Company(id: "one", name: "Northlight Studio")) }))
     #expect(flow.setup.buildingName == "Harbour House")
@@ -349,12 +352,15 @@ private actor SettingsTestStore: SetupStoring {
     try await pin.set("482913")
     let initial = OwnSetup(buildingName: "Harbour House", ringSeconds: 5)
     let store = SettingsTestStore(initial)
-    let flow = SettingsFlow(setup: initial, store: store, pin: pin, time: time)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ring-flow-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let ringStore = RingLengthStore(directory: directory)
+    let flow = SettingsFlow(setup: initial, store: store, pin: pin, time: time, ringLengthStore: ringStore)
     #expect(await flow.unlock("482913") == .open)
 
     #expect(await flow.setRingSeconds(10))
     #expect(flow.setup.ringSeconds == 10)
-    #expect(await store.setup?.ringSeconds == 10)
+    #expect(await ringStore.seconds() == 10)
 }
 
 @MainActor

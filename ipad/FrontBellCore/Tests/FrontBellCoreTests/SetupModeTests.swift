@@ -16,7 +16,7 @@ private func modeDirectory() -> URL {
     }
 }
 
-@Test func connectingClearsOwnSetupAndLeavingClearsSystemDataWhilePINStays() async throws {
+@Test func connectingKeepsOwnSetupLeavingClearsSystemDataAndShowsOwnSetupAgain() async throws {
     let directory = modeDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
 
@@ -43,10 +43,9 @@ private func modeDirectory() -> URL {
         keyStorage: storage, ownSetup: ownStore, settings: settingsStore, outbox: outbox
     )
 
-    await switcher.didConnectToSystem()
-    #expect(await ownStore.setup == nil)
-    #expect(!FileManager.default.fileExists(atPath: ownStore.fileURL.path))
-    #expect(!FileManager.default.fileExists(atPath: logoURL.path))
+    #expect(await ownStore.setup == ownSetup)
+    #expect(FileManager.default.fileExists(atPath: ownStore.fileURL.path))
+    #expect(FileManager.default.fileExists(atPath: logoURL.path))
     #expect(try await pin.isSet())
     #expect(try await pin.verify("482913") == .correct)
 
@@ -68,6 +67,9 @@ private func modeDirectory() -> URL {
     #expect(!FileManager.default.fileExists(atPath: AppSupport.file(named: AppSupport.settingsFileName, directory: directory).path))
     #expect(await outbox.waitingCount == 0)
     #expect(try storage.load(.outboxKey) == nil)
+    #expect(await ownStore.setup == ownSetup)
+    #expect(FileManager.default.fileExists(atPath: ownStore.fileURL.path))
+    #expect(FileManager.default.fileExists(atPath: logoURL.path))
     #expect(try await pin.isSet())
     #expect(try await pin.verify("482913") == .correct)
 }
@@ -83,8 +85,7 @@ private func modeDirectory() -> URL {
     let switcher = SetupModeSwitcher(
         keyStorage: storage, ownSetup: ownStore, settings: SettingsStore(directory: directory), outbox: nil
     )
-    await switcher.didConnectToSystem()
-    #expect(await ownStore.setup == nil)
+    #expect(await ownStore.setup != nil)
     try await switcher.didLeaveSystem()
     #expect(try await pin.verify("482913") == .correct)
 }

@@ -44,6 +44,7 @@ final class AppRuntime {
     private(set) var settingsFlow: SettingsFlow?
 
     @ObservationIgnored let store: OwnSetupStore
+    @ObservationIgnored private let ringLengthStore: RingLengthStore
     @ObservationIgnored let keyStorage: any KeyStorage
     @ObservationIgnored let pin: DoorPIN
     @ObservationIgnored private let launch: AppLaunch
@@ -69,6 +70,7 @@ final class AppRuntime {
     init(
         launch: AppLaunch = .standard,
         store: OwnSetupStore = OwnSetupStore(),
+        ringLengthStore: RingLengthStore? = nil,
         keyStorage: (any KeyStorage)? = nil,
         pin: DoorPIN? = nil
     ) {
@@ -80,6 +82,7 @@ final class AppRuntime {
 #endif
         self.launch = launch
         self.store = store
+        self.ringLengthStore = ringLengthStore ?? RingLengthStore(directory: store.fileURL.deletingLastPathComponent())
         self.keyStorage = storage
         self.pin = pin ?? DoorPIN(keyStorage: storage)
         self.deviceLink = DeviceLink(keyStorage: storage, transport: launch.connectTransport ?? URLSessionTransport())
@@ -119,7 +122,9 @@ final class AppRuntime {
         #endif
         await flow.open()
         if flow.progress.isFinished, flow.setup.isValid, flow.hasPIN {
-            enterVisitor(with: flow.setup)
+            var setup = flow.setup
+            setup.ringSeconds = await ringLengthStore.seconds(migrating: setup.ringSeconds)
+            enterVisitor(with: setup)
         } else {
             setupFlow = flow
             stage = .setup
@@ -130,7 +135,9 @@ final class AppRuntime {
     func openFrontDoor(from flow: SetupFlow) async {
         await flow.openFrontDoor()
         if flow.opensVisitor {
-            enterVisitor(with: flow.setup)
+            var setup = flow.setup
+            setup.ringSeconds = await ringLengthStore.seconds(migrating: setup.ringSeconds)
+            enterVisitor(with: setup)
         }
     }
 
@@ -181,11 +188,7 @@ final class AppRuntime {
                 switch outcome {
                 case .approved:
                     guard let record = try await deviceLink.stored() else { throw SystemError.invalid }
-                    let ringSeconds = (await store.setup)?.ringSeconds ?? OwnSetup.defaultRingSeconds
-                    let settings = SettingsStore()
-                    let outbox = DetailsOutbox(keyStorage: keyStorage)
-                    let switcher = SetupModeSwitcher(keyStorage: keyStorage, ownSetup: store, settings: settings, outbox: outbox)
-                    await switcher.didConnectToSystem()
+                    let ringSeconds = await ringLengthStore.seconds(migrating: (await store.setup)?.ringSeconds)
                     await enterConnected(record, ringSeconds: ringSeconds)
                 case .expired:
                     connectMessage = "That code ran out. Try again."
@@ -207,7 +210,18 @@ final class AppRuntime {
         let remote = await connectedSettings?.settings
         let standalone = await store.setup
         guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else { return }
-        guard let setup = remote.map { OwnSetup.connected(from: $0, ringSeconds: standalone?.ringSeconds ?? OwnSetup.defaultRingSeconds) } ?? standalone else { return }
+        let ringSeconds = await ringLengthStore.seconds(migrating: standalone?.ringSeconds)
+        let setup: OwnSetup?
+        if let remote {
+            setup = OwnSetup.connected(from: remote, ringSeconds: ringSeconds)
+        } else if let standalone {
+            var copy = standalone
+            copy.ringSeconds = ringSeconds
+            setup = copy
+        } else {
+            setup = nil
+        }
+        guard let setup else { return }
         let storage = keyStorage
         let findBells: @Sendable (TapoAccount) async throws -> [SetupBell]
         let testBell: @Sendable (String) async -> BellOutcome
@@ -227,7 +241,8 @@ final class AppRuntime {
             setup: setup, store: store, pin: pin, keyStorage: storage,
             mode: connectedClient == nil ? .onItsOwn : .connected,
             findBells: findBells,
-            testBell: testBell
+            testBell: testBell,
+            ringLengthStore: ringLengthStore
         )
         await flow.refreshWait()
         guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else {
@@ -246,9 +261,10 @@ final class AppRuntime {
         let settings = await connectedSettings?.settings
         guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else { return }
         if connectedClient != nil, let settings {
-            enterVisitor(with: OwnSetup.connected(from: settings, ringSeconds: (await store.setup)?.ringSeconds ?? OwnSetup.defaultRingSeconds), remoteSettings: settings)
-        } else if let setup = await store.setup,
+            enterVisitor(with: OwnSetup.connected(from: settings, ringSeconds: await ringLengthStore.seconds(migrating: (await store.setup)?.ringSeconds)), remoteSettings: settings)
+        } else if var setup = await store.setup,
                   connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) {
+            setup.ringSeconds = await ringLengthStore.seconds(migrating: setup.ringSeconds)
             enterVisitor(with: setup)
         }
     }
@@ -388,10 +404,9 @@ final class AppRuntime {
             remote = await settingsStore.settings
         }
         guard let remote else { await showSetupStart(ifConnectionIs: generation); return }
-        let storedRingSeconds = (await store.setup)?.ringSeconds ?? OwnSetup.defaultRingSeconds
+        let storedRingSeconds = await ringLengthStore.seconds(migrating: (await store.setup)?.ringSeconds)
         let ringSeconds = preferredRingSeconds ?? storedRingSeconds
         let localSetup = OwnSetup.connected(from: remote, ringSeconds: ringSeconds)
-        try? await store.save(localSetup)
         let time = SystemTime()
         let bell: any BellRinging
         if let account = try? TapoAccount.load(from: keyStorage) {

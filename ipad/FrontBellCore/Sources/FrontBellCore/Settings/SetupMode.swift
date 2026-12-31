@@ -20,8 +20,8 @@ public extension SetupMode {
     }
 }
 
-/// Clears the mode being left when connecting or leaving a system. The PIN is
-/// kept in its own key and is never touched.
+/// Keeps the iPad's own setup when connecting and clears system data when leaving.
+/// The PIN is kept in its own key and is never touched.
 public struct SetupModeSwitcher: Sendable {
     private let keyStorage: any KeyStorage
     private let ownSetup: OwnSetupStore
@@ -38,11 +38,6 @@ public struct SetupModeSwitcher: Sendable {
         self.ownSetup = ownSetup
         self.settings = settings
         self.outbox = outbox
-    }
-
-    /// Call after connecting to a system. Clears the on-its-own setup; the PIN stays.
-    public func didConnectToSystem() async {
-        await ownSetup.forget()
     }
 
     /// Leaves the connected system. Clears its link, settings and waiting details; the PIN stays.
