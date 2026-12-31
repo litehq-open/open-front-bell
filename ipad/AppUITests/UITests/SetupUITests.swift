@@ -19,9 +19,9 @@ final class SetupUITests: XCTestCase {
 
     private enum Sample {
         static let building = "Harbour House"
-        static let company = "Northlight Studio"
-        static let companyTwo = "Kauri Accounting"
-        static let companyRenamed = "Mason & Lee"
+        static let company = "Northwind Studio"
+        static let companyTwo = "Northwind Studio Two"
+        static let companyRenamed = "Northwind Studio East"
         static let email = "bells@example.com"
         static let password = "sample-bell-account-password"
         static let pin = "395827"
