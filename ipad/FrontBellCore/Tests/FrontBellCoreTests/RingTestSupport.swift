@@ -11,6 +11,7 @@ final class FakeClock: TimeSource, @unchecked Sendable {
     private let lock = NSLock()
     private var current: Date
     private var sleepers: [Sleeper] = []
+    private var sleeperWaiters: [CheckedContinuation<Void, Never>] = []
 
     init(_ start: Date) { current = start }
 
@@ -18,6 +19,19 @@ final class FakeClock: TimeSource, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return current
+    }
+
+    func waitForSleeper() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            lock.lock()
+            if sleepers.isEmpty {
+                sleeperWaiters.append(continuation)
+                lock.unlock()
+            } else {
+                lock.unlock()
+                continuation.resume()
+            }
+        }
     }
 
     func sleep(for duration: Duration) async throws {
@@ -35,7 +49,10 @@ final class FakeClock: TimeSource, @unchecked Sendable {
                     return
                 }
                 sleepers.append(Sleeper(id: id, deadline: deadline, continuation: continuation))
+                let waiters = sleeperWaiters
+                sleeperWaiters.removeAll()
                 lock.unlock()
+                for waiter in waiters { waiter.resume() }
             }
         } onCancel: {
             self.cancel(id)

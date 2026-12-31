@@ -123,9 +123,8 @@ struct SelfCheckFileTests {
         defer { run.cancel() }
 
         #expect(await waitForReport(check) { $0.time == start && $0.companies == 1 })
-        try await Task.sleep(for: .milliseconds(50))
+        await clock.waitForSleeper()
         clock.advance(by: 299)
-        try await Task.sleep(for: .milliseconds(50))
         #expect(reads.get() == 1)
         clock.advance(by: 1)
         #expect(await waitForReport(check) { $0.time == start.addingTimeInterval(300) && $0.companies == 2 })

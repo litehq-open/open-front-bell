@@ -50,8 +50,9 @@ At every start, and then every 5 minutes, the app writes
 `Application Support/FrontBell/self-check.json`: the time, version and build, how
 many companies there are and how many have no bell, whether a PIN and a bell
 account are saved, whether visitor details are waiting, the last contact with a
-connected system, and for each bell its id, whether it answered and in how many
-milliseconds. It never holds a password, key, PIN, email, name or anything a
+connected system, and for each bell its id, whether it is the iPad's own or
+from the connected system, whether it answered and in how many milliseconds.
+It never holds a password, key, PIN, email, name or anything a
 visitor typed, and the check never rings a bell.
 
 ## Trying the samples
