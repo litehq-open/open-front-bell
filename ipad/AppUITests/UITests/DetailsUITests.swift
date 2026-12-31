@@ -226,6 +226,7 @@ final class DetailsUITests: XCTestCase {
         let phone = app.textFields[Fields.phone]
         press(phone, in: app, scrolling: true, leadsTo: .typing(in: phone, app))
         waitFor(.shows(key(app, "1"), "the phone keyboard"), in: app)
+        XCTAssertFalse(key(app, "a").exists, "phone keyboard should not show letters")
 
         let email = app.textFields[Fields.email]
         press(email, in: app, scrolling: true, leadsTo: .typing(in: email, app))

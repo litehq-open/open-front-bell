@@ -5,13 +5,13 @@ import XCTest
 /// in the middle of a step, so a limit only says when to give up, never how fast the app is.
 /// A step goes on the moment its state is there.
 enum Limit {
-    static let state: TimeInterval = 60
+    static let state: TimeInterval = 5
     /// How long a target must keep its place before it counts as standing still.
     static let still: TimeInterval = 0.5
     /// How long to look for something that must not appear.
-    static let absence: TimeInterval = 1
+    static let absence: TimeInterval = 0.5
     static let look: TimeInterval = 0.1
-    static let drags = 24
+    static let drags = 10
 }
 
 /// A state of the screen with a name, so a failure says what never came.

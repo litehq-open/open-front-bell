@@ -265,6 +265,28 @@ private actor SlowSettingsStore: SetupStoring {
     func forget() { setup = nil }
 }
 
+/// Holds the first save until a second edit is queued, then refuses it.
+private actor FirstSaveFailsSettingsStore: SetupStoring {
+    private(set) var setup: OwnSetup?
+    private(set) var attempts: [OwnSetup] = []
+    private var firstSave: CheckedContinuation<Void, Never>?
+
+    init(_ setup: OwnSetup) { self.setup = setup }
+
+    func save(_ newSetup: OwnSetup) async throws {
+        attempts.append(newSetup)
+        if attempts.count == 1 {
+            await withCheckedContinuation { firstSave = $0 }
+            throw OwnSetupError.invalid
+        }
+        setup = newSetup
+    }
+
+    var isHoldingFirstSave: Bool { firstSave != nil }
+    func refuseFirstSave() { firstSave?.resume(); firstSave = nil }
+    func forget() async { setup = nil }
+}
+
 @MainActor
 @Test func settingsKeepsBothCompaniesWhenTheSecondIsAddedBeforeTheFirstIsSaved() async throws {
     let pin = DoorPIN(keyStorage: InMemoryKeyStorage(), time: FakeTime())
@@ -287,6 +309,32 @@ private actor SlowSettingsStore: SetupStoring {
     await flow.waitForEdits()
     #expect(flow.setup.companies.map(\.id) == ["one", "two", "three"])
     #expect(await store.setup?.companies.map(\.id) == ["one", "two", "three"])
+}
+
+@MainActor
+@Test func settingsRunsQueuedEditAfterFirstSaveFails() async throws {
+    let pin = DoorPIN(keyStorage: InMemoryKeyStorage(), time: FakeTime())
+    try await pin.set("482913")
+    let initial = OwnSetup(buildingName: "Harbour House")
+    let store = FirstSaveFailsSettingsStore(initial)
+    let flow = SettingsFlow(setup: initial, store: store, pin: pin)
+    #expect(await flow.unlock("482913") == .open)
+
+    let first = Task { await flow.edit { $0.buildingName = "Harbour House East" } }
+    while !(await store.isHoldingFirstSave) { await Task.yield() }
+    let second = Task {
+        await flow.edit(SetupEditing.addCompany(id: "one", name: "Marlow Law", to: flow.setup))
+    }
+    await settle()
+    await store.refuseFirstSave()
+
+    #expect(await first.value == false)
+    #expect(await second.value == nil)
+    await flow.waitForEdits()
+    #expect(await store.attempts.map(\.buildingName) == ["Harbour House East", "Harbour House"])
+    #expect(flow.setup.buildingName == "Harbour House")
+    #expect(flow.setup.companies.map(\.id) == ["one"])
+    #expect(await store.setup?.companies.map(\.id) == ["one"])
 }
 
 @MainActor
