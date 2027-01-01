@@ -124,6 +124,14 @@ final class SettingsHoursBuildingPINConnectionUITests: XCTestCase {
         }
     }
 
+    /// A state that is there when the preview of the first screen is one element that says
+    /// the building name.
+    private func previewSays(_ preview: XCUIElement, _ name: String, _ what: String) -> ScreenState {
+        ScreenState(name: "\(what) says \"\(name)\"") {
+            preview.exists && preview.label.contains(name)
+        }
+    }
+
     /// A PIN field says it takes a one-time code, so iPadOS never offers its own strong password
     /// over it. The offer is the system's "Fill Strong Password" button, with the identifier
     /// `GenerateStrongPasswordButton`; it shows in the app or in the system's own window.
@@ -347,7 +355,7 @@ final class SettingsHoursBuildingPINConnectionUITests: XCTestCase {
 
         let preview = app.descendants(matching: .any).matching(identifier: "buildingPreview").firstMatch
         waitFor(.shows(preview, "the preview of the first screen"), in: app)
-        waitFor(.value(of: preview, is: Sample.building), in: app, "the preview starts with the building name")
+        waitFor(previewSays(preview, Sample.building, "the preview"), in: app, "the preview starts with the building name")
 
         let color = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Color")).firstMatch
         waitFor(.shows(color, "the Color control"), in: app)
@@ -355,7 +363,7 @@ final class SettingsHoursBuildingPINConnectionUITests: XCTestCase {
         let building = app.textFields["Building name"]
         waitFor(.value(of: building, is: Sample.building), in: app, "the building name field")
         enter(" Tower", into: building, in: app, scrolling: true, contains: true, "building name")
-        waitFor(.value(of: preview, contains: "Tower"), in: app, "the preview follows the typed name")
+        waitFor(previewSays(preview, "Tower", "the preview"), in: app, "the preview follows the typed name")
 
         // A change of row: the time zone is chosen from the one shared choice menu, and the
         // typed words stay in their fields.
@@ -372,7 +380,7 @@ final class SettingsHoursBuildingPINConnectionUITests: XCTestCase {
         let pickedName = picked.label
         press(picked, in: app, leadsTo: .value(of: zone, is: pickedName), "choose \(pickedName)")
         waitFor(.value(of: building, contains: "Tower"), in: app, "the typed building name after choosing a time zone")
-        waitFor(.value(of: preview, contains: "Tower"), in: app, "the preview after choosing a time zone")
+        waitFor(previewSays(preview, "Tower", "the preview"), in: app, "the preview after choosing a time zone")
         XCTAssertTrue(app.textFields["Welcome words"].exists, "Welcome words is still on the page")
         XCTAssertTrue(app.textFields["Notice"].exists, "Notice is still on the page")
 
@@ -389,7 +397,7 @@ final class SettingsHoursBuildingPINConnectionUITests: XCTestCase {
         goToPage(Pages.building, in: app, "Building again")
         waitFor(.value(of: building, contains: "Tower"), in: app, "the building name after leaving the page")
         waitFor(.value(of: zone, is: pickedName), in: app, "the time zone after leaving the page")
-        waitFor(.value(of: preview, contains: "Tower"), in: app, "the preview after leaving the page")
+        waitFor(previewSays(preview, "Tower", "the preview"), in: app, "the preview after leaving the page")
         app.terminate()
     }
 
@@ -609,7 +617,7 @@ final class SettingsHoursBuildingPINConnectionUITests: XCTestCase {
             goTo(Pages.building, in: app, "Building in orientation \(orientation.rawValue)")
             waitForText(app, Pages.building.subtitle, "Building subtitle")
             let preview = app.descendants(matching: .any).matching(identifier: "buildingPreview").firstMatch
-            waitFor(.value(of: preview, is: Sample.building), in: app, "the preview")
+            waitFor(previewSays(preview, Sample.building, "the preview"), in: app, "the preview")
             waitFor(.value(of: app.textFields["Building name"], is: Sample.building), in: app, "the building name")
             waitFor(.shows(app.textFields["Welcome words"], "Welcome words"), in: app)
             waitFor(.shows(app.textFields["Notice"], "Notice"), in: app)

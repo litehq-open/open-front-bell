@@ -157,7 +157,8 @@ struct BuildingPage: View {
     }
 
     /// The top of the first screen as visitors see it: the owner colour, the logo square and
-    /// the building's name. One element for VoiceOver, so the typed name is not read twice.
+    /// the building's name. One element for VoiceOver, so the typed name is not read twice and
+    /// is not a page text of its own.
     private var preview: some View {
         let theme = context.theme
         return HStack(alignment: .center, spacing: Look.headerSpacing) {
@@ -168,7 +169,6 @@ struct BuildingPage: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityHidden(true)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Look.cardPadding)
@@ -176,9 +176,8 @@ struct BuildingPage: View {
         .frame(maxWidth: .infinity, minHeight: Look.targetHeight, alignment: .leading)
         .background(theme.owner)
         .clipShape(RoundedRectangle(cornerRadius: Look.corner))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Preview of the first screen")
-        .accessibilityValue(name)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Preview of the first screen: \(name)")
         .accessibilityIdentifier("buildingPreview")
     }
 
