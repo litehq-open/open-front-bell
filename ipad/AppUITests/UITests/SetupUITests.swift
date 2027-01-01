@@ -678,7 +678,7 @@ final class SetupUITests: XCTestCase {
         enter("http://example.invalid", into: app.textFields["System address"], in: app)
         let refused = "Enter an address that starts with https://."
         press(app.buttons["Connect"], in: app, scrolling: true, leadsTo: .text(refused, in: app))
-        press(app.buttons["Cancel"], in: app, scrolling: true, leadsTo: .text("Overview", in: app))
+        press(app.buttons["Cancel"], in: app, scrolling: true, leadsTo: .pageTitle("Overview", in: app))
         press(app.buttons["backToFrontDoor"], in: app, scrolling: true, leadsTo: .text(Words.visitorTitle, in: app))
         XCTAssertTrue(app.staticTexts[Sample.company].exists)
     }

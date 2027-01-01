@@ -239,6 +239,7 @@ struct SettingsPageScaffold<Content: View>: View {
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("pageTitle")
                     if let subtitle {
                         Text(subtitle)
                             .lookFont(.body)
@@ -416,6 +417,7 @@ struct SettingsPagesFrame: View {
     private var doneButton: some View {
         Button("Back to the front door", action: onDone)
             .buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: flow.setup.color)))
+            .fixedSize(horizontal: true, vertical: false)
             .accessibilityIdentifier("backToFrontDoor")
     }
 

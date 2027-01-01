@@ -89,9 +89,14 @@ struct ChoiceMenuTests {
     }
 
     @Test func preferredCardHeightGrowsWithRowsAndIsCapped() {
-        #expect(ChoiceMenuLogic.preferredCardHeight(choiceCount: 1) == 56 + 16)
-        #expect(ChoiceMenuLogic.preferredCardHeight(choiceCount: 7) == 7 * 56 + 16)
-        #expect(ChoiceMenuLogic.preferredCardHeight(choiceCount: 100) == Look.choiceMenuMaxHeight)
+        let row = ChoiceMenuLogic.rowMinHeight + 8
+        let padding = ChoiceMenuLogic.cardPadding * 2
+        let one = ChoiceMenuLogic.preferredCardHeight(choiceCount: 1)
+        let seven = ChoiceMenuLogic.preferredCardHeight(choiceCount: 7)
+        let many = ChoiceMenuLogic.preferredCardHeight(choiceCount: 100)
+        #expect(abs(one - (row + padding)) < 0.001)
+        #expect(abs(seven - (7 * row + padding)) < 0.001)
+        #expect(abs(many - Look.choiceMenuMaxHeight) < 0.001)
     }
 
     // MARK: Taps while the card is open

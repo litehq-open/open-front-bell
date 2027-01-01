@@ -6,6 +6,7 @@ import FrontBellCore
 /// and Ring a test.
 struct OverviewPage: View {
     let context: SettingsPageContext
+    @State private var selfCheckOpen = false
 
     private var status: SettingsPageStatus { context.status }
 
@@ -51,21 +52,27 @@ struct OverviewPage: View {
                         theme: context.theme,
                         timeZone: context.flow.setup.timeZone,
                         makeModel: context.makeSelfCheck,
-                        onTouch: { context.flow.touch() }
+                        onTouch: { context.flow.touch() },
+                        onOpenChange: { selfCheckOpen = $0 }
                     )
-                    Button("Ring a test") { ringTest() }
-                        .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
-                        .disabled(testBellID == nil || context.flow.testingBellID != nil)
-                        .accessibilityIdentifier("overview-ring-test")
-                    if testBellID == nil {
-                        Text("Choose a bell first.")
-                            .lookFont(.small)
-                            .foregroundStyle(Look.secondText)
-                    } else if let outcome = context.flow.lastTestOutcome {
-                        Text(outcome == .rang ? "It rang." : "The bell did not ring.")
-                            .lookFont(.small)
-                            .foregroundStyle(Look.secondText)
+                    // While the self-check is open its own Ring a test buttons are the only ones
+                    // VoiceOver and the tests can reach.
+                    Group {
+                        Button("Ring a test") { ringTest() }
+                            .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                            .disabled(testBellID == nil || context.flow.testingBellID != nil)
+                            .accessibilityIdentifier("overview-ring-test")
+                        if testBellID == nil {
+                            Text("Choose a bell first.")
+                                .lookFont(.small)
+                                .foregroundStyle(Look.secondText)
+                        } else if let outcome = context.flow.lastTestOutcome {
+                            Text(outcome == .rang ? "It rang." : "The bell did not ring.")
+                                .lookFont(.small)
+                                .foregroundStyle(Look.secondText)
+                        }
                     }
+                    .accessibilityHidden(selfCheckOpen)
                 }
             }
         }

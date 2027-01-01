@@ -51,7 +51,7 @@ final class SettingsPagesUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: point).press(forDuration: 5.1)
         waitForText(app, "Enter your PIN", "after holding the logo")
         enter(Sample.pin, into: app.secureTextFields["Enter your 6-number PIN"], in: app, scrolling: true, "door PIN")
-        press(app.buttons["Continue"], in: app, scrolling: true, leadsTo: .text("Overview", in: app), "Continue")
+        press(app.buttons["Continue"], in: app, scrolling: true, leadsTo: .pageTitle("Overview", in: app), "Continue")
     }
 
     /// Opens the page list on the page button and chooses a page. `value` is the page
@@ -84,7 +84,7 @@ final class SettingsPagesUITests: XCTestCase {
             ("pin", "PIN", "Set"),
             ("connection", "Connection", "Works on its own"),
         ]
-        waitForText(app, "Overview", "Overview title")
+        waitFor(.pageTitle("Overview", in: app), in: app, "Overview title")
         for page in pages {
             let row = app.buttons["menu-\(page.id)"]
             waitFor(.shows(row, "the \(page.name) menu row"), in: app)
@@ -95,7 +95,7 @@ final class SettingsPagesUITests: XCTestCase {
         for page in pages.dropFirst() {
             press(
                 app.buttons["menu-\(page.id)"], in: app,
-                leadsTo: .text(page.name, in: app),
+                leadsTo: .pageTitle(page.name, in: app),
                 page.name
             )
             XCTAssertTrue(app.buttons["backToFrontDoor"].exists, "Back to the front door on \(page.name)")
@@ -134,7 +134,9 @@ final class SettingsPagesUITests: XCTestCase {
         XCTAssertEqual(button.value as? String, "Overview, 1 of 7", "a tap outside the page list changed the page")
 
         press(button, in: app, leadsTo: .shows(app.buttons["choice-connection"], "the page list again"), "page list again")
-        press(app.buttons["choice-connection"], in: app, leadsTo: .value(of: button, is: "Connection, 7 of 7"), "choose Connection")
+        press(app.buttons["choice-pin"], in: app, leadsTo: .value(of: button, is: "PIN, 6 of 7"), "choose PIN")
+        XCTAssertTrue(next.isEnabled, "there is a page after PIN")
+        press(next, in: app, leadsTo: .value(of: button, is: "Connection, 7 of 7"), "arrow after PIN")
         XCTAssertFalse(next.isEnabled, "there is no page after Connection")
         XCTAssertTrue(previous.isEnabled, "there is a page before Connection")
         press(previous, in: app, leadsTo: .value(of: button, is: "PIN, 6 of 7"), "arrow before from Connection")

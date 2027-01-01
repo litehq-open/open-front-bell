@@ -204,9 +204,10 @@ enum Look {
     static let choiceMenuFieldHeight: CGFloat = 52
     /// A row in a choice menu is at least 56 points high.
     static let choiceMenuRowMinHeight: CGFloat = 56
+    static let choiceMenuRowVerticalPadding: CGFloat = 6
     static let choiceMenuGap: CGFloat = 8
     static let choiceMenuCardPadding: CGFloat = 8
-    static let choiceMenuMaxHeight: CGFloat = 420
+    static let choiceMenuMaxHeight: CGFloat = 480
     static let choiceMenuMinWidth: CGFloat = 300
     static let choiceMenuMaxWidth: CGFloat = 420
     static let choiceMenuMargin: CGFloat = 16

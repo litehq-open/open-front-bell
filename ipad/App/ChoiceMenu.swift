@@ -47,7 +47,9 @@ enum ChoiceMenuLogic {
     /// The height the card wants for a number of choices, before the room on screen is known.
     static func preferredCardHeight(choiceCount: Int) -> CGFloat {
         let rows = max(1, choiceCount)
-        return min(maxCardHeight, CGFloat(rows) * rowMinHeight + cardPadding * 2)
+        // A row with a second line is a little taller than the 56 point minimum.
+        let rowEstimate = rowMinHeight + 8
+        return min(maxCardHeight, CGFloat(rows) * rowEstimate + cardPadding * 2)
     }
 
     /// Where the white card goes for a field at `anchor`.
@@ -456,7 +458,7 @@ struct ChoiceMenuCard: View {
                 }
             }
             .padding(.horizontal, Look.gridSpacing)
-            .padding(.vertical, Look.setupRowVerticalPadding)
+            .padding(.vertical, Look.choiceMenuRowVerticalPadding)
             .frame(maxWidth: .infinity, minHeight: Look.choiceMenuRowMinHeight, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: Look.corner)
