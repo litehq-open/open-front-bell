@@ -59,6 +59,12 @@ final class VisitorDesignUITests: XCTestCase {
         for _ in 0..<3 { app.buttons["keyboardNext"].tap() }
         app.buttons["keyboardDone"].tap()
         waitFor(.noKeyboard(in: app), in: app, "after Done")
+        // The keyboard leaving gives the form its full room again; wait until the
+        // fields and the button at the bottom have stopped moving.
+        XCTAssertTrue(
+            standStill([app.textFields["Name, needed"], app.buttons["Send"]]),
+            "the after-hours form never settled after the keyboard went away"
+        )
     }
 
     private func openAfterHours(_ app: XCUIApplication) {

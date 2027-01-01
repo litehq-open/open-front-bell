@@ -278,6 +278,9 @@ struct DetailsFormPanel: View {
     @State private var showsPrivacy = false
     @FocusState private var focusedField: DetailsForm.Field?
 
+    /// Scrolls the form back to the top when the keyboard closes on its side.
+    private static let topAnchor = "detailsFormTop"
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -288,6 +291,7 @@ struct DetailsFormPanel: View {
                 .padding(.vertical, paired ? Look.sectionSpacing : Look.cardsPadding)
                 .frame(maxWidth: paired ? Look.contentMaxWidth : Look.detailsFormMaxWidth, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .center)
+                .id(Self.topAnchor)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let focusedField {
@@ -302,6 +306,10 @@ struct DetailsFormPanel: View {
                 form.setFocus(field)
                 if let field {
                     proxy.scrollTo(field, anchor: .center)
+                } else if paired {
+                    // On its side the form fits the window once the keyboard is
+                    // away, so showing it from the top shows the whole one view.
+                    proxy.scrollTo(Self.topAnchor, anchor: .top)
                 }
             }
             .onAppear {
