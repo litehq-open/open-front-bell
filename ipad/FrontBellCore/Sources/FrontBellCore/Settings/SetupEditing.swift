@@ -10,6 +10,7 @@ public enum SetupProblem: Equatable, Sendable {
     case duplicateCompanyName(existingID: String, existingName: String)
     case tooManyCompanies
     case whereTooLong
+    case phoneTooLong
     case bellIDTooLong
     case bellUsedBy(companyID: String, companyName: String)
     case invalidTime(from: String, to: String)

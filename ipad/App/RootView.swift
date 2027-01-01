@@ -121,6 +121,7 @@ struct VisitorRoot: View {
                             time: Formatting.timeString(model.now, timeZone: zone),
                             hoursLine: model.bellHoursLine,
                             clock: model.time,
+                            showsFooter: !model.showsDetails,
                             onRing: { company in
                                 model.ring(company)
                             },
@@ -172,8 +173,9 @@ struct VisitorRoot: View {
                         onRingAgain: { model.ringAgain() },
                         onChooseAnother: { model.chooseAnother() }
                     )
-                case .bellProblem:
+                case .bellProblem(let company):
                     BellProblemView(
+                        company: company,
                         buildingName: settings.buildingName,
                         theme: model.theme,
                         onRingAgain: { model.ringAgain() },
@@ -186,5 +188,6 @@ struct VisitorRoot: View {
             model.sessionStateDidChange()
         }
         .background(Look.background.ignoresSafeArea())
+        .statusBarHidden(true)
     }
 }

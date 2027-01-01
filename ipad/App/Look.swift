@@ -81,7 +81,7 @@ enum Look {
     static let blackRGB = RGB(hex: "#000000")!
     static let pressedCardRGB = RGB(hex: "#E6E8EB")!
     static let disabledCardRGB = RGB(hex: "#ECEEF1")!
-    static let closedRGB = RGB(hex: "#0A0B10")!
+    static let closedRGB = RGB(hex: "#DDDFE3")!
     static let searchBorderRGB = RGB(hex: "#9A9DA6")!
 
     static var background: Color { backgroundRGB.color }
@@ -352,7 +352,7 @@ struct SetupSecondaryButtonStyle: ButtonStyle {
     }
 }
 
-/// A button on the owner-colour screens that is transparent with a border, like Cancel and Ring again.
+/// A button on the owner-colour screens that is transparent with a border, like Cancel and Choose another company.
 struct OnOwnerOutlineButtonStyle: ButtonStyle {
     let theme: Theme
 
@@ -377,7 +377,7 @@ struct OnOwnerOutlineButtonStyle: ButtonStyle {
     }
 }
 
-/// A button on the owner-colour screens filled white, like Choose another company.
+/// A button on the owner-colour screens filled white, like Ring again.
 struct OnOwnerFilledButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -395,8 +395,6 @@ struct OnOwnerFilledButtonStyle: ButtonStyle {
 
 /// A company card. The whole card is one button.
 struct CardButtonStyle: ButtonStyle {
-    let theme: Theme
-    let enabled: Bool
     var height: CGFloat? = nil
 
     func makeBody(configuration: Configuration) -> some View {
@@ -408,44 +406,33 @@ struct CardButtonStyle: ButtonStyle {
                 maxHeight: height,
                 alignment: .topLeading
             )
-            .background(background(pressed: configuration.isPressed))
+            .background(configuration.isPressed ? Look.pressedCard : Look.card)
             .clipShape(RoundedRectangle(cornerRadius: Look.corner))
             .overlay(
                 RoundedRectangle(cornerRadius: Look.corner)
                     .strokeBorder(
-                        border(pressed: configuration.isPressed),
-                        lineWidth: enabled && configuration.isPressed ? Look.pressedBorderWidth : Look.borderWidth
+                        configuration.isPressed ? Look.text : Look.cardBorder,
+                        lineWidth: configuration.isPressed ? Look.pressedBorderWidth : Look.borderWidth
                     )
             )
             .contentShape(RoundedRectangle(cornerRadius: Look.corner))
-    }
-
-    private func background(pressed: Bool) -> Color {
-        enabled && pressed ? Look.pressedCard : Look.card
-    }
-
-    private func border(pressed: Bool) -> Color {
-        if enabled && pressed { return Look.text }
-        return Look.cardBorder
     }
 }
 
 /// A row in the full list or Find a company. The whole row is one button.
 struct ListRowButtonStyle: ButtonStyle {
-    let enabled: Bool
-
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .padding(.horizontal, Look.cardPadding)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: Look.targetHeight, alignment: .leading)
-            .background(enabled && configuration.isPressed ? Look.pressedCard : Look.card)
+            .background(configuration.isPressed ? Look.pressedCard : Look.card)
             .clipShape(RoundedRectangle(cornerRadius: Look.corner))
             .overlay(
                 RoundedRectangle(cornerRadius: Look.corner)
                     .strokeBorder(
-                        enabled && configuration.isPressed ? Look.text : Look.cardBorder,
-                        lineWidth: enabled && configuration.isPressed ? Look.pressedBorderWidth : Look.borderWidth
+                        configuration.isPressed ? Look.text : Look.cardBorder,
+                        lineWidth: configuration.isPressed ? Look.pressedBorderWidth : Look.borderWidth
                     )
             )
             .contentShape(RoundedRectangle(cornerRadius: Look.corner))

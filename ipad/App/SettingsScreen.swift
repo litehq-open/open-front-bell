@@ -5,8 +5,8 @@ struct SettingsScreen: View {
     private enum Field: Hashable {
         case pinText
         case buildingName, welcome, notice
-        case addCompanyName, addCompanyWhere
-        case renameCompanyName, renameCompanyWhere
+        case addCompanyName, addCompanyWhere, addCompanyPhone
+        case renameCompanyName, renameCompanyWhere, renameCompanyPhone
         case newPIN, confirmPIN
     }
 
@@ -24,8 +24,10 @@ struct SettingsScreen: View {
     @State private var localMessage: String?
     @State private var addCompanyName = ""
     @State private var addCompanyWhere = ""
+    @State private var addCompanyPhone = ""
     @State private var renameCompanyName = ""
     @State private var renameCompanyWhere = ""
+    @State private var renameCompanyPhone = ""
     @State private var closedDate = Date()
     @State private var selectedDay: Weekday = .mon
     @State private var fromDate = SettingsScreen.defaultTime(hour: 9)
@@ -148,6 +150,7 @@ struct SettingsScreen: View {
                             VStack(alignment: .leading, spacing: Look.listSpacing) {
                                 Text(company.name).lookFont(.body)
                                 Text(company.whereToFind ?? "No location set").lookFont(.small)
+                                if let phone = company.phoneToShow { Text(phone).lookFont(.small) }
                                 Menu {
                                     Button(SetupFlow.noBellText) { Task { localMessage = await flow.edit(SetupEditing.assignBell(nil, to: company.id, in: flow.setup)) } }
                                     ForEach(choices) { choice in
@@ -158,6 +161,7 @@ struct SettingsScreen: View {
                                     Button("Rename") {
                                         renameCompanyName = company.name
                                         renameCompanyWhere = company.whereToFind ?? ""
+                                        renameCompanyPhone = company.phone ?? ""
                                         renameID = company.id
                                     }
                                     Button("Test bell") { if let id = company.bellID { Task { await flow.testBell(id) } } }.disabled(company.bellID == nil)
@@ -166,19 +170,24 @@ struct SettingsScreen: View {
                                 if renameID == company.id {
                                     field("Rename company", text: $renameCompanyName, focus: .renameCompanyName)
                                     field("Where to find them", text: $renameCompanyWhere, focus: .renameCompanyWhere)
+                                    field("Company phone", text: $renameCompanyPhone, focus: .renameCompanyPhone)
+                                        .keyboardType(.numbersAndPunctuation)
                                     Button("Save company") { Task {
-                                        localMessage = await flow.edit(SetupEditing.editCompany(id: company.id, name: renameCompanyName, whereToFind: renameCompanyWhere, in: flow.setup))
-                                        if localMessage == nil { renameID = nil; renameCompanyName = ""; renameCompanyWhere = "" }
+                                        localMessage = await flow.edit(SetupEditing.editCompany(id: company.id, name: renameCompanyName, whereToFind: renameCompanyWhere, phone: renameCompanyPhone, in: flow.setup))
+                                        if localMessage == nil { renameID = nil; renameCompanyName = ""; renameCompanyWhere = ""; renameCompanyPhone = "" }
                                     } }
                                 }
                             }.padding(.vertical, 4)
                         }
                         field("Company name", text: $addCompanyName, focus: .addCompanyName)
                         field("Where to find them", text: $addCompanyWhere, focus: .addCompanyWhere)
+                        field("Company phone", text: $addCompanyPhone, focus: .addCompanyPhone)
+                            .keyboardType(.numbersAndPunctuation)
+                        Text("Visitors see it when nobody answers. Use the business number, not a person's.").lookFont(.small)
                         Button("Add company") {
                             focused = nil
-                            let name = addCompanyName, whereToFind = addCompanyWhere
-                            Task { localMessage = await flow.edit(SetupEditing.addCompany(id: UUID().uuidString.lowercased(), name: name, whereToFind: whereToFind, to: flow.setup)); if localMessage == nil { addCompanyName = ""; addCompanyWhere = "" } }
+                            let name = addCompanyName, whereToFind = addCompanyWhere, phone = addCompanyPhone
+                            Task { localMessage = await flow.edit(SetupEditing.addCompany(id: UUID().uuidString.lowercased(), name: name, whereToFind: whereToFind, phone: phone, to: flow.setup)); if localMessage == nil { addCompanyName = ""; addCompanyWhere = ""; addCompanyPhone = "" } }
                         }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                         if let outcome = flow.lastTestOutcome { Text(outcome == .rang ? "It rang." : "The bell did not ring.").lookFont(.small) }
                     }.disabled(flow.mode.isReadOnly(.companies))
@@ -331,9 +340,11 @@ struct SettingsScreen: View {
         case .buildingName: return .welcome
         case .welcome: return .notice
         case .addCompanyName: return .addCompanyWhere
+        case .addCompanyWhere: return .addCompanyPhone
         case .renameCompanyName: return .renameCompanyWhere
+        case .renameCompanyWhere: return .renameCompanyPhone
         case .newPIN: return .confirmPIN
-        case .notice, .addCompanyWhere, .renameCompanyWhere, .confirmPIN, .pinText, nil: return nil
+        case .notice, .addCompanyPhone, .renameCompanyPhone, .confirmPIN, .pinText, nil: return nil
         }
     }
     private func field(_ label: String, text: Binding<String>, focus: Field) -> some View {

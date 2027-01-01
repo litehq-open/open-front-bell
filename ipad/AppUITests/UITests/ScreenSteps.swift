@@ -130,6 +130,22 @@ extension XCTestCase {
         }
     }
 
+    /// True once every target exists and all of them have kept their places.
+    func standStill(_ targets: [XCUIElement], limit: TimeInterval = Limit.state) -> Bool {
+        var places: [CGRect] = []
+        var since = Date()
+        return isReached(within: limit) {
+            guard targets.allSatisfy(\.exists) else { places = []; return false }
+            let frames = targets.map(\.frame)
+            guard frames == places else {
+                places = frames
+                since = Date()
+                return false
+            }
+            return Date().timeIntervalSince(since) >= Limit.still
+        }
+    }
+
     // MARK: Pressing
 
     /// Waits until the target can be pressed and stands still, presses it once, and waits for

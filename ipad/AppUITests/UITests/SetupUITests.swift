@@ -26,6 +26,7 @@ final class SetupUITests: XCTestCase {
         static let password = "sample-bell-account-password"
         static let pin = "395827"
         static let whereToFind = "Level 2"
+        static let phone = "555 0100"
     }
 
     private let orientations: [(suffix: String, orientation: UIDeviceOrientation, landscape: Bool)] = [
@@ -74,13 +75,18 @@ final class SetupUITests: XCTestCase {
         return emptyValue
     }
 
-    private func addCompany(_ app: XCUIApplication, named name: String, whereToFind: String? = nil, suffix: String) {
+    private func addCompany(_ app: XCUIApplication, named name: String, whereToFind: String? = nil, phone: String? = nil, suffix: String) {
         let field = app.textFields["Company name (needed)"]
         enter(name, into: field, in: app, scrolling: true, label(suffix, "company name"))
         if let whereToFind {
             let whereField = app.textFields["Where to find them"]
             enter(whereToFind, into: whereField, in: app, scrolling: true, label(suffix, "where to find them"))
             waitFor(.value(of: field, is: name), in: app, label(suffix, "company name after where to find them"))
+        }
+        if let phone {
+            let phoneField = app.textFields["Company phone"]
+            enter(phone, into: phoneField, in: app, scrolling: true, label(suffix, "company phone"))
+            waitFor(.value(of: phoneField, is: phone), in: app, label(suffix, "company phone"))
         }
         let add = app.buttons["Add company"]
         waitFor(.enabled(add, "Add company"), in: app, suffix)
@@ -571,7 +577,10 @@ final class SetupUITests: XCTestCase {
         let location = app.textFields["Where to find them"]
         press(next, in: app, leadsTo: .typing(in: location, app), "Next after company")
         typeAtCursor("Front desk", into: location, in: app, contains: true, "location")
-        press(done, in: app, leadsTo: .noKeyboard(in: app), "Done after location")
+        let phone = app.textFields["Company phone"]
+        press(next, in: app, leadsTo: .typing(in: phone, app), "Next after location")
+        typeAtCursor("555 0100", into: phone, in: app, contains: true, "phone")
+        press(done, in: app, leadsTo: .noKeyboard(in: app), "Done after phone")
 
         let newPIN = app.secureTextFields["New 6-number PIN"]
         enter("123456", into: newPIN, in: app, scrolling: true, "new PIN")
@@ -623,7 +632,7 @@ final class SetupUITests: XCTestCase {
         waitForText(app, Words.bellsTitle)
 
         findThreeBells(app, suffix: "hours-bells")
-        choose("Bell A", from: app.buttons["Choose bell for Northwind Studio"], in: app, "hours-bells")
+        choose("Bell A", from: app.buttons["Choose bell for \(Sample.company)"], in: app, "hours-bells")
         press(app.buttons["Continue"], in: app, leadsTo: .text(Words.hoursTitle, in: app))
         XCTAssertFalse(app.staticTexts["No company has a bell yet."].exists)
         app.terminate()
@@ -690,7 +699,8 @@ final class SetupUITests: XCTestCase {
         let app = launch(["--setup-reset", "--finder", "three", "--time", time])
         goToStepTwo(app, suffix: "visitor")
         findThreeBells(app, suffix: "visitor")
-        addCompany(app, named: Sample.company, whereToFind: Sample.whereToFind, suffix: "visitor")
+        addCompany(app, named: Sample.company, whereToFind: Sample.whereToFind, phone: Sample.phone, suffix: "visitor")
+        XCTAssertTrue(app.staticTexts[Sample.phone].exists, "the added company should show its phone")
         choose("Bell A", from: app.buttons["Choose bell for \(Sample.company)"], in: app, "visitor")
         press(app.buttons["Continue"], in: app, leadsTo: .text(Words.hoursTitle, in: app))
         addMonday(app, suffix: "visitor")
@@ -751,7 +761,9 @@ final class SetupUITests: XCTestCase {
             choose("Bell A", from: app.buttons["Bell for this company"], in: app, "\(suffix): bell menu")
             addCompany(app, named: Sample.company, whereToFind: Sample.whereToFind, suffix: suffix)
             addCompany(app, named: Sample.companyTwo, suffix: suffix)
-            waitForText(app, Sample.company, suffix)
+            // The company rows can be outside the visible accessibility tree after adding
+            // the second company. Bring the first row into view before checking it.
+            reach(app.staticTexts[Sample.company], in: app, upFirst: true, "\(suffix): first company remains in the list")
             reach(app.staticTexts["Companies"], in: app, upFirst: true, suffix)
             attachScreenshot(app, named: "setup-companies-\(suffix)")
 

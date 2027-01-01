@@ -160,6 +160,18 @@ test('GET /settings 200 returns Harbour House and its six companies', () => {
   assert.ok(extra.etag);
 });
 
+test('GET /settings 200 sends a business phone for some companies and none for others', () => {
+  const s = createSystem();
+  s.handle('POST', '/', { action: 'companies', value: '300' }, origin);
+  const { companies } = s.settings;
+  assert.equal(companies[0].phone, '555 0100');
+  assert.equal('phone' in companies[1], false);
+  for (const company of companies.filter(c => 'phone' in c)) {
+    assert.match(company.phone, /^555 0[0-9]{3}$/);
+    assert.ok(company.phone.length <= 40);
+  }
+});
+
 test('GET /settings 200 sends most shown and common companies', () => {
   const { s, auth } = connected();
   const [, settings] = s.handle('GET', '/settings', {}, auth);
