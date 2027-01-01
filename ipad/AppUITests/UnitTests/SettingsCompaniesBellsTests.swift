@@ -100,7 +100,7 @@ struct BellsPageLogicTests {
         let choices = BellsPageLogic.ringChoices()
         #expect(choices.map(\.id) == ["3", "5", "10"])
         #expect(choices.map(\.title) == ["3 seconds", "5 seconds", "10 seconds"])
-        #expect(choices.allSatisfy(\.isEnabled))
+        #expect(choices.allSatisfy { $0.isEnabled })
         #expect(choices.allSatisfy { $0.secondLine == nil })
     }
 }
