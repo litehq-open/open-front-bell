@@ -2,7 +2,8 @@ import SwiftUI
 import FrontBellCore
 
 /// The words and choices of the Bells page, kept apart from the view so they can be
-/// tested without a screen.
+/// tested without a screen. Main-actor bound because the bell words come from `SetupFlow`.
+@MainActor
 enum BellsPageLogic {
     static let ringLengths = [3, 5, 10]
 

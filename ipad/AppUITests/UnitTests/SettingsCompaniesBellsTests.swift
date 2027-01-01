@@ -46,13 +46,13 @@ struct CompaniesPageLogicTests {
 }
 
 struct BellsPageLogicTests {
-    @Test func aCompanyWithoutABellIsKnown() {
+    @Test @MainActor func aCompanyWithoutABellIsKnown() {
         #expect(BellsPageLogic.hasNoBell(Company(id: "bridge-physio", name: "Bridge Physio", bellID: nil)))
         #expect(BellsPageLogic.hasNoBell(Company(id: "bridge-physio", name: "Bridge Physio", bellID: "  ")))
         #expect(!BellsPageLogic.hasNoBell(Company(id: "marlow-law", name: "Marlow Law", bellID: "bell-marlow-law")))
     }
 
-    @Test func theBellFieldNamesTheBellOrSaysWhatIsKnown() {
+    @Test @MainActor func theBellFieldNamesTheBellOrSaysWhatIsKnown() {
         let found = [SetupBell(id: "bell-a", name: "Bell A")]
         #expect(
             BellsPageLogic.bellLabel(company: Company(id: "a", name: "A", bellID: "bell-a"), foundBells: found)
@@ -72,7 +72,7 @@ struct BellsPageLogicTests {
         )
     }
 
-    @Test func bellChoicesStartWithNoBellAndGreyABellAnotherCompanyUses() {
+    @Test @MainActor func bellChoicesStartWithNoBellAndGreyABellAnotherCompanyUses() {
         let choices = BellsPageLogic.choices(noBellTitle: SetupFlow.noBellText, bells: [
             SetupBellChoice(id: "bell-a", name: "Bell A", usedByCompanyName: "Bridge Physio", isAvailable: false),
             SetupBellChoice(id: "bell-b", name: "Bell B", usedByCompanyName: nil, isAvailable: true),
@@ -88,7 +88,7 @@ struct BellsPageLogicTests {
         #expect(choices[2].secondLine == nil)
     }
 
-    @Test func aBellThatCannotBeTakenWithoutACompanyStillSaysWhy() {
+    @Test @MainActor func aBellThatCannotBeTakenWithoutACompanyStillSaysWhy() {
         let choices = BellsPageLogic.choices(noBellTitle: SetupFlow.noBellText, bells: [
             SetupBellChoice(id: "bell-a", name: "Bell A", usedByCompanyName: nil, isAvailable: false),
         ])
@@ -96,7 +96,7 @@ struct BellsPageLogicTests {
         #expect(choices[1].secondLine == "Used by another company")
     }
 
-    @Test func ringChoicesAreTheThreeLengthsInSeconds() {
+    @Test @MainActor func ringChoicesAreTheThreeLengthsInSeconds() {
         let choices = BellsPageLogic.ringChoices()
         #expect(choices.map(\.id) == ["3", "5", "10"])
         #expect(choices.map(\.title) == ["3 seconds", "5 seconds", "10 seconds"])
