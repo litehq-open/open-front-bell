@@ -16,6 +16,7 @@ struct AppLaunch: Sendable {
     var noAnimations = false
     var samples: AppConfiguration?
     var resetSetup = false
+    var seedOwnSettings = false
     var finderMode: SetupFinderMode?
     var setupCompanyCount: Int?
     var fixedTime: Date?
@@ -135,6 +136,17 @@ final class AppRuntime {
             try? keyStorage.delete(.doorPINAttempts)
             try? await pin.set("395827")
         }
+        if launch.resetSetup {
+            UserDefaults.standard.removeObject(forKey: SettingsMenuPreference.key)
+        }
+        if launch.seedOwnSettings {
+            try? await deviceLink.forget()
+            try? keyStorage.delete(.bellAccount)
+            try? keyStorage.delete(.doorPIN)
+            try? keyStorage.delete(.doorPINAttempts)
+            try? await pin.set("395827")
+            try? await store.save(Self.seededOwnSetup)
+        }
         if launch.resetSetup { try? await deviceLink.forget() }
 #endif
         if (try? await deviceLink.modeAtStart()) == .connected,
@@ -151,7 +163,7 @@ final class AppRuntime {
         }
         let flow = makeSetupFlow()
         #if DEBUG
-        if launch.resetSetup {
+        if launch.resetSetup && !launch.seedOwnSettings {
             await flow.reset()
         }
         if let count = launch.setupCompanyCount {
@@ -338,6 +350,15 @@ final class AppRuntime {
         }
         flow.onBellsFound = { [weak self] in self?.bellsWereFound() }
         settingsFlow = flow
+    }
+
+    /// The local network answer for the Overview page: the same pretend answer as the set-up
+    /// screens in debug builds, otherwise the real short check.
+    func settingsLocalNetworkDenied() async -> Bool {
+        #if DEBUG
+        if let mode = launch.finderMode { return mode == .denied }
+        #endif
+        return await LocalNetworkCheck.isDenied()
     }
 
     /// The bells of a connected door work and are reported at once, without a restart.
@@ -790,6 +811,19 @@ final class AppRuntime {
         case .denied:
             return []
         }
+    }
+
+    nonisolated private static var seededOwnSetup: OwnSetup {
+        var companies = Array(Samples.companies.prefix(4))
+        if !companies.isEmpty { companies[companies.count - 1].bellID = nil }
+        return OwnSetup(
+            buildingName: Samples.buildingName,
+            color: Samples.defaultColor,
+            timeZone: TimeZone.current.identifier,
+            companies: companies,
+            hours: Samples.hours,
+            ringSeconds: 5
+        )
     }
 
     nonisolated private static func seededSetup(companyCount: Int) -> OwnSetup {

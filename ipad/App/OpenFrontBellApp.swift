@@ -13,6 +13,7 @@ struct OpenFrontBellApp: App {
             noAnimations: options.noAnimations,
             samples: options.useSamples ? options.configuration : nil,
             resetSetup: options.setupReset,
+            seedOwnSettings: options.seedOwnSettings,
             finderMode: options.finderMode,
             setupCompanyCount: options.setupCompanyCount,
             fixedTime: options.startTime,

@@ -17,6 +17,9 @@ struct LaunchOptions: Sendable {
     var detailsSender = DetailsSenderMode.ok
     var detailsQueueFull = false
     var setupReset = false
+    /// Starts with Harbour House on its own, four companies (one without a bell), a PIN and
+    /// open hours, so Settings tests reach a known front door quickly.
+    var seedOwnSettings = false
     var finderMode: SetupFinderMode?
     var setupCompanyCount: Int?
     var pretendConnect = false
@@ -89,6 +92,8 @@ struct LaunchOptions: Sendable {
                 }
             case "--setup-reset":
                 options.setupReset = true
+            case "--seed-own-settings":
+                options.seedOwnSettings = true
             case "--finder":
                 if index + 1 < arguments.count,
                    let mode = SetupFinderMode(rawValue: arguments[index + 1]) {
