@@ -329,7 +329,9 @@ struct SettingsPagesFrame: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let wide = geometry.size.width > geometry.size.height
+            // The keyboard makes the page area shorter, so use the window's shape, not the
+            // reduced page area, to tell the upright form from the side-by-side one.
+            let wide = SwipeGuard.windowIsWide ?? (geometry.size.width > geometry.size.height)
             let uprightForm = !wide || dynamicTypeSize.isAccessibilitySize
             let showSideMenu = !uprightForm && !menuHidden
             let status = SettingsPageStatus(flow: flow, networkDenied: model.networkDenied)
@@ -739,6 +741,13 @@ enum SwipeGuard {
     }
 
     static var windowBounds: CGRect? { keyWindow?.bounds }
+
+    /// Whether the window itself is wider than tall. The keyboard shortens the page area
+    /// but does not turn an upright window on its side.
+    static var windowIsWide: Bool? {
+        guard let bounds = windowBounds else { return nil }
+        return bounds.width > bounds.height
+    }
 
     static func startsOnSwitch(at point: CGPoint) -> Bool {
         guard let window = keyWindow else { return false }
