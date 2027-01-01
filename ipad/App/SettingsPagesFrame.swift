@@ -194,6 +194,8 @@ struct SettingsPageContext {
     /// Before and Next.
     let showsEndNavigation: Bool
     let goTo: (SettingsPageID) -> Void
+    /// A drag across the page, used for swipe left and right between pages.
+    let swipe: (DragGesture.Value) -> Void
     let makeSelfCheck: () -> SelfCheckModel?
     let onConnect: () -> Void
     let onDisconnect: () -> Void
@@ -264,7 +266,13 @@ struct SettingsPageScaffold<Content: View>: View {
                 KeyboardNavigationBar(title: keyboardButton, action: keyboardAction)
             }
         }
-        .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { _ in context.flow.touch() })
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .onEnded { value in
+                    context.flow.touch()
+                    context.swipe(value)
+                }
+        )
     }
 }
 
@@ -338,6 +346,7 @@ struct SettingsPagesFrame: View {
                 pages: model,
                 showsEndNavigation: !showSideMenu,
                 goTo: { page in select(page) },
+                swipe: { value in handleSwipe(value) },
                 makeSelfCheck: makeSelfCheck,
                 onConnect: onConnect,
                 onDisconnect: onDisconnect,
@@ -358,7 +367,6 @@ struct SettingsPagesFrame: View {
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .simultaneousGesture(swipeGesture)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -573,11 +581,6 @@ struct SettingsPagesFrame: View {
     }
 
     // MARK: Swipe
-
-    private var swipeGesture: some Gesture {
-        DragGesture(minimumDistance: 24, coordinateSpace: .global)
-            .onEnded { value in handleSwipe(value) }
-    }
 
     private func handleSwipe(_ value: DragGesture.Value) {
         guard !model.isTyping else { return }
