@@ -513,7 +513,9 @@ final class SettingsCompaniesBellsUITests: XCTestCase {
         waitForText(own, Sample.visitorTitle, "the own front door")
         own.terminate()
 
-        let app = launch(["--connected-pretend", "--finder", "three"])
+        // Monday 10am: after Disconnect the own door is back, and its hours must be open
+        // whatever time of day the test runs.
+        let app = launch(["--connected-pretend", "--finder", "three", "--time", mondayOpenTime()])
         waitForText(app, Sample.visitorTitle, "connected visitor screen")
         holdLogo(in: app)
         enter(Sample.pin, into: app.secureTextFields["Enter your 6-number PIN"], in: app, scrolling: true, "door PIN")
