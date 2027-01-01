@@ -383,18 +383,11 @@ final class DetailsUITests: XCTestCase {
         for (suffix, orientation, landscape) in photoOrientations {
             let app = launch(Arguments.detailsClosed, orientation: orientation)
             openAfterHours(app, "phone keyboard \(suffix)")
-            let phone = app.textFields[Fields.phone]
-            press(
-                phone,
-                in: app,
-                scrolling: true,
-                leadsTo: .typing(in: phone, app),
-                "phone field \(suffix)"
-            )
-            typeAtCursor("0210000000", into: phone, in: app, "phone keyboard \(suffix)")
-
             let keyboard = app.keyboards.firstMatch
             let next = app.buttons["keyboardNext"]
+            let phone = app.textFields[Fields.phone]
+            press(next, in: app, leadsTo: .typing(in: phone, app), "Next after name \(suffix)")
+            typeAtCursor("0210000000", into: phone, in: app, "phone keyboard \(suffix)")
             waitFor(.keyboard(in: app), in: app, "phone keyboard \(suffix)")
             XCTAssertTrue(standsStill(next), "phone keyboard \(suffix): Next bar did not settle")
 
@@ -436,18 +429,11 @@ final class DetailsUITests: XCTestCase {
         for (suffix, orientation, landscape) in photoOrientations {
             let app = launch(Arguments.detailsClosed, orientation: orientation)
             openAfterHours(app, "phone-field-\(suffix)")
-            let phone = app.textFields[Fields.phone]
-            press(
-                phone,
-                in: app,
-                scrolling: true,
-                leadsTo: .typing(in: phone, app),
-                "phone field \(suffix)"
-            )
-            typeAtCursor("0210000000", into: phone, in: app, "phone-field-\(suffix)")
-
             let keyboard = app.keyboards.firstMatch
             let next = app.buttons["keyboardNext"]
+            let phone = app.textFields[Fields.phone]
+            press(next, in: app, leadsTo: .typing(in: phone, app), "Next after name \(suffix)")
+            typeAtCursor("0210000000", into: phone, in: app, "phone-field-\(suffix)")
             waitFor(.keyboard(in: app), in: app, "phone-field-\(suffix)")
             XCTAssertTrue(standsStill(next), "phone-field-\(suffix): Next bar did not settle")
             XCTAssertEqual(
