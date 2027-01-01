@@ -56,7 +56,8 @@ export function createServer(system = createSystem()) {
     // Only the real address counts: a caller must not dodge the limits with a header.
     headers['x-forwarded-for'] = req.socket.remoteAddress || '';
     delete headers['x-real-ip'];
-    const path = new URL(req.url, 'http://localhost').pathname;
+    const url = new URL(req.url, 'http://localhost');
+    const path = url.pathname;
     if (path === '/') {
       if (req.method === 'GET') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -79,7 +80,7 @@ export function createServer(system = createSystem()) {
       res.end(JSON.stringify({ code: 'not_found', message: 'Not found' }));
       return;
     }
-    const [status, out, extra = {}] = system.handle(req.method, path, body, headers);
+    const [status, out, extra = {}] = system.handle(req.method, url.pathname + url.search, body, headers);
     res.writeHead(status, { 'Content-Type': 'application/json', ...extra });
     res.end(status === 204 || status === 304 ? '' : JSON.stringify(out));
   });

@@ -50,7 +50,7 @@ const baseUrl = server => `http://127.0.0.1:${server.address().port}`;
 
 test('every guide path and method has a route', () => {
   const ops = readGuide();
-  assert.equal(ops.length, 8);
+  assert.equal(ops.length, 9);
   for (const op of ops) {
     const sample = op.path.replace(/\{[^}]+\}/g, 'sample');
     assert.ok(
@@ -374,6 +374,202 @@ test('PUT /details/{details_id} 422 for invalid details', () => {
     const [status, problem] = s.handle('PUT', '/details/d1', body, auth);
     assert.equal(status, 422, JSON.stringify(body).slice(0, 80));
     assert.equal(problem.code, 'invalid');
+  }
+});
+
+/* People */
+
+test('GET /people 401 without a live key', () => {
+  const { s, auth } = connected();
+  assert.equal(s.handle('GET', '/people?q=har', {}, {})[0], 401);
+  assert.equal(s.handle('GET', '/people', {}, { authorization: 'Bearer nope' })[0], 401);
+  s.handle('POST', '/', { action: 'off' }, origin);
+  assert.equal(s.handle('GET', '/people?q=har', {}, auth)[0], 401);
+});
+
+test('GET /people?q= with three letters returns matches, name and company only', () => {
+  const { s, auth } = connected();
+  const [status, body] = s.handle('GET', '/people?q=hart', {}, auth);
+  assert.equal(status, 200);
+  assert.deepEqual(body.people.map(p => p.name), [
+    'Kofi Hart', 'Lena Hartmann', 'Nina Hart', 'Oliver Hartley',
+  ]);
+  assert.deepEqual(body.people[0], {
+    id: 'person-6', name: 'Kofi Hart', company_id: 'company-6', company_name: 'Northlight Studio',
+  });
+  for (const person of body.people) {
+    assert.deepEqual(Object.keys(person).sort(), ['company_id', 'company_name', 'id', 'name']);
+  }
+  const [, caps] = s.handle('GET', '/people?q=HART', {}, auth);
+  assert.deepEqual(caps.people, body.people);
+
+  const [devStatus, dev] = s.handle('GET', '/people?q=dev', {}, auth);
+  assert.equal(devStatus, 200);
+  assert.deepEqual(dev.people, [{ id: 'person-7', name: 'Dev Sharma' }]);
+
+  const [, accented] = s.handle('GET', '/people?q=martin', {}, auth);
+  assert.deepEqual(accented.people.map(p => p.name), ['Rosa Martín']);
+
+  const [, partial] = s.handle('GET', '/people?q=more', {}, auth);
+  assert.deepEqual(partial.people.map(p => p.name), ['Luca Moretti']);
+});
+
+test('GET /people?q= returns at most 10 even when more match', () => {
+  const { s, auth } = connected();
+  const [status, body] = s.handle('GET', '/people?q=har', {}, auth);
+  assert.equal(status, 200);
+  assert.equal(body.people.length, 10);
+  for (let i = 1; i < body.people.length; i++) {
+    const order = body.people[i - 1].name.localeCompare(body.people[i].name, 'en', { sensitivity: 'base' });
+    assert.ok(order <= 0, `not in name order: ${body.people[i - 1].name} before ${body.people[i].name}`);
+  }
+  for (const person of body.people) {
+    assert.match(person.name.toLowerCase(), /har/);
+  }
+});
+
+test('GET /people?q= returns two people with the same name, each with their company', () => {
+  const { s, auth } = connected();
+  const [status, body] = s.handle('GET', '/people?q=sam', {}, auth);
+  assert.equal(status, 200);
+  assert.deepEqual(body.people, [
+    { id: 'person-1', name: 'Sam Rivers', company_id: 'company-1', company_name: 'Marlow Law' },
+    { id: 'person-2', name: 'Sam Rivers', company_id: 'company-2', company_name: 'Kauri Accounting' },
+  ]);
+});
+
+test('GET /people?q= with one or two letters is 422', () => {
+  const { s, auth } = connected();
+  for (const q of ['a', 'ha', '', '  h ', 'x'.repeat(81)]) {
+    const [status, problem] = s.handle('GET', `/people?q=${encodeURIComponent(q)}`, {}, auth);
+    assert.equal(status, 422, q);
+    assert.equal(problem.code, 'invalid');
+  }
+});
+
+test('GET /people without q in mode list returns the listed people in name order', () => {
+  const { s, auth } = connected();
+  assert.equal(s.handle('POST', '/', { action: 'people', value: 'list' }, origin)[0], 303);
+  const [status, body] = s.handle('GET', '/people', {}, auth);
+  assert.equal(status, 200);
+  assert.ok(body.people.length >= 12 && body.people.length <= 300);
+  for (let i = 1; i < body.people.length; i++) {
+    const order = body.people[i - 1].name.localeCompare(body.people[i].name, 'en', { sensitivity: 'base' });
+    assert.ok(order <= 0, 'people are not in name order');
+  }
+  for (const person of body.people) {
+    assert.ok(Object.keys(person).every(k =>
+      ['id', 'name', 'company_id', 'company_name'].includes(k)));
+  }
+  const [, searched] = s.handle('GET', '/people?q=hart', {}, auth);
+  assert.equal(searched.people.length, 4);
+});
+
+test('GET /people without q in mode search is 422', () => {
+  const { s, auth } = connected();
+  assert.equal(s.settings.people, 'search');
+  const [status, problem] = s.handle('GET', '/people', {}, auth);
+  assert.equal(status, 422);
+  assert.equal(problem.code, 'invalid');
+});
+
+test('GET /people answers 404 when people are off, with and without q', () => {
+  const { s, auth } = connected();
+  assert.equal(s.handle('POST', '/', { action: 'people', value: 'off' }, origin)[0], 303);
+  for (const path of ['/people', '/people?q=har']) {
+    const [status, problem] = s.handle('GET', path, {}, auth);
+    assert.equal(status, 404, path);
+    assert.match(problem.message, /does not offer people/i);
+  }
+});
+
+test('PUT /rings with person_id and a company is stored and shown on the page', () => {
+  const { s, auth } = connected();
+  const [status] = s.handle('PUT', '/rings/r-person', ringBody({
+    company_id: 'company-1', person_id: 'person-1',
+  }), auth);
+  assert.equal(status, 200);
+  assert.equal(s.rings.get('r-person').person_id, 'person-1');
+  const html = page(s);
+  assert.ok(html.includes('Sam Rivers'));
+  assert.ok(html.includes('Marlow Law'));
+});
+
+test('PUT /rings with only person_id is accepted', () => {
+  const { s, auth } = connected();
+  const [status, state] = s.handle('PUT', '/rings/r-only', {
+    person_id: 'person-7', rang_at: iso(1000), bell: 'rang',
+  }, auth);
+  assert.equal(status, 200);
+  assert.deepEqual(state, { state: 'waiting' });
+  assert.equal(s.rings.get('r-only').person_id, 'person-7');
+  assert.equal(s.rings.get('r-only').company_id, undefined);
+  assert.ok(page(s).includes('Dev Sharma'));
+});
+
+test('PUT /rings 404 for an unknown person', () => {
+  const { s, auth } = connected();
+  assert.equal(s.handle('PUT', '/rings/r1', ringBody({ person_id: 'nope' }), auth)[0], 404);
+  assert.equal(s.handle('PUT', '/rings/r2', {
+    person_id: 'nope', rang_at: iso(1000), bell: 'rang',
+  }, auth)[0], 404);
+});
+
+test('PUT /rings 422 when neither company nor person is given', () => {
+  const { s, auth } = connected();
+  const [status, problem] = s.handle('PUT', '/rings/r1', {
+    rang_at: iso(1000), bell: 'rang',
+  }, auth);
+  assert.equal(status, 422);
+  assert.equal(problem.code, 'invalid');
+});
+
+test('PUT /details with person_id is accepted and shown, unknown person 404', () => {
+  const { s, auth } = connected();
+  const [status] = s.handle('PUT', '/details/d-person', detailBody({
+    company_id: 'company-3', person_id: 'person-3',
+  }), auth);
+  assert.equal(status, 204);
+  assert.equal(s.details.get('d-person').person_id, 'person-3');
+  assert.ok(page(s).includes('Nina Hart'));
+  assert.equal(s.handle('PUT', '/details/d-bad', detailBody({ person_id: 'nope' }), auth)[0], 404);
+});
+
+test('GET /settings carries people and the page control changes it between the three modes', () => {
+  const { s, auth } = connected();
+  const [, settings, { etag: before }] = s.handle('GET', '/settings', {}, auth);
+  assert.equal(settings.people, 'search');
+  const html = page(s);
+  assert.ok(html.includes('People at the door'));
+  for (const mode of ['off', 'search', 'list']) {
+    assert.ok(html.includes(`<option value="${mode}"`), `missing people mode ${mode}`);
+  }
+  assert.ok(html.includes('<option value="search" selected>'));
+  assert.equal(s.handle('POST', '/', { action: 'people', value: 'list' }, origin)[0], 303);
+  assert.equal(s.settings.people, 'list');
+  assert.ok(page(s).includes('<option value="list" selected>'));
+  const [, , { etag: after }] = s.handle('GET', '/settings', {}, auth);
+  assert.notEqual(after, before);
+  assert.equal(s.handle('POST', '/', { action: 'people', value: 'off' }, origin)[0], 303);
+  assert.equal(s.settings.people, 'off');
+  assert.ok(page(s).includes('<option value="off" selected>'));
+  assert.equal(s.handle('POST', '/', { action: 'people', value: 'sometimes' }, origin)[0], 303);
+  assert.equal(s.settings.people, 'off');
+  assert.equal(s.handle('POST', '/', { action: 'people', value: 'search' }, origin)[0], 303);
+  assert.equal(s.settings.people, 'search');
+  assert.equal(s.handle('POST', '/', { action: 'people', value: 'list' }, {})[0], 403);
+});
+
+test('GET /people?q= works over HTTP with the query string', async () => {
+  const { s, auth } = connected();
+  const server = await listen(createServer(s));
+  try {
+    const res = await fetch(`${baseUrl(server)}/people?q=hart`, { headers: auth });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.people.length, 4);
+  } finally {
+    await close(server);
   }
 });
 

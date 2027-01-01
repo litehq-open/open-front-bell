@@ -12,6 +12,7 @@
 - **An answer** is read by asking about that ring every 2 seconds, for as long as `wait_seconds` says.
 - **A cancelled ring** is told with `DELETE /rings/{ring_id}`, when the visitor taps Cancel or Choose another company. The system answers `204` always, also for a ring it does not know or one that was already answered. Details already sent stay valid. When the screen goes back by itself the app sends nothing: the system ends a ring by itself after 10 minutes. An older system may answer `404` or `405`; the app takes that as received.
 - **Details** are sent once and may be sent again with the same id if the reply was lost. The system must treat a repeat as the same message. The app deletes its copy after a success reply.
+- **People at the door** are optional. When `people` in the settings is `search` or `list`, `GET /people` with `q` (three letters or more) answers at most 10 people whose name matches, in name order, ignoring capitals and accents, with name and company only. Without `q`, `GET /people` answers only when `people` is `list`: the people at the door, at most 300, in name order. Without `q` in mode `search`, or with one or two letters, the system answers `422`. `people: off`, and a system without this path, answer `404`; the iPad then searches companies only. A ring or details for a person carry `person_id`. A ring needs `company_id` unless `person_id` is present; details always need `company_id`.
 
 ## What is never sent
 
@@ -43,3 +44,5 @@ The pretend system's page at `/` (see `pretend-system/README.md`) is the plain r
 ## Versions
 
 The app sends `Front-Bell-Guide: 1`. New optional fields can appear within version 1. Anything that breaks an existing system becomes version 2.
+
+Version 1.0.0-draft.2 adds `GET /people`, the optional `person_id` in `Ring` and `Details`, and the optional `people` mode in `Settings`. Old systems keep working: a system without `/people`, or without `people` in its settings, means the iPad searches companies only.
