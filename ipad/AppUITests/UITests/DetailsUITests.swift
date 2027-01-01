@@ -384,6 +384,13 @@ final class DetailsUITests: XCTestCase {
             let app = launch(Arguments.detailsClosed, orientation: orientation)
             openAfterHours(app, "phone keyboard \(suffix)")
             let phone = app.textFields[Fields.phone]
+            press(
+                phone,
+                in: app,
+                scrolling: true,
+                leadsTo: .typing(in: phone, app),
+                "phone field \(suffix)"
+            )
             typeAtCursor("0210000000", into: phone, in: app, "phone keyboard \(suffix)")
 
             let keyboard = app.keyboards.firstMatch
@@ -428,6 +435,13 @@ final class DetailsUITests: XCTestCase {
             let app = launch(Arguments.detailsClosed, orientation: orientation)
             openAfterHours(app, "phone-field-\(suffix)")
             let phone = app.textFields[Fields.phone]
+            press(
+                phone,
+                in: app,
+                scrolling: true,
+                leadsTo: .typing(in: phone, app),
+                "phone field \(suffix)"
+            )
             typeAtCursor("0210000000", into: phone, in: app, "phone-field-\(suffix)")
 
             let keyboard = app.keyboards.firstMatch
