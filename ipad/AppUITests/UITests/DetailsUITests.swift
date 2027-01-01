@@ -402,9 +402,11 @@ final class DetailsUITests: XCTestCase {
             let keyboardFrame = keyboard.frame
             let nextFrame = next.frame
             XCTAssertEqual(windowFrame.width > windowFrame.height, landscape, "phone keyboard \(suffix): orientation")
+            // On iPad (A16) the full keyboard is 279 pt of a 1180 pt window (about 24%), so 25% is
+            // too high; the floating number pad is caught by the width check below and Next's place.
             XCTAssertGreaterThan(
                 keyboardFrame.height,
-                windowFrame.height * 0.25,
+                windowFrame.height * 0.2,
                 "phone keyboard \(suffix): expected a full keyboard, not a floating number pad"
             )
             XCTAssertGreaterThan(
@@ -455,7 +457,7 @@ final class DetailsUITests: XCTestCase {
             )
             XCTAssertGreaterThan(
                 keyboard.frame.height,
-                app.windows.firstMatch.frame.height * 0.25,
+                app.windows.firstMatch.frame.height * 0.2,
                 "phone-field-\(suffix): expected the full keyboard"
             )
             XCTAssertLessThanOrEqual(
