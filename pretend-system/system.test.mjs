@@ -50,7 +50,7 @@ const baseUrl = server => `http://127.0.0.1:${server.address().port}`;
 
 test('every guide path and method has a route', () => {
   const ops = readGuide();
-  assert.equal(ops.length, 7);
+  assert.equal(ops.length, 8);
   for (const op of ops) {
     const sample = op.path.replace(/\{[^}]+\}/g, 'sample');
     assert.ok(
@@ -293,6 +293,44 @@ test('GET /rings/{ring_id} 404 for an unknown ring', () => {
   const [status, problem] = s.handle('GET', '/rings/missing', {}, auth);
   assert.equal(status, 404);
   assert.equal(typeof problem.code, 'string');
+});
+
+test('DELETE /rings/{ring_id} 204 cancels a ring, repeats, unknown and answered rings too', () => {
+  const { s, auth } = connected();
+  s.handle('PUT', '/rings/ring-1', ringBody(), auth);
+  assert.equal(s.handle('DELETE', '/rings/ring-1', {}, auth)[0], 204);
+  assert.equal(s.handle('DELETE', '/rings/ring-1', {}, auth)[0], 204);
+  assert.equal(s.rings.get('ring-1').cancelled, true);
+  assert.equal(s.handle('DELETE', '/rings/never-seen', {}, auth)[0], 204);
+  assert.equal(s.rings.has('never-seen'), false);
+
+  s.handle('PUT', '/rings/ring-2', ringBody(), auth);
+  s.handle('POST', '/', { action: 'answer:ring-2:cannot_come' }, origin);
+  assert.equal(s.handle('DELETE', '/rings/ring-2', {}, auth)[0], 204);
+  assert.deepEqual(s.handle('GET', '/rings/ring-2', {}, auth)[1], { state: 'cannot_come' });
+});
+
+test('DELETE /rings/{ring_id} 401 without a live key', () => {
+  const { s, auth } = connected();
+  s.handle('PUT', '/rings/ring-1', ringBody(), auth);
+  assert.equal(s.handle('DELETE', '/rings/ring-1')[0], 401);
+  s.handle('POST', '/', { action: 'off' }, origin);
+  assert.equal(s.handle('DELETE', '/rings/ring-1', {}, auth)[0], 401);
+  assert.equal(s.rings.get('ring-1').cancelled, undefined);
+});
+
+test('DELETE /rings/{ring_id} 204 keeps the details and shows the ring as cancelled in the page', () => {
+  const { s, auth } = connected();
+  s.handle('PUT', '/rings/ring-1', ringBody(), auth);
+  s.handle('PUT', '/details/details-1', detailBody({ ring_id: 'ring-1' }), auth);
+  assert.match(page(s), /answer:ring-1:coming/);
+  s.handle('DELETE', '/rings/ring-1', {}, auth);
+  const html = page(s);
+  assert.match(html, /cancelled by the visitor/);
+  assert.doesNotMatch(html, /answer:ring-1:/);
+  assert.equal(s.details.size, 1);
+  s.handle('POST', '/', { action: 'answer:ring-1:coming' }, origin);
+  assert.equal(s.rings.get('ring-1').state, 'waiting');
 });
 
 /* Details */

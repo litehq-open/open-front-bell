@@ -21,6 +21,7 @@ struct FirstView: View {
     let showsFooter: Bool
     let onRing: (Company) -> Void
     var onOpenSettings: (() -> Void)? = nil
+    var onSearching: ((Bool) -> Void)? = nil
 
     @State private var mode: Mode = .first
     @State private var query = ""
@@ -82,6 +83,8 @@ struct FirstView: View {
                 searchFocused = false
             }
         }
+        .onChange(of: mode == .find || !query.isEmpty) { _, searching in onSearching?(searching) }
+        .onDisappear { onSearching?(false) }
     }
 
     /// The header and the content, in the same structure for First and Find so the

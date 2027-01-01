@@ -84,6 +84,14 @@ On its own, 3 steps: name, logo and color; companies and bells, with Test beside
 
 Settings open by holding the logo for 5 seconds, then the PIN. Five wrong PINs mean a one-minute wait. When connected, companies, hours and look come from the system, and the iPad shows them without editing.
 
+When connected, Settings starts with a **Connection** block: the system, the door, the last contact in plain words ("2 minutes ago"), whether the bells can be reached, how many details are waiting, and **Update now**. The bell account and **Find bells** work there too. Found bells are reported to the system at once and ring without restarting the app. The system decides which company has which bell.
+
+The iPad asks the system for settings every 5 minutes. New settings that arrive while a bell rings or somebody types wait until the first screen is back.
+
+Connected, but no settings yet: **Connected. Waiting for the settings.** with **Try again**. The iPad also asks by itself after 5, 15 and 60 seconds, then every 5 minutes.
+
+An iPad that connects without a PIN is asked for one right after connecting, because Settings cannot be opened without it.
+
 **Check everything** in Settings opens a screen with what the app knows about itself, in plain words: version and build, how many companies, which have no bell, PIN, bell account, waiting details, last contact, and for each bell whether it answered and how fast. The check never rings a bell. **Ring a test** beside a bell rings that bell as a visitor's ring does, and tells no connected system. While it rings the button is **Cancel**; Cancel and Back both stop the bell. The foot of Settings shows the version, for example "Version 1.0 (build 57)".
 
-In own mode, Settings has a **Connect it to a system** row. Cancel and an expired code return to the same Settings screen. Disconnect or a system switch-off returns to the own visitor screen at once when a complete own setup is saved; otherwise the app returns to the start screen.
+In own mode, Settings has a **Connect it to a system** row. The connect screen first says: "This iPad keeps its bell account and its bells, and the companies will come from the system." Cancel and an expired code return to the same Settings screen. Disconnect or a system switch-off returns to the own visitor screen at once when a complete own setup is saved; otherwise the app returns to the start screen.

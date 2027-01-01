@@ -6,10 +6,11 @@
 
 - **The app always makes the call**, over HTTPS. A connected system never needs a way into the building.
 - **Connecting** works like signing in on a TV. The app asks for a code and shows it, someone with permission enters that code in the connected system, and the app then collects a key for one door.
-- An iPad used on its own can connect from Settings.
-- **Settings** come from the connected system. The app keeps the last copy, so the first screen and the bells still work when the connection is down.
+- An iPad used on its own can connect from Settings. It keeps its bell account and its bells. The companies then come from the connected system.
+- **Settings** come from the connected system. The app asks for them every 5 minutes, before it sends `health` and any waiting details. It sends `If-None-Match`, so a system can answer `304` when nothing changed. The app keeps the last copy, so the first screen and the bells still work when the connection is down.
 - **A ring** goes to the bell directly. The app also tells the connected system, which decides who to alert.
 - **An answer** is read by asking about that ring every 2 seconds, for as long as `wait_seconds` says.
+- **A cancelled ring** is told with `DELETE /rings/{ring_id}`, when the visitor taps Cancel or Choose another company. The system answers `204` always, also for a ring it does not know or one that was already answered. Details already sent stay valid. When the screen goes back by itself the app sends nothing: the system ends a ring by itself after 10 minutes. An older system may answer `404` or `405`; the app takes that as received.
 - **Details** are sent once and may be sent again with the same id if the reply was lost. The system must treat a repeat as the same message. The app deletes its copy after a success reply.
 
 ## What is never sent
@@ -23,7 +24,7 @@ Someone in the company with permission uses this page on a phone. The connected 
 
 To approve an iPad, a signed-in person types the 6-number code shown on the iPad. A code lasts 10 minutes and works once. The system limits attempts. If the system sends `approve_url`, it must use HTTPS on the same host. The page never shows `claim_token` or a device key.
 
-A new ring shows the company, where the visitor is, when it rang, and what happened to the bell: `rang`, `failed` or `none`. The page offers “On my way” (`coming`) and “Can't come now” (`cannot_come`). The iPad asks `GET /rings/{ring_id}` every 2 seconds to read the answer. The page does not show a ring as answered until the system has stored the answer.
+A new ring shows the company, where the visitor is, when it rang, and what happened to the bell: `rang`, `failed` or `none`. The page offers “On my way” (`coming`) and “Can't come now” (`cannot_come`). The iPad asks `GET /rings/{ring_id}` every 2 seconds to read the answer. The page does not show a ring as answered until the system has stored the answer. When the visitor cancels, the page says so and no longer offers an answer.
 
 The page shows details left by visitors: their name and any phone, email or message they chose to leave. It shows the ring they came from, if any. Never put visitor details in logs (rule 4).
 

@@ -19,7 +19,7 @@ struct OpenFrontBellApp: App {
             heldTime: options.useSamples ? nil : options.heldTime(),
             connectTransport: options.pretendConnect ? PretendConnectTransport(approvalPage: options.pretendApprovalPage) : nil,
             seedConnected: options.pretendConnectedRuntime,
-            connectedTransport: options.pretendConnectedRuntime ? PretendConnectedTransport() : nil
+            connectedTransport: options.pretendConnectedRuntime ? PretendConnectedTransport(givesSettings: !options.pretendNoSettings) : nil
         )
         if options.noAnimations {
             UIView.setAnimationsEnabled(false)

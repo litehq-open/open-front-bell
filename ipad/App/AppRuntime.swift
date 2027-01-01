@@ -37,6 +37,8 @@ final class AppRuntime {
         case loading
         case setup
         case connecting
+        case choosingPIN
+        case waitingForSettings
         case visitor
     }
 
@@ -44,6 +46,9 @@ final class AppRuntime {
     private(set) var setupFlow: SetupFlow?
     private(set) var visitorModel: AppModel?
     private(set) var settingsFlow: SettingsFlow?
+    /// The running connection, for the Connection block in Settings.
+    private(set) var connection: DoorConnection?
+    private(set) var firstSettingsWait: FirstSettingsWait?
 
     @ObservationIgnored let store: OwnSetupStore
     @ObservationIgnored private let ringLengthStore: RingLengthStore
@@ -52,6 +57,16 @@ final class AppRuntime {
     @ObservationIgnored private let launch: AppLaunch
     var noAnimations: Bool { launch.noAnimations }
     private var clock: any TimeSource { launch.heldTime ?? SystemTime() }
+    /// The time source for the visitor screens and the first-settings wait: a
+    /// clock an interface test holds, the DEBUG fixed start time, or the real time.
+    private var visitorTime: any TimeSource {
+        #if DEBUG
+        if launch.heldTime == nil, let fixedTime = launch.fixedTime {
+            return ScaledTime(start: fixedTime, scale: 1)
+        }
+        #endif
+        return clock
+    }
     @ObservationIgnored private var started = false
     @ObservationIgnored private(set) var ringer: TapoRinger?
     @ObservationIgnored private var prepareTask: Task<Void, Never>?
@@ -60,12 +75,18 @@ final class AppRuntime {
     @ObservationIgnored private var connectedSettings: SettingsStore?
     @ObservationIgnored private var connectedOutbox: DetailsOutbox?
     @ObservationIgnored private var connectedDetails: DetailsSendingService?
-    @ObservationIgnored private var healthScheduler: HealthScheduler?
+    @ObservationIgnored private var settingsGate: SettingsGate?
+    @ObservationIgnored private var firstSettingsTask: Task<Void, Never>?
+    @ObservationIgnored private var approvedWithoutPIN: (record: DeviceLinkRecord, ringSeconds: Int, flow: SetupFlow)?
+    @ObservationIgnored private let bellNames: BellNames
+    /// Where this door keeps its files.
+    private var directory: URL { store.fileURL.deletingLastPathComponent() }
     @ObservationIgnored private var healthTask: Task<Void, Never>?
     @ObservationIgnored private var connectTask: Task<Void, Never>?
     @ObservationIgnored private var connectReturnsToSettings = false
     @ObservationIgnored private var connectionObserver: NSObjectProtocol?
     @ObservationIgnored private let connectionLifecycle = ConnectionLifecycle()
+    @ObservationIgnored private let connectionOwner = ConnectionOwner()
     @ObservationIgnored private var systemContact = SystemContact()
     @ObservationIgnored private var selfCheckTask: Task<Void, Never>?
     @ObservationIgnored private(set) lazy var selfCheck: SelfCheck = makeSelfCheck()
@@ -89,6 +110,7 @@ final class AppRuntime {
 #endif
         self.launch = launch
         self.store = store
+        self.bellNames = BellNames(directory: store.fileURL.deletingLastPathComponent())
         self.ringLengthStore = ringLengthStore ?? RingLengthStore(directory: store.fileURL.deletingLastPathComponent())
         self.keyStorage = storage
         self.pin = pin ?? DoorPIN(keyStorage: storage, time: launch.heldTime ?? SystemTime())
@@ -105,7 +127,8 @@ final class AppRuntime {
         defer { startSelfCheck() }
 #if DEBUG
         if launch.seedConnected {
-            await SettingsStore().forget()
+            await SettingsStore(directory: directory).forget()
+            if launch.finderMode != nil { try? keyStorage.delete(.bellAccount) }
             let record = DeviceLinkRecord(address: "system.example", doorName: "Harbour House", key: String(repeating: "k", count: 32))
             if let data = try? JSONEncoder().encode(record) { try? keyStorage.save(data, for: .deviceLink) }
             try? keyStorage.delete(.doorPIN)
@@ -116,7 +139,14 @@ final class AppRuntime {
 #endif
         if (try? await deviceLink.modeAtStart()) == .connected,
            let record = try? await deviceLink.stored() {
-            await enterConnected(record)
+            if (try? await pin.isSet()) == true {
+                await enterConnected(record)
+            } else {
+                // The record stays until a PIN is chosen: without one Settings can
+                // never open and Disconnect cannot be reached.
+                let ringSeconds = await ringLengthStore.seconds(migrating: (await store.setup)?.ringSeconds)
+                await enterConnectedOrShowPIN(record, ringSeconds: ringSeconds)
+            }
             return
         }
         let flow = makeSetupFlow()
@@ -150,10 +180,19 @@ final class AppRuntime {
     }
 
     func sceneBecameActive() {
+        if stage == .waitingForSettings {
+            Task { [firstSettingsWait] in await firstSettingsWait?.tryAgain() }
+        }
         guard stage == .visitor else { return }
         visitorModel?.refresh()
         prepareBells()
-        Task { await refreshConnectedState() }
+        Task { [connection] in await connection?.updateNow() }
+    }
+
+    /// Said before someone connects an iPad that already has its bells.
+    var connectNote: String? {
+        let hasAccount = (try? TapoAccount.load(from: keyStorage)) != nil
+        return connectReturnsToSettings || hasAccount ? ConnectionWords.keepsBells : nil
     }
 
     func openConnect(fromSettings: Bool = false) {
@@ -202,7 +241,8 @@ final class AppRuntime {
                     settingsFlow?.close()
                     settingsFlow = nil
                     connectReturnsToSettings = false
-                    await enterConnected(record, ringSeconds: ringSeconds)
+                    // Without a PIN nobody could open Settings to give the bell account.
+                    await enterConnectedOrShowPIN(record, ringSeconds: ringSeconds)
                 case .expired:
                     connectMessage = "That code ran out. Try again."
                     isConnecting = false
@@ -224,6 +264,31 @@ final class AppRuntime {
         }
     }
 
+    /// Opens the door when the iPad already has a PIN, and otherwise asks for one
+    /// while keeping the approved record.
+    private func enterConnectedOrShowPIN(_ record: DeviceLinkRecord, ringSeconds: Int) async {
+        let pinFlow = makeSetupFlow()
+        await pinFlow.open()
+        if pinFlow.hasPIN {
+            await enterConnected(record, ringSeconds: ringSeconds)
+        } else {
+            approvedWithoutPIN = (record, ringSeconds, pinFlow)
+            stage = .choosingPIN
+        }
+    }
+
+    /// Sets the first PIN of an iPad that was connected before it had one, then
+    /// opens the door. Returns what is wrong with the PIN, if anything.
+    func choosePIN(_ first: String, confirmation: String) async -> String? {
+        guard let approved = approvedWithoutPIN else { return nil }
+        let problem = await approved.flow.setPIN(first, confirmation: confirmation)
+        guard approved.flow.hasPIN else { return problem }
+        guard approvedWithoutPIN != nil else { return nil }
+        approvedWithoutPIN = nil
+        await enterConnected(approved.record, ringSeconds: approved.ringSeconds)
+        return nil
+    }
+
     func openSettings() async {
         let generation = connectionLifecycle.connectionGeneration
         let refreshSequence = connectionLifecycle.settingsRefreshSequence
@@ -243,6 +308,7 @@ final class AppRuntime {
         }
         guard let setup else { return }
         let storage = keyStorage
+        let names = bellNames
         let findBells: @Sendable (TapoAccount) async throws -> [SetupBell]
         let testBell: @Sendable (String) async -> BellOutcome
         #if DEBUG
@@ -250,11 +316,11 @@ final class AppRuntime {
             findBells = { _ in try Self.pretendFind(finderMode) }
             testBell = { _ in .rang }
         } else {
-            findBells = { account in try await Self.realFind(account: account, keyStorage: storage) }
+            findBells = { account in try await Self.realFind(account: account, keyStorage: storage, names: names) }
             testBell = { id in await Self.realTest(bellID: id, keyStorage: storage) }
         }
         #else
-        findBells = { account in try await Self.realFind(account: account, keyStorage: storage) }
+        findBells = { account in try await Self.realFind(account: account, keyStorage: storage, names: names) }
         testBell = { id in await Self.realTest(bellID: id, keyStorage: storage) }
         #endif
         let flow = SettingsFlow(
@@ -270,7 +336,15 @@ final class AppRuntime {
             flow.close()
             return
         }
+        flow.onBellsFound = { [weak self] in self?.bellsWereFound() }
         settingsFlow = flow
+    }
+
+    /// The bells of a connected door work and are reported at once, without a restart.
+    private func bellsWereFound() {
+        guard let connection, let flow = settingsFlow else { return }
+        ringer = makeRinger(for: flow.setup)
+        Task { await connection.updateNow() }
     }
 
     func closeSettings() async {
@@ -299,8 +373,7 @@ final class AppRuntime {
         guard case let .setup(generation)? = connectionLifecycle.finishLeavingSystem(startedAt: leavingGeneration) else { return }
         settingsFlow?.close()
         settingsFlow = nil
-        healthTask?.cancel(); healthTask = nil
-        connectedClient = nil; connectedSettings = nil; connectedOutbox = nil; connectedDetails = nil; healthScheduler = nil
+        forgetConnection()
         visitorModel?.session?.reset(); visitorModel = nil
         let flow = makeSetupFlow()
         await flow.open()
@@ -310,6 +383,7 @@ final class AppRuntime {
 
     private func makeSetupFlow() -> SetupFlow {
         let keyStorage = keyStorage
+        let names = bellNames
         let finderMode = launch.finderMode
         let findBells: @Sendable (TapoAccount) async throws -> [SetupBell]
         let testBell: @Sendable (String) async -> BellOutcome
@@ -320,12 +394,12 @@ final class AppRuntime {
             testBell = { _ in .rang }
             localNetworkDenied = { finderMode == .denied }
         } else {
-            findBells = { account in try await Self.realFind(account: account, keyStorage: keyStorage) }
+            findBells = { account in try await Self.realFind(account: account, keyStorage: keyStorage, names: names) }
             testBell = { bellID in await Self.realTest(bellID: bellID, keyStorage: keyStorage) }
             localNetworkDenied = { await LocalNetworkCheck.isDenied() }
         }
         #else
-        findBells = { account in try await Self.realFind(account: account, keyStorage: keyStorage) }
+        findBells = { account in try await Self.realFind(account: account, keyStorage: keyStorage, names: names) }
         testBell = { bellID in await Self.realTest(bellID: bellID, keyStorage: keyStorage) }
         localNetworkDenied = { await LocalNetworkCheck.isDenied() }
         #endif
@@ -341,34 +415,11 @@ final class AppRuntime {
 
     private func enterVisitor(with setup: OwnSetup, remoteSettings: DoorSettings? = nil) {
         let settings = remoteSettings ?? setup.doorSettings()
-        let bell: any BellRinging
-        #if DEBUG
-        let usesPretendFinder = launch.finderMode != nil
-        #else
-        let usesPretendFinder = false
-        #endif
-        if !usesPretendFinder, let account = try? TapoAccount.load(from: keyStorage) {
-            let finder = BellFinder(account: account, keyStorage: keyStorage)
-            let ringer = TapoRinger(account: account, finder: finder, settings: TapoRinger.RingSettings(ownSetup: setup))
-            self.ringer = ringer
-            bell = ringer
-        } else {
-            ringer = nil
-            bell = UnavailableBellRinger()
-        }
-        let time: any TimeSource
-        #if DEBUG
-        if launch.heldTime == nil, let fixedTime = launch.fixedTime {
-            time = ScaledTime(start: fixedTime, scale: 1)
-        } else {
-            time = clock
-        }
-        #else
-        time = clock
-        #endif
+        ringer = makeRinger(for: setup)
+        let time = visitorTime
         let configuration = AppConfiguration(
             settings: settings,
-            bell: bell,
+            bell: ringer ?? UnavailableBellRinger(),
             system: connectedClient,
             details: connectedDetails,
             time: time,
@@ -377,12 +428,22 @@ final class AppRuntime {
         showVisitor(model: AppModel(configuration: configuration), prepareBells: ringer != nil)
     }
 
+    /// Nil when no bell account is saved.
+    private func makeRinger(for setup: OwnSetup) -> TapoRinger? {
+        #if DEBUG
+        if launch.finderMode != nil { return nil }
+        #endif
+        guard let account = try? TapoAccount.load(from: keyStorage) else { return nil }
+        let finder = BellFinder(account: account, keyStorage: keyStorage)
+        return TapoRinger(account: account, finder: finder, settings: TapoRinger.RingSettings(ownSetup: setup))
+    }
+
     private func enterConnected(_ record: DeviceLinkRecord, ringSeconds preferredRingSeconds: Int? = nil) async {
         let generation = connectionLifecycle.beginConnection()
-        let settingsStore = SettingsStore()
+        let settingsStore = SettingsStore(directory: directory)
         let retryTime = StopRetryTime(base: SystemTime())
-        let outbox = DetailsOutbox(keyStorage: keyStorage, time: retryTime)
-        let cleanup = ConnectionCleanup(keyStorage: keyStorage, settings: settingsStore, outbox: outbox)
+        let outbox = DetailsOutbox(keyStorage: keyStorage, directory: directory, time: retryTime)
+        let cleanup = ConnectionCleanup(keyStorage: keyStorage, settings: settingsStore, outbox: outbox, owner: connectionOwner)
         let client: SystemClient
         let contact = SystemContact()
         do {
@@ -390,6 +451,7 @@ final class AppRuntime {
                 await cleanup.switchedOff()
             })
         } catch {
+            connectionOwner.release(settingsStore)
             guard connectionLifecycle.isCurrentConnection(generation) else { return }
             await showSetupStart(ifConnectionIs: generation)
             return
@@ -398,106 +460,162 @@ final class AppRuntime {
         connectedClient = client
         connectedSettings = settingsStore
         connectedOutbox = outbox
-        healthScheduler = HealthScheduler(
+        startConnection(record, client: client, settings: settingsStore, outbox: outbox)
+        let owner = connectionOwner
+        let store = settingsStore
+        let details = DetailsSendingService(
+            client: client, keyStorage: keyStorage, directory: directory, time: SystemTime(), outbox: outbox, retryTime: retryTime,
+            isCurrentConnection: { owner.isCurrent(store) }
+        )
+        connectedDetails = details
+        if connectionObserver == nil {
+            connectionObserver = NotificationCenter.default.addObserver(forName: .frontBellNeedsSetup, object: nil, queue: .main) { [weak self] note in
+                let ended = (note.object as? SettingsStore).map(ObjectIdentifier.init)
+                Task { @MainActor in await self?.returnToSetupAfterSwitchOff(ended) }
+            }
+        }
+        if await openConnectedDoor(ifConnectionIs: generation, ringSeconds: preferredRingSeconds) { return }
+        if await askForFirstSettings(ifConnectionIs: generation, ringSeconds: preferredRingSeconds) { return }
+        guard connectionLifecycle.isCurrentConnection(generation) else { return }
+        waitForFirstSettings(generation: generation, ringSeconds: preferredRingSeconds)
+    }
+
+    private func startConnection(
+        _ record: DeviceLinkRecord, client: SystemClient, settings: SettingsStore, outbox: DetailsOutbox
+    ) {
+        let connection = DoorConnection(
+            address: record.address,
+            doorName: record.doorName,
             client: client,
+            settings: settings,
             outbox: outbox,
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1",
-            bells: { [weak self] in
+            lookAtBells: { [weak self] in
                 guard let self else { return [] }
                 return await self.connectedBellHealth()
             }
         )
-        let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
-        let details = DetailsSendingService(client: client, keyStorage: keyStorage, directory: directory.appendingPathComponent("FrontBell", isDirectory: true), time: SystemTime(), outbox: outbox, retryTime: retryTime)
-        connectedDetails = details
-        if connectionObserver == nil {
-            connectionObserver = NotificationCenter.default.addObserver(forName: .frontBellNeedsSetup, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in await self?.returnToSetupAfterSwitchOff() }
-            }
+        settingsGate = SettingsGate(
+            isInUse: { [weak self] in
+                guard let self else { return false }
+                return self.settingsFlow != nil || self.visitorModel?.isInUse == true
+            },
+            apply: { [weak self] settings in self?.applyConnected(settings) }
+        )
+        connection.onSettings = { [weak self, weak connection] settings in
+            guard let self, let connection, connection === self.connection else { return }
+            self.settingsFlow?.showFromSystem(settings)
+            self.settingsGate?.arrived(settings)
         }
-        let cached = await settingsStore.settings
-        guard connectionLifecycle.isCurrentConnection(generation) else { return }
-        let remote: DoorSettings?
-        if let cached {
-            remote = cached
-        } else {
-            _ = try? await settingsStore.refresh(using: client)
-            guard connectionLifecycle.isCurrentConnection(generation) else { return }
-            remote = await settingsStore.settings
-        }
-        guard let remote else { await showSetupStart(ifConnectionIs: generation); return }
-        let storedRingSeconds = await ringLengthStore.seconds(migrating: (await store.setup)?.ringSeconds)
-        let ringSeconds = preferredRingSeconds ?? storedRingSeconds
-        let localSetup = OwnSetup.connected(from: remote, ringSeconds: ringSeconds)
-        let time = clock
-        let bell: any BellRinging
-        if let account = try? TapoAccount.load(from: keyStorage) {
-            let finder = BellFinder(account: account, keyStorage: keyStorage)
-            let ringer = TapoRinger(account: account, finder: finder, settings: TapoRinger.RingSettings(ownSetup: localSetup))
-            self.ringer = ringer
-            bell = ringer
-        } else { bell = UnavailableBellRinger() }
-        let config = AppConfiguration(settings: remote, bell: bell, system: client, details: details, time: time, waitSeconds: remote.waitSeconds ?? 45)
-        showVisitor(model: AppModel(configuration: config), prepareBells: ringer != nil)
-        startHealthLoop()
-        if cached != nil {
-            Task { [weak self] in await self?.refreshConnectedState() }
-        }
+        self.connection = connection
     }
 
-    private func refreshConnectedState() async {
-        guard let client = connectedClient, let settingsStore = connectedSettings else { return }
-        let refresh = connectionLifecycle.beginSettingsRefresh()
-        let generation = refresh.generation
-        let sequence = refresh.sequence
-        let scheduler = healthScheduler
+    /// Opens the door with the saved settings. False when there are none.
+    private func openConnectedDoor(ifConnectionIs generation: Int, ringSeconds preferred: Int?) async -> Bool {
+        guard let remote = await connectedSettings?.settings else { return false }
+        let stored = await ringLengthStore.seconds(migrating: (await store.setup)?.ringSeconds)
+        guard connectionLifecycle.isCurrentConnection(generation) else { return false }
+        endFirstSettingsWait()
+        enterVisitor(with: OwnSetup.connected(from: remote, ringSeconds: preferred ?? stored), remoteSettings: remote)
+        startConnectionLoop()
+        return true
+    }
+
+    private func askForFirstSettings(ifConnectionIs generation: Int, ringSeconds: Int?) async -> Bool {
+        guard connectionLifecycle.isCurrentConnection(generation),
+              let client = connectedClient, let settingsStore = connectedSettings else { return false }
         _ = try? await settingsStore.refresh(using: client)
-        guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: sequence),
-              settingsStore === connectedSettings else { return }
-        if let settings = await settingsStore.settings,
-           connectionLifecycle.isCurrent(generation: generation, refreshSequence: sequence),
-           visitorModel?.session?.state == .idle {
-            // The visitor model receives a new snapshot when settings refresh; current session is left intact while ringing.
-            if visitorModel?.settings != settings {
-                let bell = (visitorModel == nil ? nil : ringer) as (any BellRinging)? ?? UnavailableBellRinger()
-                showVisitor(model: AppModel(configuration: AppConfiguration(settings: settings, bell: bell, system: client, details: connectedDetails, time: clock, waitSeconds: settings.waitSeconds ?? 45)), prepareBells: false)
-            }
-        }
-        guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: sequence),
-              scheduler === healthScheduler else { return }
-        await scheduler?.tick()
+        guard connectionLifecycle.isCurrentConnection(generation) else { return false }
+        return await openConnectedDoor(ifConnectionIs: generation, ringSeconds: ringSeconds)
+    }
+
+    private func waitForFirstSettings(generation: Int, ringSeconds: Int?) {
+        let wait = FirstSettingsWait(time: visitorTime, ask: { [weak self] in
+            guard let self else { return false }
+            return await self.askForFirstSettings(ifConnectionIs: generation, ringSeconds: ringSeconds)
+        })
+        endFirstSettingsWait()
+        visitorModel?.session?.reset()
+        visitorModel = nil
+        firstSettingsWait = wait
+        stage = .waitingForSettings
+        firstSettingsTask = Task { await wait.run() }
+    }
+
+    private func endFirstSettingsWait() {
+        firstSettingsTask?.cancel()
+        firstSettingsTask = nil
+        firstSettingsWait = nil
+    }
+
+    /// Shows newer settings. The gate calls this only while the first screen is free.
+    private func applyConnected(_ settings: DoorSettings) {
+        guard stage == .visitor, let client = connectedClient, visitorModel?.settings != settings else { return }
+        let configuration = AppConfiguration(
+            settings: settings, bell: ringer ?? UnavailableBellRinger(), system: client,
+            details: connectedDetails, time: visitorTime,
+            waitSeconds: settings.waitSeconds ?? OwnSetup.defaultWaitSeconds
+        )
+        showVisitor(model: AppModel(configuration: configuration), prepareBells: false)
     }
 
     private func connectedBellHealth() async -> [BellHealth] {
-        var bells: [BellHealth] = []
-        if let account = try? TapoAccount.load(from: keyStorage) {
-            let finder = BellFinder(account: account, keyStorage: keyStorage)
-            for saved in (try? await finder.savedBells()) ?? [] {
-                let id = saved.id
-                let health = await HealthScheduler.bellHealth(bellID: id) { [ringer] in
-                    guard let ringer else { throw TapoBellError.notReachable }
-                    try await ringer.prepare(bellID: id)
-                }
-                bells.append(health)
+        guard let account = try? TapoAccount.load(from: keyStorage) else { return [] }
+        #if DEBUG
+        if let mode = launch.finderMode {
+            let bells = (try? Self.pretendFind(mode)) ?? []
+            return bells.map { BellHealth(bellID: $0.id, name: $0.name, reachable: true) }
+        }
+        #endif
+        let finder = BellFinder(account: account, keyStorage: keyStorage)
+        let bellIDs = ((try? await finder.savedBells()) ?? []).map(\.id)
+        let ringer = ringer
+        // Asking a name signs in to the bell, so never while a visitor is ringing.
+        let mayAskNames = visitorModel?.isInUse != true
+        return await HealthScheduler.report(
+            bellIDs: bellIDs,
+            names: bellNames,
+            askName: { id in
+                guard mayAskNames,
+                      let address = try? await finder.savedAddress(for: id),
+                      let bell = try? await TapoBell.load(address: address, account: account) else { return nil }
+                let info = await bell.info
+                return info.id == id ? info.name : nil
+            },
+            prepare: { id in
+                guard let ringer else { throw TapoBellError.notReachable }
+                try await ringer.prepare(bellID: id)
             }
-        }
-        return bells
+        )
     }
 
-    private func startHealthLoop() {
+    /// Settings, health and waiting details, now and every five minutes.
+    private func startConnectionLoop() {
         healthTask?.cancel()
-        healthTask = Task { [weak self] in
-            guard let self, let scheduler = self.healthScheduler else { return }
-            await scheduler.run()
-        }
+        healthTask = Task { [connection] in await connection?.run() }
     }
 
-    private func returnToSetupAfterSwitchOff() async {
+    private func forgetConnection() {
+        healthTask?.cancel()
+        healthTask = nil
+        endFirstSettingsWait()
+        connection = nil
+        settingsGate = nil
+        connectedClient = nil
+        if let current = connectedSettings { connectionOwner.release(current) }
+        connectedSettings = nil
+        connectedOutbox = nil
+        connectedDetails = nil
+    }
+
+    private func returnToSetupAfterSwitchOff(_ ended: ObjectIdentifier?) async {
+        // Two messages can both hear that the key is off. Leaving once is enough, and
+        // an old connection never ends a newer one.
+        guard let current = connectedSettings, ObjectIdentifier(current) == ended else { return }
         let generation = connectionLifecycle.beginConnection()
-        healthTask?.cancel(); healthTask = nil
+        forgetConnection()
         settingsFlow?.close()
         settingsFlow = nil
-        connectedClient = nil; connectedSettings = nil; connectedOutbox = nil; connectedDetails = nil; healthScheduler = nil
         visitorModel?.session?.reset(); visitorModel = nil
         let flow = makeSetupFlow()
         await flow.open()
@@ -629,7 +747,7 @@ final class AppRuntime {
 
     // MARK: Bell services
 
-    private static func realFind(account: TapoAccount, keyStorage: any KeyStorage) async throws -> [SetupBell] {
+    private static func realFind(account: TapoAccount, keyStorage: any KeyStorage, names: BellNames) async throws -> [SetupBell] {
         let finder = BellFinder(account: account, keyStorage: keyStorage)
         let bells = try await finder.discover()
         var found: [SetupBell] = []
@@ -637,6 +755,7 @@ final class AppRuntime {
         for bell in bells {
             found.append(SetupBell(id: await bell.id, name: await bell.name))
         }
+        await names.remember(found)
         return found
     }
 

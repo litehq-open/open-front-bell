@@ -80,6 +80,7 @@ struct ConnectSystemView: View {
     let code: String?
     let approveURL: URL?
     let message: String?
+    let note: String?
     let connecting: Bool
     let onConnect: (String) -> Void
     let onCancel: () -> Void
@@ -90,6 +91,7 @@ struct ConnectSystemView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Look.sectionSpacing) {
                 Text("Connect it to a system").lookFont(.title).foregroundStyle(Look.text)
+                if let note { Text(note).lookFont(.body).foregroundStyle(Look.text) }
                 TextField("System address", text: $address)
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)

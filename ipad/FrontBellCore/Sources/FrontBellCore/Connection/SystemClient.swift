@@ -159,6 +159,9 @@ public actor SystemClient: ConnectedSystem {
     private var key: String?
     private var etag: String?
     private var authGeneration = 0
+    private let time: any TimeSource
+    /// When the system last answered with success.
+    public private(set) var lastContact: Date?
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
@@ -166,8 +169,10 @@ public actor SystemClient: ConnectedSystem {
         address: String,
         key: String? = nil,
         transport: any HTTPTransport = URLSessionTransport(),
+        time: any TimeSource = SystemTime(),
         onSwitchedOff: (@Sendable () async -> Void)? = nil
     ) throws {
+        self.time = time
         root = try Self.rootURL(from: address)
         self.key = key
         self.transport = transport
@@ -228,7 +233,7 @@ public actor SystemClient: ConnectedSystem {
 
     private func call(
         _ path: String, method: String, body: (any Encodable)? = nil, auth: Bool = true,
-        extra: [String: String] = [:]
+        extra: [String: String] = [:], alsoReceived: Set<Int> = []
     ) async throws -> HTTPReply {
         guard let url = URL(string: root.absoluteString + "/" + path),
               url.scheme?.lowercased() == "https",
@@ -255,6 +260,10 @@ public actor SystemClient: ConnectedSystem {
         }
         if authGeneration != callGeneration { throw SystemError.switchedOff }
         guard reply.body.count <= Self.maxReplyBytes else { throw SystemError.unavailable }
+        if alsoReceived.contains(reply.status) {
+            lastContact = time.now()
+            return reply
+        }
         switch reply.status {
         case 401:
             key = nil
@@ -269,6 +278,7 @@ public actor SystemClient: ConnectedSystem {
         case 429:
             throw SystemError.tooMany(Self.retryAfter(reply))
         case 200...299, 304:
+            lastContact = time.now()
             return reply
         default:
             throw SystemError.unavailable
@@ -312,6 +322,13 @@ public actor SystemClient: ConnectedSystem {
     public func answer(ringID: UUID) async throws -> RingAnswer {
         let reply = try await call("rings/\(ringID.uuidString)", method: "GET")
         return try ringAnswer(from: reply)
+    }
+
+    /// A system from before this message answers 404 or 405. That counts as received.
+    public func cancel(ringID: UUID) async throws {
+        // A cancel can come late. Without a key it has nobody to go to.
+        if key == nil, authGeneration > 0 { throw SystemError.switchedOff }
+        _ = try await call("rings/\(ringID.uuidString)", method: "DELETE", alsoReceived: [404, 405])
     }
 
     public func settings() async throws -> DoorSettings? {

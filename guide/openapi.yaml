@@ -76,6 +76,12 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/RingState" } } }
         "401": { $ref: "#/components/responses/SwitchedOff" }
         "404": { description: Unknown ring }
+    delete:
+      operationId: cancelRing
+      summary: The visitor cancelled or chose another company. Safe to repeat.
+      responses:
+        "204": { description: "Received. Also for a ring the system does not know, or one that was already answered." }
+        "401": { $ref: "#/components/responses/SwitchedOff" }
   /details/{details_id}:
     parameters:
       - { name: details_id, in: path, required: true, description: Made by the iPad., schema: { type: string, format: uuid } }
@@ -156,7 +162,7 @@ components:
         wait_seconds: { type: integer, minimum: 10, maximum: 120, default: 45 }
         ask:
           type: object
-          description: What "leave your details" asks for. Name is always asked.
+          description: What the details form asks for. Name is always asked. Phone, email and message show while the bell rings, on No answer and after hours, when their Ask is not off.
           properties:
             enabled: { type: boolean, default: true }
             phone: { $ref: "#/components/schemas/Ask" }

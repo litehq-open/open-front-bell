@@ -70,12 +70,14 @@ public actor SettingsStore {
     }
 
     private func save(_ newSettings: DoorSettings) throws {
+        // In memory first: the client already knows these settings by their ETag and
+        // will not get them again, so a full disk must not keep them from the door.
+        cached = newSettings
+        loaded = true
         let data = try JSONEncoder().encode(newSettings)
         try FileManager.default.createDirectory(
             at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true
         )
         try data.write(to: fileURL, options: .atomic)
-        cached = newSettings
-        loaded = true
     }
 }

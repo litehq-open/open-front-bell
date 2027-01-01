@@ -39,6 +39,9 @@ final class AppModel {
     private(set) var afterHoursCompany: Company?
     private(set) var afterHoursForm: DetailsForm?
 
+    /// Someone is typing in the search box or has the full list open.
+    var isSearching = false
+
     @ObservationIgnored private let details: (any DetailsSending)?
     @ObservationIgnored private let connected: Bool
     @ObservationIgnored private var afterHoursOpenedAt: Date?
@@ -67,6 +70,11 @@ final class AppModel {
         session?.shouldHoldReturn = { [weak self] in
             self?.ringDetailsForm?.holdsAutoReturn ?? false
         }
+    }
+
+    /// True unless the first screen (or Closed) is free for the next visitor.
+    var isInUse: Bool {
+        (session.map { $0.state != .idle } ?? false) || afterHoursForm != nil || isSearching
     }
 
     var isOpen: Bool {
@@ -125,7 +133,7 @@ final class AppModel {
 
     func chooseAnother() {
         clearRingDetails()
-        session?.reset()
+        session?.chooseAnother()
     }
 
     func comingDone() {

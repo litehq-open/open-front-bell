@@ -350,6 +350,49 @@ final class SetupUITests: XCTestCase {
         app.terminate()
     }
 
+    func testConnectedWithoutSettingsShowsTheWaitingScreen() {
+        let app = launch(["--connected-waiting"])
+        let title = "Connected. Waiting for the settings."
+        waitForText(app, title, "connected waiting screen")
+        XCTAssertFalse(app.staticTexts[Words.startTitle].exists)
+        let again = app.buttons["Try again"]
+        waitFor(.shows(again, "Try again"), in: app)
+        XCTAssertGreaterThanOrEqual(again.frame.height, 43.5)
+        pressWithoutAnswer(again, in: app, "try again")
+        XCTAssertTrue(app.staticTexts[title].exists)
+    }
+
+    func testConnectionBlockIsBehindThePINAndConnectedSettingsFindBells() {
+        let app = launch(["--connected-pretend", "--finder", "three"])
+        waitForText(app, Words.visitorTitle, "connected visitor screen")
+        holdLogo(in: app)
+        let pin = app.secureTextFields["Enter your 6-number PIN"]
+        waitFor(.shows(pin, "the PIN field"), in: app)
+        XCTAssertFalse(app.staticTexts["Connection"].exists)
+        enter(Sample.pin, into: pin, in: app)
+        press(app.buttons["Continue"], in: app, leadsTo: .text("Connection", in: app))
+        waitForText(app, "Connection", "the Connection block")
+        XCTAssertTrue(app.staticTexts["System: system.example"].exists)
+        XCTAssertTrue(app.staticTexts["Door: Harbour House"].exists)
+        XCTAssertTrue(app.staticTexts["Details: None waiting"].exists)
+        waitForText(app, "Bells: No bells found yet", "the initial bell status")
+        waitFor(.shows(app.buttons["Update now"], "Update now"), in: app)
+
+        let email = app.textFields["Bell account email"]
+        XCTAssertTrue(email.isEnabled)
+        enter(Sample.email, into: email, in: app, scrolling: true)
+        let password = app.secureTextFields["Bell account password"]
+        enter(Sample.password, into: password, in: app, scrolling: true)
+        press(
+            app.buttons["Find bells"], in: app, scrolling: true,
+            leadsTo: .text("Bells found: Bell A, Bell B, Bell C", in: app),
+            "find connected bells"
+        )
+        waitForText(app, "Bells found: Bell A, Bell B, Bell C", "the found bells")
+        waitForText(app, "Bells: All 3 bells can be reached", "reachable bell status")
+        XCTAssertFalse(app.buttons["Rename"].isEnabled)
+    }
+
     func testStepOneTimeZoneIsThisiPadAndSearchable() {
         let app = launch(["--setup-reset"])
         openStepOne(app)
