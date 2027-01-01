@@ -264,7 +264,7 @@ struct SettingsPageScaffold<Content: View>: View {
                 KeyboardNavigationBar(title: keyboardButton, action: keyboardAction)
             }
         }
-        .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { _ in context.flow.touch() })
+        .simultaneousGesture(TapGesture().onEnded { context.flow.touch() })
     }
 }
 
@@ -359,9 +359,13 @@ struct SettingsPagesFrame: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(
-                        PageSwipeCatcher { start, translation in
-                            handleSwipe(start: start, translation: translation)
-                        }
+                        PageSwipeCatcher(
+                            onTouch: { flow.touch() },
+                            onSwipe: { start, translation in
+                                handleSwipe(start: start, translation: translation)
+                            }
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     )
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -600,10 +604,11 @@ struct SettingsPagesFrame: View {
 /// recognizer on the window so it sees the drag beside the page's scroll view, fields
 /// and buttons; touches outside the page area or over a presented screen are ignored.
 struct PageSwipeCatcher: UIViewRepresentable {
+    let onTouch: @MainActor () -> Void
     let onSwipe: @MainActor (CGPoint, CGSize) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onSwipe: onSwipe)
+        Coordinator(onTouch: onTouch, onSwipe: onSwipe)
     }
 
     func makeUIView(context: Context) -> SwipeCatcherView {
@@ -618,6 +623,7 @@ struct PageSwipeCatcher: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: SwipeCatcherView, context: Context) {
+        context.coordinator.onTouch = onTouch
         context.coordinator.onSwipe = onSwipe
         context.coordinator.attach(to: uiView.window)
     }
@@ -635,14 +641,25 @@ struct PageSwipeCatcher: UIViewRepresentable {
         }
     }
 
+    /// A pan that lets the scroll view, fields and buttons keep their own gestures.
+    final class SwipePanRecognizer: UIPanGestureRecognizer {
+        override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+        override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    }
+
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         weak var view: UIView?
         weak var window: UIWindow?
-        private var recognizer: UIPanGestureRecognizer?
+        private var recognizer: SwipePanRecognizer?
+        var onTouch: @MainActor () -> Void
         var onSwipe: @MainActor (CGPoint, CGSize) -> Void
 
-        init(onSwipe: @escaping @MainActor (CGPoint, CGSize) -> Void) {
+        init(
+            onTouch: @escaping @MainActor () -> Void,
+            onSwipe: @escaping @MainActor (CGPoint, CGSize) -> Void
+        ) {
+            self.onTouch = onTouch
             self.onSwipe = onSwipe
             super.init()
         }
@@ -651,7 +668,7 @@ struct PageSwipeCatcher: UIViewRepresentable {
             guard newWindow !== window else { return }
             detach()
             guard let newWindow else { return }
-            let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+            let pan = SwipePanRecognizer(target: self, action: #selector(handlePan(_:)))
             pan.delegate = self
             pan.cancelsTouchesInView = false
             pan.delaysTouchesBegan = false
@@ -669,6 +686,10 @@ struct PageSwipeCatcher: UIViewRepresentable {
         }
 
         @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
+            if recognizer.state == .began {
+                onTouch()
+                return
+            }
             guard recognizer.state == .ended else { return }
             guard let window, let view, view.window != nil else { return }
             let moved = recognizer.translation(in: window)
