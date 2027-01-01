@@ -326,6 +326,9 @@ struct SettingsPagesFrame: View {
     @Binding var menuHidden: Bool
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    // TEMPORARY swipe debug, remove before the frame is final.
+    @State private var panNote = "P0"
+    @State private var swipeNote = "S0"
 
     var body: some View {
         GeometryReader { geometry in
@@ -363,12 +366,22 @@ struct SettingsPagesFrame: View {
                             onTouch: { flow.touch() },
                             onSwipe: { start, translation in
                                 handleSwipe(start: start, translation: translation)
+                            },
+                            onDebug: { note in
+                                DispatchQueue.main.async { panNote = note }
                             }
                         )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     )
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            // TEMPORARY swipe debug, remove before the frame is final.
+            .overlay(alignment: .bottomLeading) {
+                Text("\(panNote) | \(swipeNote)")
+                    .font(.system(size: 8))
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("swipeDebug")
             }
         }
     }
@@ -583,6 +596,9 @@ struct SettingsPagesFrame: View {
     // MARK: Swipe
 
     private func handleSwipe(start: CGPoint, translation: CGSize) {
+        // TEMPORARY swipe debug, remove before the frame is final.
+        let debugBounds = SwipeGuard.windowBounds
+        swipeNote = "S t\(model.isTyping ? 1 : 0) sw\(SwipeGuard.startsOnSwitch(at: start) ? 1 : 0) b\(Int(debugBounds?.width ?? -1))x\(Int(debugBounds?.height ?? -1)) x\(Int(start.x)) y\(Int(start.y)) dx\(Int(translation.width)) dy\(Int(translation.height))"
         guard !model.isTyping else { return }
         guard !SwipeGuard.startsOnSwitch(at: start) else { return }
         guard let bounds = SwipeGuard.windowBounds else { return }
@@ -606,9 +622,11 @@ struct SettingsPagesFrame: View {
 struct PageSwipeCatcher: UIViewRepresentable {
     let onTouch: @MainActor () -> Void
     let onSwipe: @MainActor (CGPoint, CGSize) -> Void
+    // TEMPORARY swipe debug, remove before the frame is final.
+    let onDebug: @MainActor (String) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onTouch: onTouch, onSwipe: onSwipe)
+        Coordinator(onTouch: onTouch, onSwipe: onSwipe, onDebug: onDebug)
     }
 
     func makeUIView(context: Context) -> SwipeCatcherView {
@@ -625,6 +643,7 @@ struct PageSwipeCatcher: UIViewRepresentable {
     func updateUIView(_ uiView: SwipeCatcherView, context: Context) {
         context.coordinator.onTouch = onTouch
         context.coordinator.onSwipe = onSwipe
+        context.coordinator.onDebug = onDebug
         context.coordinator.attach(to: uiView.window)
     }
 
@@ -634,6 +653,10 @@ struct PageSwipeCatcher: UIViewRepresentable {
 
     final class SwipeCatcherView: UIView {
         var onWindowChange: (@MainActor (UIWindow?) -> Void)?
+
+        override func sizeThatFits(_ size: CGSize) -> CGSize {
+            size
+        }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -654,13 +677,16 @@ struct PageSwipeCatcher: UIViewRepresentable {
         private var recognizer: SwipePanRecognizer?
         var onTouch: @MainActor () -> Void
         var onSwipe: @MainActor (CGPoint, CGSize) -> Void
+        var onDebug: @MainActor (String) -> Void
 
         init(
             onTouch: @escaping @MainActor () -> Void,
-            onSwipe: @escaping @MainActor (CGPoint, CGSize) -> Void
+            onSwipe: @escaping @MainActor (CGPoint, CGSize) -> Void,
+            onDebug: @escaping @MainActor (String) -> Void
         ) {
             self.onTouch = onTouch
             self.onSwipe = onSwipe
+            self.onDebug = onDebug
             super.init()
         }
 
@@ -677,6 +703,7 @@ struct PageSwipeCatcher: UIViewRepresentable {
             newWindow.addGestureRecognizer(pan)
             recognizer = pan
             window = newWindow
+            onDebug("A v\(Int(view?.bounds.width ?? -1))x\(Int(view?.bounds.height ?? -1)) w\(Int(newWindow.bounds.width))x\(Int(newWindow.bounds.height))")
         }
 
         func detach() {
@@ -690,14 +717,21 @@ struct PageSwipeCatcher: UIViewRepresentable {
                 onTouch()
                 return
             }
-            guard recognizer.state == .ended else { return }
-            guard let window, let view, view.window != nil else { return }
+            guard recognizer.state == .ended || recognizer.state == .cancelled || recognizer.state == .failed else { return }
+            guard let window, let view, view.window != nil else {
+                onDebug("E s\(recognizer.state.rawValue) nowin")
+                return
+            }
             let moved = recognizer.translation(in: window)
             let end = recognizer.location(in: window)
             let start = CGPoint(x: end.x - moved.x, y: end.y - moved.y)
-            guard view.bounds.contains(view.convert(start, from: window)) else { return }
-            guard let hit = window.hitTest(start, with: nil) else { return }
-            guard Self.topChild(of: hit, in: window) === Self.topChild(of: view, in: window) else { return }
+            let inPage = view.bounds.contains(view.convert(start, from: window))
+            let hit = window.hitTest(start, with: nil)
+            let topOk = hit != nil && Self.topChild(of: hit, in: window) === Self.topChild(of: view, in: window)
+            onDebug("E s\(recognizer.state.rawValue) m\(Int(moved.x)),\(Int(moved.y)) st\(Int(start.x)),\(Int(start.y)) in\(inPage ? 1 : 0) top\(topOk ? 1 : 0) v\(Int(view.bounds.width))x\(Int(view.bounds.height))")
+            guard recognizer.state == .ended else { return }
+            guard inPage else { return }
+            guard topOk else { return }
             onSwipe(start, CGSize(width: moved.x, height: moved.y))
         }
 
