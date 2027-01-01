@@ -797,8 +797,11 @@ final class SetupUITests: XCTestCase {
         replaceText(in: building, with: "Harbour House East", in: app)
         pressWithoutAnswer(app.buttons["Save name and look"], in: app, "save the name")
         waitFor(.value(of: building, is: "Harbour House East"), in: app)
-        // The visitor screen shows the new name only when it was saved.
-        press(app.buttons["backToFrontDoor"], in: app, scrolling: true, leadsTo: .text("Harbour House East", in: app))
+        // The Building page previews the top of the first screen, so the new name is a text
+        // there too. The visitor screen is not shown while Settings is open: its company card
+        // is gone, and it has the new name in its header once Back to the front door is pressed.
+        press(app.buttons["backToFrontDoor"], in: app, scrolling: true, leadsTo: .shows(card, "the company card"))
+        waitFor(.text("Harbour House East", in: app), in: app, "the saved name on the visitor screen")
         app.terminate()
 
         let relaunched = launch(["--time", time])
