@@ -14,6 +14,9 @@ struct SettingsScreen: View {
     let onConnect: () -> Void
     var connection: DoorConnection? = nil
     let makeSelfCheck: () -> SelfCheckModel?
+    /// Called with the save hook while the pages are open, so the runtime saves typed text
+    /// before the PIN gate locks, and with nil once Settings closes.
+    var setSaveBeforeClose: @MainActor (SettingsSaveBeforeClose?) -> Void = { _ in }
 
     @AppStorage(SettingsMenuPreference.key) private var menuHidden = false
     @State private var pinText = ""
@@ -28,7 +31,9 @@ struct SettingsScreen: View {
         onConnect: @escaping () -> Void,
         connection: DoorConnection? = nil,
         makeSelfCheck: @escaping () -> SelfCheckModel?,
-        checkLocalNetwork: @escaping @MainActor () async -> Bool = { await LocalNetworkCheck.isDenied() }
+        checkLocalNetwork: @escaping @MainActor () async -> Bool = { await LocalNetworkCheck.isDenied() },
+        now: @escaping @MainActor () -> Date = { Date() },
+        setSaveBeforeClose: @escaping @MainActor (SettingsSaveBeforeClose?) -> Void = { _ in }
     ) {
         self.flow = flow
         self.onDone = onDone
@@ -36,7 +41,8 @@ struct SettingsScreen: View {
         self.onConnect = onConnect
         self.connection = connection
         self.makeSelfCheck = makeSelfCheck
-        _model = State(initialValue: SettingsPagesModel(networkCheck: checkLocalNetwork))
+        self.setSaveBeforeClose = setSaveBeforeClose
+        _model = State(initialValue: SettingsPagesModel(networkCheck: checkLocalNetwork, now: now))
     }
 
     var body: some View {
@@ -66,13 +72,24 @@ struct SettingsScreen: View {
             await flow.refreshWait()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
+                // An idle close locks the gate, so save the page a second before it is due.
+                if flow.gate == .open, model.isAboutToBeIdle() {
+                    await model.saveBeforeClosing()
+                }
                 if flow.checkIdle() { onDone(); break }
                 await flow.refreshWait()
             }
         }
         .task(id: flow.gate) {
-            if flow.gate == .open { await model.checkNetwork() }
+            if flow.gate == .open {
+                model.markOpened()
+                setSaveBeforeClose { [model] in await model.saveBeforeClosing() }
+                await model.checkNetwork()
+            } else {
+                setSaveBeforeClose(nil)
+            }
         }
+        .onDisappear { setSaveBeforeClose(nil) }
     }
 
     private var isWaiting: Bool {

@@ -132,4 +132,25 @@ struct SettingsPageStatusTests {
         #expect(calls == 1)
         #expect(model.networkDenied == true)
     }
+
+    @Test @MainActor func saveBeforeClosingRunsEachPagesOwnSaveHook() async {
+        var saved: [String] = []
+        let model = SettingsPagesModel(networkCheck: { false })
+        model.setSaveHook(for: .companies) { saved.append("companies") }
+        model.setSaveHook(for: .building) { saved.append("building") }
+        await model.saveBeforeClosing()
+        #expect(saved == ["companies", "building"])
+    }
+
+    @Test @MainActor func anIdleCloseIsSavedASecondBeforeTheGateLocks() {
+        var now = Date(timeIntervalSince1970: 1_000)
+        let model = SettingsPagesModel(networkCheck: { false }, now: { now })
+        #expect(!model.isAboutToBeIdle(), "no idle before the gate opens")
+        model.markOpened()
+        #expect(!model.isAboutToBeIdle())
+        now = now.addingTimeInterval(SettingsPagesModel.openIdleSeconds - 2)
+        #expect(!model.isAboutToBeIdle())
+        now = now.addingTimeInterval(SettingsPagesModel.idleSaveMargin)
+        #expect(model.isAboutToBeIdle())
+    }
 }

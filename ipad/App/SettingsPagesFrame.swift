@@ -163,6 +163,11 @@ struct SettingsPageStatus: Equatable, Sendable {
 /// check said. The pages and the frame share this one small model.
 @MainActor @Observable
 final class SettingsPagesModel {
+    /// The idle limit of an open Settings session. `SettingsFlow` closes the gate after 120
+    /// seconds without a touch; the page's typed text is saved a second before that.
+    static let openIdleSeconds: TimeInterval = 120
+    static let idleSaveMargin: TimeInterval = 1
+
     var selectedPage: SettingsPageID = .overview
     /// True while a text field on any page has the keyboard focus. Swipe waits for it.
     var isTyping = false
@@ -171,9 +176,18 @@ final class SettingsPagesModel {
 
     @ObservationIgnored private let networkCheck: @MainActor () async -> Bool
     @ObservationIgnored private var isChecking = false
+    /// Each page's own save hook, so typed text is saved while the gate is still open.
+    @ObservationIgnored private var saveHooks: [SettingsPageID: @MainActor () async -> Void] = [:]
+    /// The last touch by the same clock the flow uses, to save before an idle close.
+    @ObservationIgnored private var lastTouch: Date?
+    @ObservationIgnored private let now: @MainActor () -> Date
 
-    init(networkCheck: @escaping @MainActor () async -> Bool = { await LocalNetworkCheck.isDenied() }) {
+    init(
+        networkCheck: @escaping @MainActor () async -> Bool = { await LocalNetworkCheck.isDenied() },
+        now: @escaping @MainActor () -> Date = { Date() }
+    ) {
         self.networkCheck = networkCheck
+        self.now = now
     }
 
     func checkNetwork() async {
@@ -181,6 +195,37 @@ final class SettingsPagesModel {
         isChecking = true
         networkDenied = await networkCheck()
         isChecking = false
+    }
+
+    /// Records a touch the same way the flow does, so the idle close knows when it is due.
+    func touch(_ flow: SettingsFlow) {
+        flow.touch()
+        lastTouch = now()
+    }
+
+    /// Starts the idle clock when the gate opens, as `SettingsFlow.unlock` does.
+    func markOpened() {
+        lastTouch = now()
+    }
+
+    /// True once the flow's idle limit is close, so the page can save a second before the
+    /// gate locks.
+    func isAboutToBeIdle() -> Bool {
+        guard let lastTouch else { return false }
+        return now().timeIntervalSince(lastTouch) >= Self.openIdleSeconds - Self.idleSaveMargin
+    }
+
+    /// The page registers its own save hook, with the same rules as leaving the page.
+    func setSaveHook(for page: SettingsPageID, _ hook: @escaping @MainActor () async -> Void) {
+        saveHooks[page] = hook
+    }
+
+    /// Runs each page's own save hook and waits for it, so typed text is saved while the
+    /// PIN gate is still open.
+    func saveBeforeClosing() async {
+        for page in SettingsPageID.allCases {
+            await saveHooks[page]?()
+        }
     }
 }
 
@@ -264,7 +309,7 @@ struct SettingsPageScaffold<Content: View>: View {
                 KeyboardNavigationBar(title: keyboardButton, action: keyboardAction)
             }
         }
-        .simultaneousGesture(TapGesture().onEnded { context.flow.touch() })
+        .simultaneousGesture(TapGesture().onEnded { context.pages.touch(context.flow) })
     }
 }
 
@@ -362,7 +407,7 @@ struct SettingsPagesFrame: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(
                         PageSwipeCatcher(
-                            onTouch: { flow.touch() },
+                            onTouch: { model.touch(flow) },
                             onSwipe: { start, translation in
                                 handleSwipe(start: start, translation: translation)
                             }
@@ -402,7 +447,7 @@ struct SettingsPagesFrame: View {
                 .fill(Look.cardBorder)
                 .frame(height: Look.borderWidth)
         }
-        .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { _ in flow.touch() })
+        .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { _ in model.touch(flow) })
     }
 
     @ViewBuilder
@@ -578,7 +623,7 @@ struct SettingsPagesFrame: View {
         model.isTyping = false
         menuHost.close()
         dismissKeyboard()
-        flow.touch()
+        model.touch(flow)
     }
 
     private func dismissKeyboard() {

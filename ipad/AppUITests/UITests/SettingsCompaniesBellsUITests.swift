@@ -295,6 +295,36 @@ final class SettingsCompaniesBellsUITests: XCTestCase {
         XCTAssertFalse(again.staticTexts["Level 1, Suite 2"].exists, "the old place should be gone")
     }
 
+    func testTypedTextStillInTheFieldIsSavedByBackToTheFrontDoor() {
+        let app = launchSettings()
+        openSettings(app)
+        goToPage("companies", "Companies, 2 of 7", in: app)
+        press(
+            app.buttons["Edit Marlow Law"], in: app, scrolling: true,
+            leadsTo: .shows(app.textFields["Company name"], "Marlow Law's fields"),
+            "Edit Marlow Law"
+        )
+        let name = app.textFields["Company name"]
+        waitFor(.value(of: name, is: "Marlow Law"), in: app, "the company name in the form")
+        replaceText(in: name, with: "Marlow Law West", in: app, "the new name")
+
+        // Leave the cursor in the field with the keyboard up and press Back to the front door.
+        // The page's own save runs before the gate locks, so the typed name is kept.
+        press(
+            app.buttons["backToFrontDoor"], in: app, scrolling: true,
+            leadsTo: .text(Sample.visitorTitle, in: app),
+            "Back to the front door while the field is being typed in"
+        )
+        app.terminate()
+
+        let again = launch(["--time", mondayOpenTime()])
+        waitForText(again, Sample.visitorTitle, "the front door after a new launch")
+        openSettings(again)
+        goToPage("companies", "Companies, 2 of 7", in: again)
+        waitForText(again, "Marlow Law West", "the name typed before Back to the front door")
+        XCTAssertFalse(again.staticTexts["Marlow Law"].exists, "the old name should be gone")
+    }
+
     func testTypedTextIsSavedWhenThePageIsLeft() {
         let app = launchSettings(orientation: .landscapeLeft)
         openSettings(app, sideways: true)

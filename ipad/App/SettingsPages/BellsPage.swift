@@ -255,7 +255,7 @@ struct BellsPage: View {
                         .keyboardType(.emailAddress)
                         .focused($bellFieldFocused)
                         .accessibilityLabel("Bell account email")
-                        .onChange(of: bellEmail) { _, _ in flow.touch() }
+                        .onChange(of: bellEmail) { _, _ in context.pages.touch(flow) }
                 }
                 SetupLabeledField("Bell account password", focused: false) {
                     SecureField("", text: $bellPassword)
@@ -264,7 +264,7 @@ struct BellsPage: View {
                         .privacySensitive()
                         .focused($bellFieldFocused)
                         .accessibilityLabel("Bell account password")
-                        .onChange(of: bellPassword) { _, _ in flow.touch() }
+                        .onChange(of: bellPassword) { _, _ in context.pages.touch(flow) }
                 }
                 Button("Find bells") { findBells() }
                     .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))

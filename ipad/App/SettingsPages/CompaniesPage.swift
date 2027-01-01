@@ -69,6 +69,8 @@ struct CompaniesPage: View {
     @State private var session = 0
     /// True when Done has already asked for the text to be saved.
     @State private var skipFocusSave = false
+    /// The save the open form is waiting on, so Settings can wait for it before it closes.
+    @State private var pendingSave: Task<Void, Never>?
     @FocusState private var focused: Field?
 
     private var flow: SettingsFlow { context.flow }
@@ -151,6 +153,9 @@ struct CompaniesPage: View {
         .onDisappear {
             context.pages.isTyping = false
             leavePage()
+        }
+        .task {
+            context.pages.setSaveHook(for: .companies) { await saveBeforeClosing() }
         }
         .alert(companyToRemove.map { "Remove \($0.name)?" } ?? "Remove company?", isPresented: Binding(get: { companyToRemove != nil }, set: { if !$0 { companyToRemove = nil } })) {
             Button("Remove", role: .destructive) {
@@ -260,7 +265,7 @@ struct CompaniesPage: View {
                     .submitLabel(nextField == nil ? .done : .next)
                     .onSubmit { focused = nextField }
                     .accessibilityLabel("Company phone")
-                    .onChange(of: editPhone) { _, _ in flow.touch() }
+                    .onChange(of: editPhone) { _, _ in context.pages.touch(flow) }
             }
             Text("Visitors see it when nobody answers. Use the business number, not a person's.")
                 .lookFont(.small)
@@ -287,7 +292,7 @@ struct CompaniesPage: View {
                 .submitLabel(nextField == nil ? .done : .next)
                 .onSubmit { focused = nextField }
                 .accessibilityLabel(label)
-                .onChange(of: text.wrappedValue) { _, _ in flow.touch() }
+                .onChange(of: text.wrappedValue) { _, _ in context.pages.touch(flow) }
         }
     }
 
@@ -397,6 +402,19 @@ struct CompaniesPage: View {
     /// closes, and `next` runs if it was given. When it does not the form stays open with
     /// the reason, so nothing typed is lost.
     private func saveOpenEditor(closeOnSuccess: Bool, then next: (@MainActor () -> Void)? = nil) {
+        pendingSave = Task {
+            await saveOpenEditorNow(closeOnSuccess: closeOnSuccess, then: next)
+        }
+    }
+
+    /// Saves what the open form holds and waits until it is saved or refused. Runs before
+    /// Settings closes, while the PIN gate is still open, with the same rules as leaving.
+    private func saveBeforeClosing() async {
+        await pendingSave?.value
+        await saveOpenEditorNow(closeOnSuccess: true)
+    }
+
+    private func saveOpenEditorNow(closeOnSuccess: Bool, then next: (@MainActor () -> Void)? = nil) async {
         guard let values = currentValues() else {
             next?()
             return
@@ -407,18 +425,16 @@ struct CompaniesPage: View {
             return
         }
         let token = session
-        Task {
-            let result: String?
-            if values.isDraft {
-                result = await flow.edit(draftResult(for: values))
-            } else {
-                result = await flow.edit(SetupEditing.editCompany(id: values.id, name: values.name, whereToFind: values.whereToFind, phone: values.phone, in: flow.setup))
-            }
-            guard session == token else { return }
-            localMessage = result
-            guard result == nil else { return }
-            if closeOnSuccess { closeEditor() }
-            next?()
+        let result: String?
+        if values.isDraft {
+            result = await flow.edit(draftResult(for: values))
+        } else {
+            result = await flow.edit(SetupEditing.editCompany(id: values.id, name: values.name, whereToFind: values.whereToFind, phone: values.phone, in: flow.setup))
         }
+        guard session == token else { return }
+        localMessage = result
+        guard result == nil else { return }
+        if closeOnSuccess { closeEditor() }
+        next?()
     }
 }

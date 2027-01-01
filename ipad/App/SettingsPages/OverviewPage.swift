@@ -52,7 +52,7 @@ struct OverviewPage: View {
                         theme: context.theme,
                         timeZone: context.flow.setup.timeZone,
                         makeModel: context.makeSelfCheck,
-                        onTouch: { context.flow.touch() },
+                        onTouch: { context.pages.touch(context.flow) },
                         onOpenChange: { selfCheckOpen = $0 }
                     )
                     // While the self-check is open its own Ring a test buttons are the only ones

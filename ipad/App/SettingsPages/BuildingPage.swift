@@ -26,6 +26,8 @@ struct BuildingPage: View {
     @State private var welcome = ""
     @State private var notice = ""
     @State private var localMessage: String?
+    /// The save the typed words are waiting on, so Settings can wait for it before it closes.
+    @State private var pendingSave: Task<Void, Never>?
     @FocusState private var focused: Field?
 
     private var flow: SettingsFlow { context.flow }
@@ -153,6 +155,7 @@ struct BuildingPage: View {
             name = flow.setup.buildingName
             welcome = flow.setup.welcome ?? ""
             notice = flow.setup.notice ?? ""
+            context.pages.setSaveHook(for: .building) { await saveBeforeClosing() }
         }
     }
 
@@ -184,20 +187,31 @@ struct BuildingPage: View {
     /// Saves the typed words. Every change is saved at once, so typed words are saved as they
     /// are typed, on Done, on leaving the field and on leaving the page.
     private func saveTypedText(force: Bool = false) {
+        pendingSave = Task {
+            await saveTypedTextNow(force: force)
+        }
+    }
+
+    /// Saves the typed words and waits until they are saved or refused. Runs before Settings
+    /// closes, while the PIN gate is still open, with the same rules as leaving the page.
+    private func saveBeforeClosing() async {
+        await pendingSave?.value
+        await saveTypedTextNow(force: true)
+    }
+
+    private func saveTypedTextNow(force: Bool = false) async {
         guard flow.mode.canEdit(.look) else { return }
         guard hasTypedChanges else { return }
         guard force || typedTextIsValid else { return }
         let buildingName = name
         let welcomeWords = welcome.isEmpty ? nil : welcome
         let noticeWords = notice.isEmpty ? nil : notice
-        Task {
-            let saved = await flow.edit {
-                $0.buildingName = buildingName
-                $0.welcome = welcomeWords
-                $0.notice = noticeWords
-            }
-            localMessage = saved ? nil : flow.message
+        let saved = await flow.edit {
+            $0.buildingName = buildingName
+            $0.welcome = welcomeWords
+            $0.notice = noticeWords
         }
+        localMessage = saved ? nil : flow.message
     }
 
     private func field(_ label: String, text: Binding<String>, focus: Field) -> some View {
@@ -210,7 +224,7 @@ struct BuildingPage: View {
                 .onSubmit { focused = nextField }
                 .accessibilityLabel(label)
                 .onChange(of: text.wrappedValue) { _, _ in
-                    flow.touch()
+                    context.pages.touch(flow)
                     saveTypedText()
                 }
         }

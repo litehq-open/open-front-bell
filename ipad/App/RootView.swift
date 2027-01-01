@@ -44,7 +44,9 @@ struct RootView: View {
                         onConnect: { runtime.openConnect(fromSettings: true) },
                         connection: runtime.connection,
                         makeSelfCheck: { runtime.makeSelfCheckModel() },
-                        checkLocalNetwork: { await runtime.settingsLocalNetworkDenied() }
+                        checkLocalNetwork: { await runtime.settingsLocalNetworkDenied() },
+                        now: { runtime.settingsNow() },
+                        setSaveBeforeClose: { hook in runtime.setSettingsSaveBeforeClose(hook) }
                     )
                 } else if let model = runtime.visitorModel,
                    let settings = model.settings,
