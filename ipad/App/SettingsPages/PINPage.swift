@@ -1,11 +1,13 @@
 import SwiftUI
 import FrontBellCore
 
-/// PIN: the 6-number PIN that opens Settings on this iPad.
+/// PIN: only the new PIN, twice. The PIN rules are the same as in the set-up.
 struct PINPage: View {
     private enum Field: Hashable {
         case newPIN, confirmPIN
     }
+
+    static let subtitle = "Only people with this PIN can open the settings."
 
     let context: SettingsPageContext
 
@@ -25,6 +27,7 @@ struct PINPage: View {
         SettingsPageScaffold(
             context: context,
             page: .pin,
+            subtitle: Self.subtitle,
             keyboardButton: keyboardButton,
             keyboardAction: { focused = focused == .newPIN ? .confirmPIN : nil }
         ) {
@@ -38,6 +41,7 @@ struct PINPage: View {
                     .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                 if let message = flow.message ?? localMessage {
                     Text(message).lookFont(.body).foregroundStyle(Look.secondText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
