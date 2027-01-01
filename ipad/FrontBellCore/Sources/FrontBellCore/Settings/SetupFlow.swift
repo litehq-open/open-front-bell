@@ -73,6 +73,8 @@ public extension SetupProblem {
             return "You can have up to \(SetupEditing.maxCompanies) companies."
         case .whereTooLong:
             return "Keep where to find them shorter."
+        case .phoneTooLong:
+            return "Keep the company phone shorter."
         case .bellIDTooLong:
             return "That bell cannot be used. Choose another bell."
         case .bellUsedBy(_, let companyName):
@@ -553,11 +555,14 @@ public final class SetupFlow {
     }
 
     @discardableResult
-    public func addCompany(name: String, whereToFind: String = "", bellID: String? = nil) -> SetupProblem? {
+    public func addCompany(
+        name: String, whereToFind: String = "", phone: String = "", bellID: String? = nil
+    ) -> SetupProblem? {
         let result = SetupEditing.addCompany(
             id: UUID().uuidString.lowercased(),
             name: name,
             whereToFind: whereToFind.isEmpty ? nil : whereToFind,
+            phone: phone,
             bellID: bellID,
             to: setup
         )

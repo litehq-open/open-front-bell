@@ -109,7 +109,7 @@ struct LookTests {
         #expect(RGB(hex: "#17181C") == Look.textRGB)
         #expect(RGB(hex: "#4A4B55") == Look.secondTextRGB)
         #expect(RGB(hex: "#0F6B4C") == Look.defaultOwnerRGB)
-        #expect(RGB(hex: "#0A0B10") == Look.closedRGB)
+        #expect(RGB(hex: "#DDDFE3") == Look.closedRGB)
         #expect(RGB(hex: "#9A9DA6") == Look.searchBorderRGB)
     }
 

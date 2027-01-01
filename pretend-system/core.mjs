@@ -35,6 +35,8 @@ const makeCompanies = count => Array.from({ length: count }, (_, i) => ({
   id: `company-${i + 1}`,
   name: companyNames[i] || `Company ${i + 1}`,
   where: `Suite ${i + 1}`,
+  // Every second company has a made-up business number, so both cases can be tried.
+  ...(i % 2 === 0 ? { phone: `555 ${String(100 + i).padStart(4, '0')}` } : {}),
 }));
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const ASKS = ['off', 'optional', 'required'];

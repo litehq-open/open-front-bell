@@ -188,6 +188,7 @@ components:
         name: { type: string, minLength: 1, maxLength: 80 }
         where: { type: string, maxLength: 80, description: "For example Suite 4" }
         bell_id: { type: string, maxLength: 80, description: The bell's own device id. Without one the company can still be alerted by the system. }
+        phone: { type: string, maxLength: 40, description: "The company's business number, never a person's. Shown to the visitor when nobody answers or the bell has a problem." }
     Ring:
       type: object
       required: [company_id, rang_at, bell]

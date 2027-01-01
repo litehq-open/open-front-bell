@@ -15,6 +15,7 @@ struct OwnerStateScreen: View {
     let symbol: String
     let title: String
     let message: String
+    var phone: String? = nil
     let pulses: Bool
     let actions: [StateAction]
 
@@ -33,7 +34,7 @@ struct OwnerStateScreen: View {
                         PulsingSymbol(
                             symbol: symbol,
                             color: theme.onOwner,
-                            pulses: pulses && !reduceMotion
+                            pulses: PulsingSymbol.moves(ringing: pulses, reduceMotion: reduceMotion)
                         )
                         VStack(spacing: Look.titleToBodySpacing) {
                             Text(title)
@@ -43,6 +44,9 @@ struct OwnerStateScreen: View {
                             Text(message)
                                 .lookFont(.stateBody)
                                 .foregroundStyle(theme.onOwner)
+                            if let phone {
+                                CompanyPhoneText(phone: phone, color: theme.onOwner)
+                            }
                         }
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -78,7 +82,8 @@ struct OwnerStateScreen: View {
     }
 }
 
-/// The large bell symbol inside two darker circles. It pulses gently unless Reduce Motion is on.
+/// The large symbol inside two darker circles. While a bell rings the circles move slowly,
+/// unless Reduce Motion is on. Otherwise they stand still.
 struct PulsingSymbol: View {
     let symbol: String
     let color: Color
@@ -89,22 +94,29 @@ struct PulsingSymbol: View {
 
     @State private var pulsing = false
 
+    static func moves(ringing: Bool, reduceMotion: Bool) -> Bool {
+        ringing && !reduceMotion
+    }
+
+    private var movement: Animation? {
+        pulses ? .easeInOut(duration: 2).repeatForever(autoreverses: true) : nil
+    }
+
     var body: some View {
         ZStack {
             Circle()
                 .fill(Look.blackRGB.color.opacity(0.16))
                 .frame(width: outerSize, height: outerSize)
+                .scaleEffect(pulses && pulsing ? 1.1 : 1)
+                .animation(movement, value: pulsing)
             Circle()
                 .fill(Look.blackRGB.color.opacity(0.30))
                 .frame(width: innerSize, height: innerSize)
+                .scaleEffect(pulses && pulsing ? 1.16 : 1)
+                .animation(movement, value: pulsing)
             Image(systemName: symbol)
                 .font(.system(size: glyphSize, weight: .regular))
                 .foregroundStyle(color)
-                .scaleEffect(pulses && pulsing ? 1.06 : 1)
-                .animation(
-                    pulses ? .easeInOut(duration: 1.1).repeatForever(autoreverses: true) : nil,
-                    value: pulsing
-                )
         }
         .frame(width: outerSize, height: outerSize)
         .onAppear {
@@ -134,7 +146,7 @@ struct RingingView: View {
         OwnerStateScreen(
             buildingName: buildingName,
             theme: theme,
-            symbol: "bell.fill",
+            symbol: RingOutcome.ringingSymbol,
             title: RingingView.title(company: company),
             message: RingingView.message,
             pulses: true,
@@ -216,54 +228,46 @@ struct NoAnswerView: View {
 
     static let title = "No answer yet."
 
-    static func message(company: Company) -> String {
-        "\(company.name) may be in a meeting."
-    }
-
     var body: some View {
         OwnerStateScreen(
             buildingName: buildingName,
             theme: theme,
-            symbol: "bell.fill",
+            symbol: RingOutcome.noAnswerSymbol,
             title: NoAnswerView.title,
-            message: NoAnswerView.message(company: company),
+            message: RingOutcome.noAnswerMessage(company: company),
+            phone: company.phoneToShow,
             pulses: false,
-            actions: [
-                StateAction(title: "Ring again", filled: false, action: onRingAgain),
-                StateAction(title: "Choose another company", filled: true, action: onChooseAnother),
-            ]
+            actions: RingOutcome.actions(onRingAgain: onRingAgain, onChooseAnother: onChooseAnother)
         )
     }
 }
 
 /// Bell problem: the bell failed and no system received the ring. Never pretends it rang.
 struct BellProblemView: View {
+    let company: Company
     let buildingName: String
     let theme: Theme
     let onRingAgain: () -> Void
     let onChooseAnother: () -> Void
 
     static let title = "We couldn't ring the bell."
-    static let message = "Please try again, or give them a call."
 
     var body: some View {
         OwnerStateScreen(
             buildingName: buildingName,
             theme: theme,
-            symbol: "bell.slash",
+            symbol: RingOutcome.bellProblemSymbol,
             title: BellProblemView.title,
-            message: BellProblemView.message,
+            message: RingOutcome.bellProblemMessage(company: company),
+            phone: company.phoneToShow,
             pulses: false,
-            actions: [
-                StateAction(title: "Ring again", filled: false, action: onRingAgain),
-                StateAction(title: "Choose another company", filled: true, action: onChooseAnother),
-            ]
+            actions: RingOutcome.actions(onRingAgain: onRingAgain, onChooseAnother: onChooseAnother)
         )
     }
 }
 
-/// Closed: the door's hours say no ringing right now. The cards do nothing on their own.
-/// When details are on, `onOpen` lets a card open the after-hours Details screen.
+/// Closed: the door's hours say no ringing right now. On its own the companies are flat rows.
+/// When details are on, `onOpen` makes them cards that open the after-hours Details screen.
 struct ClosedView: View {
     let settings: DoorSettings
     let theme: Theme
@@ -275,12 +279,6 @@ struct ClosedView: View {
     static let title = "We're closed right now."
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var cardsEnabled: Bool { onOpen != nil }
-
-    private func open(_ company: Company) {
-        onOpen?(company)
-    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -300,7 +298,7 @@ struct ClosedView: View {
                 words: nextOpenText,
                 hoursLine: nil,
                 wide: wide && !scrolls,
-                dark: true,
+                closed: true,
                 onOpenSettings: onOpenSettings
             )
             if scrolls {
@@ -342,56 +340,66 @@ struct ClosedView: View {
             if let notice = settings.notice, !notice.isEmpty {
                 NoticeView(text: notice)
             }
-            if layout.kind == .fullList {
-                if scrolls {
-                    closedRows(layout.companies)
-                } else {
-                    ScrollView {
-                        closedRows(layout.companies)
-                    }
-                }
+            if let onOpen {
+                messageCards(layout: layout, scrolls: scrolls, onOpen: onOpen)
             } else if scrolls {
-                CompanyGrid(
-                    companies: layout.companies,
-                    enabled: cardsEnabled,
-                    theme: theme,
-                    columns: layout.columns,
-                    nameSize: layout.nameSize,
-                    rowHeight: nil,
-                    showsAction: false,
-                    onRing: open
-                )
+                flatRows(layout)
             } else {
-                GeometryReader { geometry in
-                    CompanyGrid(
-                        companies: layout.companies,
-                        enabled: cardsEnabled,
-                        theme: theme,
-                        columns: layout.columns,
-                        nameSize: layout.nameSize,
-                        rowHeight: closedRowHeight(
-                            available: geometry.size.height,
-                            count: layout.companies.count,
-                            columns: layout.columns
-                        ),
-                        showsAction: false,
-                        onRing: open
-                    )
-                }
+                ScrollView { flatRows(layout) }
+                    .scrollBounceBehavior(.basedOnSize)
             }
         }
     }
 
-    private func closedRows(_ companies: [Company]) -> some View {
+    private func flatRows(_ layout: DirectoryLayout) -> some View {
+        ClosedCompanyList(companies: layout.companies, columns: layout.columns, nameSize: layout.nameSize)
+    }
+
+    @ViewBuilder
+    private func messageCards(
+        layout: DirectoryLayout,
+        scrolls: Bool,
+        onOpen: @escaping (Company) -> Void
+    ) -> some View {
+        if layout.kind == .fullList {
+            if scrolls {
+                messageRows(layout.companies, onOpen: onOpen)
+            } else {
+                ScrollView { messageRows(layout.companies, onOpen: onOpen) }
+            }
+        } else if scrolls {
+            CompanyGrid(
+                companies: layout.companies,
+                theme: theme,
+                columns: layout.columns,
+                nameSize: layout.nameSize,
+                rowHeight: nil,
+                action: .leaveMessage,
+                onTap: onOpen
+            )
+        } else {
+            GeometryReader { geometry in
+                CompanyGrid(
+                    companies: layout.companies,
+                    theme: theme,
+                    columns: layout.columns,
+                    nameSize: layout.nameSize,
+                    rowHeight: closedRowHeight(
+                        available: geometry.size.height,
+                        count: layout.companies.count,
+                        columns: layout.columns
+                    ),
+                    action: .leaveMessage,
+                    onTap: onOpen
+                )
+            }
+        }
+    }
+
+    private func messageRows(_ companies: [Company], onOpen: @escaping (Company) -> Void) -> some View {
         LazyVStack(alignment: .leading, spacing: Look.listSpacing) {
             ForEach(companies) { company in
-                CompanyRow(
-                    company: company,
-                    enabled: cardsEnabled,
-                    theme: theme,
-                    showsAction: false,
-                    onRing: open
-                )
+                CompanyRow(company: company, theme: theme, action: .leaveMessage, onTap: onOpen)
             }
         }
     }

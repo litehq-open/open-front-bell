@@ -89,15 +89,18 @@ public struct Company: Codable, Equatable, Identifiable, Sendable {
     public var whereToFind: String?
     /// The bell's own device id, never its network address.
     public var bellID: String?
+    /// The company's business number, never a person's. Shown when nobody answers.
+    public var phone: String?
 
-    public init(id: String, name: String, whereToFind: String? = nil, bellID: String? = nil) {
+    public init(id: String, name: String, whereToFind: String? = nil, bellID: String? = nil, phone: String? = nil) {
         self.id = id
         self.name = name
         self.whereToFind = whereToFind
         self.bellID = bellID
+        self.phone = phone
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, whereToFind = "where", bellID = "bell_id" }
+    enum CodingKeys: String, CodingKey { case id, name, whereToFind = "where", bellID = "bell_id", phone }
 }
 
 public enum Weekday: String, Codable, CaseIterable, Sendable { case mon, tue, wed, thu, fri, sat, sun }

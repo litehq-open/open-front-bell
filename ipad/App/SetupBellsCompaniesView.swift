@@ -12,6 +12,7 @@ struct SetupBellsCompaniesView: View {
         case password
         case companyName
         case companyWhere
+        case companyPhone
         case rename
     }
 
@@ -20,6 +21,7 @@ struct SetupBellsCompaniesView: View {
     @State private var password = ""
     @State private var companyName = ""
     @State private var companyWhere = ""
+    @State private var companyPhone = ""
     @State private var selectedNewBellID: String?
     @State private var renamingID: String?
     @State private var renameText = ""
@@ -30,12 +32,13 @@ struct SetupBellsCompaniesView: View {
         SetupPage(
             title: Self.title,
             subtitle: "Step 2 of 3",
-            keyboardButton: focused == nil ? nil : focused == .email || focused == .companyName ? "Next" : "Done",
+            keyboardButton: keyboardButton,
             keyboardAction: {
                 switch focused {
                 case .email: focused = .password
                 case .companyName: focused = .companyWhere
-                case .password, .companyWhere, .rename, nil: focused = nil
+                case .companyWhere: focused = .companyPhone
+                case .password, .companyPhone, .rename, nil: focused = nil
                 }
             }
         ) {
@@ -238,10 +241,24 @@ struct SetupBellsCompaniesView: View {
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
                         .focused($focused, equals: .companyWhere)
-                        .submitLabel(.done)
-                        .onSubmit { focused = nil }
+                        .submitLabel(.next)
+                        .onSubmit { focused = .companyPhone }
                         .accessibilityLabel("Where to find them")
                 }
+
+                SetupLabeledField("Company phone", focused: focused == .companyPhone) {
+                    TextField("", text: $companyPhone)
+                        .keyboardType(.numbersAndPunctuation)
+                        .autocorrectionDisabled()
+                        .focused($focused, equals: .companyPhone)
+                        .submitLabel(.done)
+                        .onSubmit { focused = nil }
+                        .accessibilityLabel("Company phone")
+                }
+                Text("Visitors see it when nobody answers. Use the business number, not a person's.")
+                    .lookFont(.small)
+                    .foregroundStyle(Look.secondText)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 VStack(alignment: .leading, spacing: Look.detailsFieldSpacing) {
                     Text("Bell for this company")
@@ -303,6 +320,12 @@ struct SetupBellsCompaniesView: View {
                         .foregroundStyle(Look.secondText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if let phone = company.phoneToShow {
+                    Text(phone)
+                        .lookFont(.body)
+                        .foregroundStyle(Look.secondText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text(bellLabel)
                     .lookFont(.body)
                     .foregroundStyle(Look.text)
@@ -354,6 +377,14 @@ struct SetupBellsCompaniesView: View {
 
     // MARK: Actions
 
+    private var keyboardButton: String? {
+        switch focused {
+        case nil: return nil
+        case .email, .companyName, .companyWhere: return "Next"
+        case .password, .companyPhone, .rename: return "Done"
+        }
+    }
+
     private var trimmedEmail: String {
         email.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -389,12 +420,14 @@ struct SetupBellsCompaniesView: View {
         let problem = flow.addCompany(
             name: trimmedCompanyName,
             whereToFind: companyWhere.trimmingCharacters(in: .whitespacesAndNewlines),
+            phone: companyPhone,
             bellID: selectedNewBellID
         )
         actionMessage = problem?.message
         if problem == nil {
             companyName = ""
             companyWhere = ""
+            companyPhone = ""
             selectedNewBellID = nil
         }
     }
