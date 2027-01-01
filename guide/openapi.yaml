@@ -215,7 +215,7 @@ components:
         phone: { type: string, maxLength: 40, description: "The company's business number, never a person's. Shown to the visitor when nobody answers or the bell has a problem." }
     Person:
       type: object
-      description: Name and company only. Never phone, email or photo.
+      description: Name and company only. Never phone, email or photo. A person who hides their name is left out.
       required: [id, name]
       properties:
         id: { type: string, minLength: 1, maxLength: 80 }
