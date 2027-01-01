@@ -393,6 +393,7 @@ struct SettingsPagesFrame: View {
         .padding(.horizontal, Look.screenPadding)
         .padding(.vertical, Look.headerPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
         .background(Look.card)
         .overlay(alignment: .bottom) {
             Rectangle()
