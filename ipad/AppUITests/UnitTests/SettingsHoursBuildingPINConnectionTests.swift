@@ -86,11 +86,13 @@ struct OpeningHoursLogicTests {
         ]
 
         let fromFirst = OpeningHoursLogic.fromChoices(day: .mon, index: 0, in: hours)
+        let fromFirstSteps = fromFirst.allSatisfy { ChoiceMenuLogic.minutes(from: $0.id).map { $0 % 15 == 0 } ?? false }
+        let fromFirstAllEnabled = fromFirst.allSatisfy(\.isEnabled)
         #expect(fromFirst.first?.id == "00:00")
         #expect(fromFirst.last?.id == "11:45")
         #expect(fromFirst.count == 48)
-        #expect(fromFirst.allSatisfy { ChoiceMenuLogic.minutes(from: $0.id).map { $0 % 15 == 0 } ?? false })
-        #expect(fromFirst.allSatisfy(\.isEnabled))
+        #expect(fromFirstSteps)
+        #expect(fromFirstAllEnabled)
 
         let fromSecond = OpeningHoursLogic.fromChoices(day: .mon, index: 1, in: hours)
         #expect(fromSecond.first?.id == "00:00")
@@ -106,9 +108,10 @@ struct OpeningHoursLogicTests {
         #expect(toFirst.first { $0.id == "13:15" }?.cannotTakeReason == OpeningHoursLogic.overlapReason)
 
         let toSecond = OpeningHoursLogic.toChoices(day: .mon, index: 1, in: hours)
+        let toSecondAllEnabled = toSecond.allSatisfy(\.isEnabled)
         #expect(toSecond.first?.id == "13:15")
         #expect(toSecond.last?.id == "24:00")
-        #expect(toSecond.allSatisfy(\.isEnabled))
+        #expect(toSecondAllEnabled)
 
         #expect(OpeningHoursLogic.fromChoices(day: .mon, index: 5, in: hours).isEmpty)
         #expect(OpeningHoursLogic.toChoices(day: .mon, index: 5, in: hours).isEmpty)
@@ -186,9 +189,10 @@ struct SettingsPageWordsTests {
 
     @Test func everyTimeZoneIsAChoiceWithItsCity() {
         let choices = BuildingPage.timeZoneChoices
+        let ids = Set(choices.map(\.id))
         #expect(choices.count == SetupTimeZone.all.count)
         #expect(!choices.isEmpty)
-        #expect(Set(choices.map(\.id)).count == choices.count)
+        #expect(ids.count == choices.count)
         let london = choices.first { $0.id == "Europe/London" }
         #expect(london?.title == SetupTimeZone.name(for: "Europe/London"))
         #expect(london?.detail == "London")
