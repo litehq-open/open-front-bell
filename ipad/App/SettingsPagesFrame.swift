@@ -329,6 +329,7 @@ struct SettingsPagesFrame: View {
     // TEMPORARY swipe debug, remove before the frame is final.
     @State private var panNote = "P0"
     @State private var swipeNote = "S0"
+    @State private var topNote = "T0"
 
     var body: some View {
         GeometryReader { geometry in
@@ -378,7 +379,7 @@ struct SettingsPagesFrame: View {
             }
             // TEMPORARY swipe debug, remove before the frame is final.
             .overlay(alignment: .bottomLeading) {
-                Text("\(panNote) | \(swipeNote)")
+                Text("G\(Int(geometry.size.width))x\(Int(geometry.size.height)) | \(topNote) | \(panNote) | \(swipeNote)")
                     .font(.system(size: 8))
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("swipeDebug")
@@ -404,6 +405,18 @@ struct SettingsPagesFrame: View {
         .padding(.vertical, Look.headerPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Look.card)
+        // TEMPORARY swipe debug, remove before the frame is final.
+        .background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear {
+                        DispatchQueue.main.async { topNote = "T\(Int(proxy.size.width))x\(Int(proxy.size.height))" }
+                    }
+                    .onChange(of: proxy.size) { _, size in
+                        DispatchQueue.main.async { topNote = "T\(Int(size.width))x\(Int(size.height))" }
+                    }
+            }
+        )
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Look.cardBorder)
@@ -728,7 +741,8 @@ struct PageSwipeCatcher: UIViewRepresentable {
             let inPage = view.bounds.contains(view.convert(start, from: window))
             let hit = window.hitTest(start, with: nil)
             let topOk = hit != nil && Self.topChild(of: hit, in: window) === Self.topChild(of: view, in: window)
-            onDebug("E s\(recognizer.state.rawValue) m\(Int(moved.x)),\(Int(moved.y)) st\(Int(start.x)),\(Int(start.y)) in\(inPage ? 1 : 0) top\(topOk ? 1 : 0) v\(Int(view.bounds.width))x\(Int(view.bounds.height))")
+            let vf = view.convert(view.bounds, to: window)
+            onDebug("E s\(recognizer.state.rawValue) m\(Int(moved.x)),\(Int(moved.y)) st\(Int(start.x)),\(Int(start.y)) in\(inPage ? 1 : 0) top\(topOk ? 1 : 0) v\(Int(view.bounds.width))x\(Int(view.bounds.height)) vf\(Int(vf.origin.x)),\(Int(vf.origin.y)),\(Int(vf.width)),\(Int(vf.height))")
             guard recognizer.state == .ended else { return }
             guard inPage else { return }
             guard topOk else { return }

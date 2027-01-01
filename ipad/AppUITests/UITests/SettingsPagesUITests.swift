@@ -47,6 +47,7 @@ final class SettingsPagesUITests: XCTestCase {
     /// Holds the logo and enters the PIN. On its side the logo is in the left panel at 32
     /// points from the corner, so 52 by 68 points is inside it whatever the top safe area is.
     private func openSettings(_ app: XCUIApplication, sideways: Bool = false) {
+        waitForText(app, "Who are you visiting?", "before holding the logo")
         let point = sideways ? CGVector(dx: 0.051, dy: 0.088) : CGVector(dx: 0.08, dy: 0.06)
         app.coordinate(withNormalizedOffset: point).press(forDuration: 5.1)
         waitForText(app, "Enter your PIN", "after holding the logo")
