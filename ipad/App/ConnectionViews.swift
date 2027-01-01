@@ -103,6 +103,7 @@ struct ChooseDoorPINView: View {
                     .lookFont(.body).foregroundStyle(Look.text)
                 SetupLabeledField("PIN", focused: focused == .pin) {
                     SecureField("", text: $first)
+                        .textContentType(.oneTimeCode)
                         .keyboardType(.numbersAndPunctuation)
                         .focused($focused, equals: .pin)
                         .submitLabel(.next)
@@ -112,6 +113,7 @@ struct ChooseDoorPINView: View {
                 }
                 SetupLabeledField("Type the PIN again", focused: focused == .pinAgain) {
                     SecureField("", text: $again)
+                        .textContentType(.oneTimeCode)
                         .keyboardType(.numbersAndPunctuation)
                         .focused($focused, equals: .pinAgain)
                         .submitLabel(.done)
