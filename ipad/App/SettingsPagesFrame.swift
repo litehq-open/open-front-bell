@@ -474,7 +474,8 @@ struct SettingsPagesFrame: View {
             Image(systemName: direction < 0 ? "chevron.left" : "chevron.right")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(target == nil ? Look.searchBorder : Look.text)
-                .frame(width: Look.settingsArrowWidth, minHeight: Look.choiceMenuFieldHeight)
+                .frame(width: Look.settingsArrowWidth)
+                .frame(minHeight: Look.choiceMenuFieldHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
