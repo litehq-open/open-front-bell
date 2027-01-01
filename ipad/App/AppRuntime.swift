@@ -57,6 +57,16 @@ final class AppRuntime {
     @ObservationIgnored private let launch: AppLaunch
     var noAnimations: Bool { launch.noAnimations }
     private var clock: any TimeSource { launch.heldTime ?? SystemTime() }
+    /// The time source for the visitor screens and the first-settings wait: a
+    /// clock an interface test holds, the DEBUG fixed start time, or the real time.
+    private var visitorTime: any TimeSource {
+        #if DEBUG
+        if launch.heldTime == nil, let fixedTime = launch.fixedTime {
+            return ScaledTime(start: fixedTime, scale: 1)
+        }
+        #endif
+        return clock
+    }
     @ObservationIgnored private var started = false
     @ObservationIgnored private(set) var ringer: TapoRinger?
     @ObservationIgnored private var prepareTask: Task<Void, Never>?
@@ -76,6 +86,7 @@ final class AppRuntime {
     @ObservationIgnored private var connectReturnsToSettings = false
     @ObservationIgnored private var connectionObserver: NSObjectProtocol?
     @ObservationIgnored private let connectionLifecycle = ConnectionLifecycle()
+    @ObservationIgnored private let connectionOwner = ConnectionOwner()
     @ObservationIgnored private var systemContact = SystemContact()
     @ObservationIgnored private var selfCheckTask: Task<Void, Never>?
     @ObservationIgnored private(set) lazy var selfCheck: SelfCheck = makeSelfCheck()
@@ -392,16 +403,7 @@ final class AppRuntime {
     private func enterVisitor(with setup: OwnSetup, remoteSettings: DoorSettings? = nil) {
         let settings = remoteSettings ?? setup.doorSettings()
         ringer = makeRinger(for: setup)
-        let time: any TimeSource
-        #if DEBUG
-        if launch.heldTime == nil, let fixedTime = launch.fixedTime {
-            time = ScaledTime(start: fixedTime, scale: 1)
-        } else {
-            time = clock
-        }
-        #else
-        time = clock
-        #endif
+        let time = visitorTime
         let configuration = AppConfiguration(
             settings: settings,
             bell: ringer ?? UnavailableBellRinger(),
@@ -428,7 +430,7 @@ final class AppRuntime {
         let settingsStore = SettingsStore(directory: directory)
         let retryTime = StopRetryTime(base: SystemTime())
         let outbox = DetailsOutbox(keyStorage: keyStorage, directory: directory, time: retryTime)
-        let cleanup = ConnectionCleanup(keyStorage: keyStorage, settings: settingsStore, outbox: outbox)
+        let cleanup = ConnectionCleanup(keyStorage: keyStorage, settings: settingsStore, outbox: outbox, owner: connectionOwner)
         let client: SystemClient
         let contact = SystemContact()
         do {
@@ -436,6 +438,7 @@ final class AppRuntime {
                 await cleanup.switchedOff()
             })
         } catch {
+            connectionOwner.release(settingsStore)
             guard connectionLifecycle.isCurrentConnection(generation) else { return }
             await showSetupStart(ifConnectionIs: generation)
             return
@@ -445,7 +448,12 @@ final class AppRuntime {
         connectedSettings = settingsStore
         connectedOutbox = outbox
         startConnection(record, client: client, settings: settingsStore, outbox: outbox)
-        let details = DetailsSendingService(client: client, keyStorage: keyStorage, directory: directory, time: SystemTime(), outbox: outbox, retryTime: retryTime)
+        let owner = connectionOwner
+        let store = settingsStore
+        let details = DetailsSendingService(
+            client: client, keyStorage: keyStorage, directory: directory, time: SystemTime(), outbox: outbox, retryTime: retryTime,
+            isCurrentConnection: { owner.isCurrent(store) }
+        )
         connectedDetails = details
         if connectionObserver == nil {
             connectionObserver = NotificationCenter.default.addObserver(forName: .frontBellNeedsSetup, object: nil, queue: .main) { [weak self] note in
@@ -509,7 +517,7 @@ final class AppRuntime {
     }
 
     private func waitForFirstSettings(generation: Int, ringSeconds: Int?) {
-        let wait = FirstSettingsWait(ask: { [weak self] in
+        let wait = FirstSettingsWait(time: visitorTime, ask: { [weak self] in
             guard let self else { return false }
             return await self.askForFirstSettings(ifConnectionIs: generation, ringSeconds: ringSeconds)
         })
@@ -532,7 +540,7 @@ final class AppRuntime {
         guard stage == .visitor, let client = connectedClient, visitorModel?.settings != settings else { return }
         let configuration = AppConfiguration(
             settings: settings, bell: ringer ?? UnavailableBellRinger(), system: client,
-            details: connectedDetails, time: SystemTime(),
+            details: connectedDetails, time: visitorTime,
             waitSeconds: settings.waitSeconds ?? OwnSetup.defaultWaitSeconds
         )
         showVisitor(model: AppModel(configuration: configuration), prepareBells: false)
@@ -581,6 +589,7 @@ final class AppRuntime {
         connection = nil
         settingsGate = nil
         connectedClient = nil
+        if let current = connectedSettings { connectionOwner.release(current) }
         connectedSettings = nil
         connectedOutbox = nil
         connectedDetails = nil

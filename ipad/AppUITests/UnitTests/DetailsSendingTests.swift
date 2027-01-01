@@ -57,7 +57,8 @@ private func temporaryDirectory() -> URL {
 private func makeService(
     transport: ScriptedTransport,
     directory: URL,
-    prefill: [VisitorDetails] = []
+    prefill: [VisitorDetails] = [],
+    isCurrentConnection: @escaping @Sendable () -> Bool = { true }
 ) throws -> DetailsSendingService {
     let client = try SystemClient(
         address: "https://samples.invalid",
@@ -69,7 +70,8 @@ private func makeService(
         keyStorage: InMemoryKeyStorage(),
         directory: directory,
         time: SystemTime(),
-        prefill: prefill
+        prefill: prefill,
+        isCurrentConnection: isCurrentConnection
     )
 }
 
@@ -209,4 +211,16 @@ private func encodedObject(_ request: HTTPRequest) -> [String: Any] {
 
     #expect(result == .failed)
     #expect(await service.waitingCount == 0)
+}
+
+@Test func switchedOffFromAnOldConnectionLeavesTheOutboxAlone() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let transport = ScriptedTransport([.status(401)])
+    let service = try makeService(transport: transport, directory: directory, isCurrentConnection: { false })
+
+    let result = await service.save(sampleDetails())
+
+    #expect(result == .failed)
+    #expect(await service.waitingCount == 1)
 }

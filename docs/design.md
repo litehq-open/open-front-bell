@@ -88,7 +88,7 @@ The iPad asks the system for settings every 5 minutes. New settings that arrive 
 
 Connected, but no settings yet: **Connected. Waiting for the settings.** with **Try again**. The iPad also asks by itself after 5, 15 and 60 seconds, then every 5 minutes.
 
-An iPad connected before it had a PIN asks for one right after connecting, because Settings cannot be opened without it.
+An iPad that connects without a PIN is asked for one right after connecting, because Settings cannot be opened without it.
 
 **Check everything** in Settings opens a screen with what the app knows about itself, in plain words: version and build, how many companies, which have no bell, PIN, bell account, waiting details, last contact, and for each bell whether it answered and how fast. The check never rings a bell. **Ring a test** beside a bell rings that bell as a visitor's ring does, and tells no connected system. While it rings the button is **Cancel**; Cancel and Back both stop the bell. The foot of Settings shows the version, for example "Version 1.0 (build 57)".
 

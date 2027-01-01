@@ -260,7 +260,10 @@ public actor SystemClient: ConnectedSystem {
         }
         if authGeneration != callGeneration { throw SystemError.switchedOff }
         guard reply.body.count <= Self.maxReplyBytes else { throw SystemError.unavailable }
-        if alsoReceived.contains(reply.status) { return reply }
+        if alsoReceived.contains(reply.status) {
+            lastContact = time.now()
+            return reply
+        }
         switch reply.status {
         case 401:
             key = nil

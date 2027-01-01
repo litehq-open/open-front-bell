@@ -137,6 +137,17 @@ private let marlow = Company(id: "marlow", name: "Marlow Law", whereToFind: "Sui
     #expect(await transport.requests.map(\.method) == ["PUT"])
 }
 
+@Test func anOldSystemConfirmingACancelCountsAsContact() async throws {
+    let clock = FakeClock(start)
+    for status in [404, 405] {
+        clock.advance(by: 30)
+        let transport = FakeTransport { _ in reply(status) }
+        let client = try SystemClient(address: "system.example", key: "key", transport: transport, time: clock)
+        try await client.cancel(ringID: UUID())
+        #expect(await client.lastContact == clock.now())
+    }
+}
+
 @Test func deleteGoesToTheRingAndAnOlderSystemCountsAsReceived() async throws {
     let id = UUID()
     for status in [204, 404, 405] {

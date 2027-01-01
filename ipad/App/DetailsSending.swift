@@ -44,6 +44,7 @@ actor DetailsSendingService: DetailsSending {
     private let client: SystemClient
     private let retryTime: StopRetryTime
     private let ready: Task<Void, Never>?
+    private let isCurrentConnection: @Sendable () -> Bool
 
     init(
         client: SystemClient,
@@ -52,13 +53,15 @@ actor DetailsSendingService: DetailsSending {
         time: any TimeSource,
         outbox sharedOutbox: DetailsOutbox? = nil,
         retryTime sharedRetryTime: StopRetryTime? = nil,
-        prefill: [VisitorDetails] = []
+        prefill: [VisitorDetails] = [],
+        isCurrentConnection: @escaping @Sendable () -> Bool = { true }
     ) {
         let retryTime = sharedRetryTime ?? StopRetryTime(base: time)
         let outbox = sharedOutbox ?? DetailsOutbox(keyStorage: keyStorage, directory: directory, time: retryTime)
         self.outbox = outbox
         self.client = client
         self.retryTime = retryTime
+        self.isCurrentConnection = isCurrentConnection
         if prefill.isEmpty {
             ready = nil
         } else {
@@ -92,7 +95,9 @@ actor DetailsSendingService: DetailsSending {
                 return await waitingCount > 0 ? .waiting : .failed
             }
         } catch SystemError.switchedOff {
-            await outbox.clear()
+            // The current connection's cleanup clears the outbox. An old connection's
+            // late 401 must not clear a newer connection's waiting details.
+            if isCurrentConnection() { await outbox.clear() }
             return .failed
         } catch {
             return await waitingCount > 0 ? .waiting : .failed
