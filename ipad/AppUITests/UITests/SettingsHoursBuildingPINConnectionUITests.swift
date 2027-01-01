@@ -376,20 +376,10 @@ final class SettingsHoursBuildingPINConnectionUITests: XCTestCase {
         XCTAssertTrue(app.textFields["Welcome words"].exists, "Welcome words is still on the page")
         XCTAssertTrue(app.textFields["Notice"].exists, "Notice is still on the page")
 
-        // Next leaves the building name for Welcome words, Next leaves Welcome words for
-        // Notice, and Done closes the keyboard. With the keyboard down the upright form, and
-        // its page button, are back.
-        press(
-            app.buttons["keyboardNext"], in: app,
-            leadsTo: .typing(in: app.textFields["Welcome words"], app),
-            "Next after the building name"
-        )
-        press(
-            app.buttons["keyboardNext"], in: app,
-            leadsTo: .typing(in: app.textFields["Notice"], app),
-            "Next after the welcome words"
-        )
-        press(app.buttons["keyboardDone"], in: app, leadsTo: .noKeyboard(in: app), "Done after the notice")
+        // Save leaves the field and closes the keyboard, so the upright form, and its page
+        // button, are back.
+        pressWithoutAnswer(app.buttons["Save name and look"], in: app, "Save name and look")
+        waitFor(.noKeyboard(in: app), in: app, "the keyboard after Save")
 
         // The new name is saved already, before leaving the page.
         let button = app.buttons["pageButton"]
