@@ -36,5 +36,4 @@ jobs:
       # The picture tests run on a real Mac before a release (ipad/bin/build);
       # GitHub's shared Macs are too slow for them.
       - run: ipad/bin/build
-        # TEMPORARY for #87 short runs: only the UI test classes that touch Settings.
-        env: { IPAD_SCREENSHOTS: "0", IPAD_ONLY_UI: "SettingsPagesUITests,SetupUITests" }
+        env: { IPAD_SCREENSHOTS: "0" }
