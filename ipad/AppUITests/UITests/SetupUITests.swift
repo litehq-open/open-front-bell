@@ -343,9 +343,9 @@ final class SetupUITests: XCTestCase {
 
         let email = app.textFields["Bell account email"]
         XCTAssertTrue(email.isEnabled)
-        enter(Sample.email, into: email, in: app)
+        enter(Sample.email, into: email, in: app, scrolling: true)
         let password = app.secureTextFields["Bell account password"]
-        enter(Sample.password, into: password, in: app)
+        enter(Sample.password, into: password, in: app, scrolling: true)
         press(
             app.buttons["Find bells"], in: app, scrolling: true,
             leadsTo: .text("Bells found: Bell A, Bell B, Bell C", in: app),
