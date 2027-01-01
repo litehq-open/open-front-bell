@@ -194,8 +194,6 @@ struct SettingsPageContext {
     /// Before and Next.
     let showsEndNavigation: Bool
     let goTo: (SettingsPageID) -> Void
-    /// A drag across the page, used for swipe left and right between pages.
-    let swipe: (DragGesture.Value) -> Void
     let makeSelfCheck: () -> SelfCheckModel?
     let onConnect: () -> Void
     let onDisconnect: () -> Void
@@ -266,13 +264,7 @@ struct SettingsPageScaffold<Content: View>: View {
                 KeyboardNavigationBar(title: keyboardButton, action: keyboardAction)
             }
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                .onEnded { value in
-                    context.flow.touch()
-                    context.swipe(value)
-                }
-        )
+        .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { _ in context.flow.touch() })
     }
 }
 
@@ -346,7 +338,6 @@ struct SettingsPagesFrame: View {
                 pages: model,
                 showsEndNavigation: !showSideMenu,
                 goTo: { page in select(page) },
-                swipe: { value in handleSwipe(value) },
                 makeSelfCheck: makeSelfCheck,
                 onConnect: onConnect,
                 onDisconnect: onDisconnect,
@@ -367,6 +358,11 @@ struct SettingsPagesFrame: View {
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(
+                        PageSwipeCatcher { start, translation in
+                            handleSwipe(start: start, translation: translation)
+                        }
+                    )
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -582,21 +578,122 @@ struct SettingsPagesFrame: View {
 
     // MARK: Swipe
 
-    private func handleSwipe(_ value: DragGesture.Value) {
+    private func handleSwipe(start: CGPoint, translation: CGSize) {
         guard !model.isTyping else { return }
-        guard !SwipeGuard.startsOnSwitch(at: value.startLocation) else { return }
+        guard !SwipeGuard.startsOnSwitch(at: start) else { return }
         guard let bounds = SwipeGuard.windowBounds else { return }
         let margin = Look.swipeEdgeMargin
-        let start = value.startLocation
         guard start.x > margin, start.x < bounds.width - margin,
               start.y > margin, start.y < bounds.height - margin else { return }
-        let dx = value.translation.width
-        let dy = value.translation.height
+        let dx = translation.width
+        let dy = translation.height
         guard abs(dx) >= Look.swipeMinDistance, abs(dx) > 2 * abs(dy) else { return }
         if dx < 0 {
             if let next = model.selectedPage.next { select(next) }
         } else {
             if let previous = model.selectedPage.previous { select(previous) }
+        }
+    }
+}
+
+/// Watches drags over the page area for swipe left and right. It uses a UIKit pan
+/// recognizer on the window so it sees the drag beside the page's scroll view, fields
+/// and buttons; touches outside the page area or over a presented screen are ignored.
+struct PageSwipeCatcher: UIViewRepresentable {
+    let onSwipe: @MainActor (CGPoint, CGSize) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onSwipe: onSwipe)
+    }
+
+    func makeUIView(context: Context) -> SwipeCatcherView {
+        let view = SwipeCatcherView()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        context.coordinator.view = view
+        view.onWindowChange = { [weak coordinator = context.coordinator] window in
+            coordinator?.attach(to: window)
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: SwipeCatcherView, context: Context) {
+        context.coordinator.onSwipe = onSwipe
+        context.coordinator.attach(to: uiView.window)
+    }
+
+    static func dismantleUIView(_ uiView: SwipeCatcherView, coordinator: Coordinator) {
+        coordinator.detach()
+    }
+
+    final class SwipeCatcherView: UIView {
+        var onWindowChange: (@MainActor (UIWindow?) -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            onWindowChange?(window)
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        weak var view: UIView?
+        weak var window: UIWindow?
+        private var recognizer: UIPanGestureRecognizer?
+        var onSwipe: @MainActor (CGPoint, CGSize) -> Void
+
+        init(onSwipe: @escaping @MainActor (CGPoint, CGSize) -> Void) {
+            self.onSwipe = onSwipe
+            super.init()
+        }
+
+        func attach(to newWindow: UIWindow?) {
+            guard newWindow !== window else { return }
+            detach()
+            guard let newWindow else { return }
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+            pan.delegate = self
+            pan.cancelsTouchesInView = false
+            pan.delaysTouchesBegan = false
+            pan.delaysTouchesEnded = false
+            pan.maximumNumberOfTouches = 1
+            newWindow.addGestureRecognizer(pan)
+            recognizer = pan
+            window = newWindow
+        }
+
+        func detach() {
+            if let recognizer { window?.removeGestureRecognizer(recognizer) }
+            recognizer = nil
+            window = nil
+        }
+
+        @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
+            guard recognizer.state == .ended else { return }
+            guard let window, let view, view.window != nil else { return }
+            let translation = recognizer.translation(in: window)
+            let end = recognizer.location(in: window)
+            let start = CGPoint(x: end.x - translation.x, y: end.y - translation.y)
+            guard view.bounds.contains(view.convert(start, from: window)) else { return }
+            guard let hit = window.hitTest(start, with: nil) else { return }
+            guard Self.topChild(of: hit, in: window) === Self.topChild(of: view, in: window) else { return }
+            onSwipe(start, translation)
+        }
+
+        private static func topChild(of view: UIView?, in window: UIWindow) -> UIView? {
+            var current = view
+            while let parent = current?.superview {
+                if parent === window { return current }
+                current = parent
+            }
+            return nil
+        }
+
+        nonisolated func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
         }
     }
 }
