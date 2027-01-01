@@ -344,9 +344,11 @@ struct SecondaryButtonStyle: ButtonStyle {
     }
 }
 
-/// Set-up main button: 44 pt high, filled with the owner colour.
+/// Set-up main button: 44 pt high, filled with the owner colour. Pass `fillsWidth: false`
+/// for a compact button beside other controls, such as Back to the front door in Settings.
 struct SetupPrimaryButtonStyle: ButtonStyle {
     let theme: Theme
+    var fillsWidth = true
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -356,7 +358,7 @@ struct SetupPrimaryButtonStyle: ButtonStyle {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, Look.buttonHorizontalPadding)
             .padding(.vertical, Look.setupButtonVerticalPadding)
-            .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight)
+            .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: Look.setupTargetHeight)
             .background(theme.owner.opacity(configuration.isPressed ? Look.pressedOpacity : 1))
             .clipShape(RoundedRectangle(cornerRadius: Look.corner))
     }
