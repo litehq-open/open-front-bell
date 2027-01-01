@@ -445,17 +445,19 @@ final class SettingsCompaniesBellsUITests: XCTestCase {
                 waitForText(app, Sample.bellsSubtitle, "Bells \(shape.name)")
             }
 
+            // No bells have been found in this test, so the shared menu has one choice:
+            // "No bell yet". A tap outside closes it and keeps the bell as it was.
             let bell = app.buttons["Bell for Bridge Physio"]
+            let noBell = app.buttons["choice-"]
             press(
                 bell, in: app, scrolling: true,
-                leadsTo: .shows(app.buttons["choice-bell-a"], "Bridge Physio's bell choices \(shape.name)"),
+                leadsTo: .shows(noBell, "Bridge Physio's bell choices \(shape.name)"),
                 "Bridge Physio's bell \(shape.name)"
             )
             let physioTest = app.buttons["Test bell for Bridge Physio"]
             XCTAssertFalse(physioTest.isEnabled, "Test is grey while Bridge Physio has no bell (\(shape.name))")
-            // A tap outside the choices closes them and keeps the bell as it was.
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.9)).tap()
-            waitFor(.gone(app.buttons["choice-bell-a"], "the bell choices \(shape.name)"), in: app, "tap outside \(shape.name)")
+            waitFor(.gone(noBell, "the bell choices \(shape.name)"), in: app, "tap outside \(shape.name)")
             waitFor(.value(of: bell, is: "No bell yet"), in: app, "Bridge Physio's bell after closing \(shape.name)")
 
             let ring = app.buttons["ringLength"]
@@ -476,6 +478,11 @@ final class SettingsCompaniesBellsUITests: XCTestCase {
     // MARK: Connected
 
     func testConnectedCompaniesAndBellsAreReadOnlyAndSayWhereToChangeThem() {
+        // Give this iPad its own door first, so Disconnect has one to come back to.
+        let own = launchSettings()
+        waitForText(own, Sample.visitorTitle, "the own front door")
+        own.terminate()
+
         let app = launch(["--connected-pretend", "--finder", "three"])
         waitForText(app, Sample.visitorTitle, "connected visitor screen")
         holdLogo(in: app)
@@ -510,6 +517,12 @@ final class SettingsCompaniesBellsUITests: XCTestCase {
         let disconnect = app.buttons["Disconnect from this system"]
         let alert = app.alerts["Disconnect from this system?"]
         press(disconnect, in: app, scrolling: true, leadsTo: .shows(alert, "the question"), "Disconnect")
-        press(alert.buttons["Disconnect"], in: app, leadsTo: .text("Let's set up your front door", in: app), "Disconnect in the question")
+        press(
+            alert.buttons["Disconnect"], in: app,
+            leadsTo: .text(Sample.visitorTitle, in: app),
+            "Disconnect in the question"
+        )
+        XCTAssertFalse(app.buttons["backToFrontDoor"].exists, "Settings closed after Disconnect")
+        XCTAssertTrue(app.staticTexts["Marlow Law"].exists, "the own door and its companies are back")
     }
 }
