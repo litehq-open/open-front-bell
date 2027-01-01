@@ -168,6 +168,7 @@ struct BuildingPage: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Look.cardPadding)

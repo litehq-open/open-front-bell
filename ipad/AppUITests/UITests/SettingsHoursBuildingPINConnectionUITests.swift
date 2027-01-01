@@ -171,17 +171,39 @@ final class SettingsHoursBuildingPINConnectionUITests: XCTestCase {
         return (stored, formatter.string(from: Date()))
     }
 
-    /// The first choice in the open list that can be taken, is not the chosen one and has a
-    /// different name from `current`.
-    private func firstOtherChoice(in choices: XCUIElementQuery, notNamed current: String) -> XCUIElement? {
-        let count = choices.count
-        guard count > 0 else { return nil }
-        for index in 0..<count {
-            let choice = choices.element(boundBy: index)
-            guard choice.exists, choice.isEnabled, choice.isHittable, !choice.isSelected else { continue }
-            let title = choice.label
-            guard !title.isEmpty, title != current else { continue }
-            return choice
+    /// A choice in the open list that can be taken, is not the chosen one and has a different
+    /// name from `current`. The list opens with the chosen row in the middle and the rows
+    /// beside it can share its name (the zones of one offset do), so the list is scrolled a
+    /// little at a time until a row with another name is in the open.
+    private func otherChoice(in choices: XCUIElementQuery, notNamed current: String) -> XCUIElement? {
+        var from = 0
+        for _ in 0...15 {
+            let count = choices.count
+            var top: Int?
+            var bottom: Int?
+            var index = from
+            while index < count {
+                let choice = choices.element(boundBy: index)
+                if choice.exists, choice.isHittable {
+                    if top == nil { top = index }
+                    bottom = index
+                    if choice.isEnabled, !choice.isSelected, !choice.label.isEmpty, choice.label != current {
+                        return choice
+                    }
+                } else if top != nil {
+                    break
+                }
+                index += 1
+            }
+            guard let top, let bottom else { return nil }
+            from = max(0, top - 1)
+            // Drag from a row in the middle of the open part of the list, so the touch starts
+            // inside the card and moves the list, not the page behind it.
+            let grip = choices.element(boundBy: (top + bottom) / 2)
+            let start = grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let end = start.withOffset(CGVector(dx: 0, dy: -300))
+            start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+            _ = standsStill(grip, limit: Limit.still * 4)
         }
         return nil
     }
@@ -344,7 +366,7 @@ final class SettingsHoursBuildingPINConnectionUITests: XCTestCase {
         XCTAssertFalse(zoneBefore.isEmpty, "the time zone field shows the zone")
         let choices = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "choice-"))
         press(zone, in: app, leadsTo: .shows(choices.firstMatch, "the time zone choices"), "the time zone menu")
-        let picked = firstOtherChoice(in: choices, notNamed: zoneBefore)
+        let picked = otherChoice(in: choices, notNamed: zoneBefore)
         XCTAssertNotNil(picked, "a time zone other than the current one is in the open list")
         guard let picked else { return }
         let pickedName = picked.label
@@ -353,6 +375,21 @@ final class SettingsHoursBuildingPINConnectionUITests: XCTestCase {
         waitFor(.value(of: preview, contains: "Tower"), in: app, "the preview after choosing a time zone")
         XCTAssertTrue(app.textFields["Welcome words"].exists, "Welcome words is still on the page")
         XCTAssertTrue(app.textFields["Notice"].exists, "Notice is still on the page")
+
+        // Next leaves the building name for Welcome words, Next leaves Welcome words for
+        // Notice, and Done closes the keyboard. With the keyboard down the upright form, and
+        // its page button, are back.
+        press(
+            app.buttons["keyboardNext"], in: app,
+            leadsTo: .typing(in: app.textFields["Welcome words"], app),
+            "Next after the building name"
+        )
+        press(
+            app.buttons["keyboardNext"], in: app,
+            leadsTo: .typing(in: app.textFields["Notice"], app),
+            "Next after the welcome words"
+        )
+        press(app.buttons["keyboardDone"], in: app, leadsTo: .noKeyboard(in: app), "Done after the notice")
 
         // The new name is saved already, before leaving the page.
         let button = app.buttons["pageButton"]
@@ -424,6 +461,11 @@ final class SettingsHoursBuildingPINConnectionUITests: XCTestCase {
         // Typing the new PIN shows no strong password offer (#84).
         enter("123456", into: newPIN, in: app, scrolling: true, "new PIN")
         assertNoStrongPasswordOffer(in: app, "new PIN")
+
+        // Next leaves the new PIN for the second field and Done closes the keyboard. With the
+        // keyboard down the upright form, and its page button, are back.
+        press(app.buttons["keyboardNext"], in: app, leadsTo: .typing(in: confirmPIN, app), "Next after the new PIN")
+        press(app.buttons["keyboardDone"], in: app, leadsTo: .noKeyboard(in: app), "Done after the new PIN")
 
         // Nothing typed is lost by choosing another page and coming back.
         goToPage(Pages.overview, in: app, "Overview")
