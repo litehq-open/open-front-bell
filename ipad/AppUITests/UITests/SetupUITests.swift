@@ -96,6 +96,35 @@ final class SetupUITests: XCTestCase {
         press(item, in: app, leadsTo: .value(of: menu, is: bell), label)
     }
 
+    /// A PIN field says it takes a one-time code, so iPadOS never offers its own strong password
+    /// over it. The offer is the system's "Fill Strong Password" button, with the identifier
+    /// `GenerateStrongPasswordButton`; it shows in the app or in the system's own window.
+    private func assertNoStrongPasswordOffer(
+        in app: XCUIApplication,
+        _ label: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let offer = NSPredicate(
+            format: "identifier == %@ OR label == %@",
+            "GenerateStrongPasswordButton",
+            "Fill Strong Password"
+        )
+        let inApp = app.descendants(matching: .any).matching(offer).firstMatch
+        XCTAssertFalse(
+            inApp.exists,
+            "\(label): the app offers a strong password over the PIN field",
+            file: file, line: line
+        )
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let inSystem = springboard.descendants(matching: .any).matching(offer).firstMatch
+        XCTAssertFalse(
+            inSystem.exists,
+            "\(label): the system offers a strong password over the PIN field",
+            file: file, line: line
+        )
+    }
+
     private func enterPIN(
         _ app: XCUIApplication,
         _ value: String,
@@ -105,6 +134,8 @@ final class SetupUITests: XCTestCase {
     ) {
         let pin = app.secureTextFields["PIN (6 numbers)"]
         enter(value, into: pin, in: app, scrolling: true, label(suffix, "first PIN"))
+        // The cursor is in the PIN field now: the strong password offer must not be there.
+        assertNoStrongPasswordOffer(in: app, label(suffix, "first PIN"))
         let again = app.secureTextFields["Type the PIN again"]
         enter(confirm ?? value, into: again, in: app, scrolling: true, label(suffix, "second PIN"))
         press(app.buttons["Set PIN"], in: app, scrolling: true, leadsTo: .text(message, in: app), label(suffix, "Set PIN"))
@@ -587,9 +618,12 @@ final class SetupUITests: XCTestCase {
 
         let newPIN = app.secureTextFields["New 6-number PIN"]
         enter("123456", into: newPIN, in: app, scrolling: true, "new PIN")
+        // The cursor is in the PIN field now: the strong password offer must not be there.
+        assertNoStrongPasswordOffer(in: app, "settings-keyboard: new PIN")
         let confirmPIN = app.secureTextFields["Type the PIN again"]
         press(next, in: app, leadsTo: .typing(in: confirmPIN, app), "Next after new PIN")
         typeAtCursor("654321", into: confirmPIN, in: app, "second PIN")
+        assertNoStrongPasswordOffer(in: app, "settings-keyboard: second PIN")
         XCTAssertFalse((confirmPIN.value as? String ?? "").isEmpty)
         press(done, in: app, leadsTo: .noKeyboard(in: app), "Done after second PIN")
         app.terminate()
