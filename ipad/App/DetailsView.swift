@@ -289,9 +289,7 @@ struct DetailsFormPanel: View {
             .onChange(of: focusedField) { _, field in
                 form.setFocus(field)
                 if let field {
-                    withAnimation {
-                        proxy.scrollTo(field, anchor: .center)
-                    }
+                    proxy.scrollTo(field, anchor: .center)
                 }
             }
             .onAppear {
@@ -395,7 +393,7 @@ struct DetailsFormPanel: View {
                     .submitLabel(isLast(field) ? .done : .next)
                     .onSubmit(advanceFocus)
             )
-            .keyboardType(.phonePad)
+            .keyboardType(.numbersAndPunctuation)
         case .email:
             inputChrome(
                 field,
@@ -469,14 +467,7 @@ struct DetailsFormPanel: View {
     }
 
     private func advanceFocus() {
-        guard let focusedField,
-              let index = form.shownFields.firstIndex(of: focusedField) else { return }
-        let nextIndex = index + 1
-        if form.shownFields.indices.contains(nextIndex) {
-            self.focusedField = form.shownFields[nextIndex]
-        } else {
-            self.focusedField = nil
-        }
+        focusedField = form.nextField(after: focusedField)
     }
 
     private var sendButton: some View {
