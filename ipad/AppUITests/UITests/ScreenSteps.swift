@@ -374,7 +374,8 @@ extension XCTestCase {
         return app
     }
 
-    /// Turns the iPad and waits until the app's window has that shape.
+    /// Turns the iPad and waits until the app's window has that shape and the first card
+    /// has the same frame in two readings in a row.
     func turn(
         _ app: XCUIApplication,
         to orientation: UIDeviceOrientation,
@@ -387,6 +388,19 @@ extension XCTestCase {
         }
         if !hasShape() { XCUIDevice.shared.orientation = orientation }
         XCTAssertTrue(isReached(hasShape), "the window did not turn", file: file, line: line)
+
+        // The window takes its new shape before the cards finish moving into it.
+        // A screen without a card has nothing to wait for.
+        let firstCard = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ring ")).firstMatch
+        guard firstCard.exists else { return }
+        var last = firstCard.frame
+        _ = isReached {
+            guard firstCard.exists else { return false }
+            let frame = firstCard.frame
+            guard frame.width > 0, frame.height > 0 else { return false }
+            defer { last = frame }
+            return frame == last
+        }
     }
 
     /// Moves the held clock. The app knows the steps 1, 20 and 45 seconds (`HeldTime.steps`).
