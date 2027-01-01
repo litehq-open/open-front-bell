@@ -30,6 +30,30 @@ The details screens add `ringing-details`, `details-keyboard`, `details-sent`,
 `details-waiting`, `details-could-not-save`, `no-answer-details`,
 `details-after-hours` and `ringing-no-details`, upright and sideways.
 
+### The build number
+
+The build number is the number of commits up to the one being built.
+`ipad/bin/build --build-number` prints it, and needs no Xcode. The script gives it
+to Xcode as `CURRENT_PROJECT_VERSION`; do the same when you build for a real iPad
+in another way:
+
+```sh
+xcodebuild ... CURRENT_PROJECT_VERSION="$(ipad/bin/build --build-number)"
+```
+
+Without git, or in a clone without the whole history, the number is 1.
+Started straight from Xcode it is also 1.
+
+## The self-check file
+
+At every start, and then every 5 minutes, the app writes
+`Application Support/FrontBell/self-check.json`: the time, version and build, how
+many companies there are and how many have no bell, whether a PIN and a bell
+account are saved, whether visitor details are waiting, the last contact with a
+connected system, and for each bell its id, whether it answered and in how many
+milliseconds. It never holds a password, key, PIN, email, name or anything a
+visitor typed, and the check never rings a bell.
+
 ## Trying the samples
 
 A debug build started with `--samples` uses Harbour House and its six companies,

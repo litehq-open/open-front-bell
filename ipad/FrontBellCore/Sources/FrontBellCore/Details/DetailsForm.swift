@@ -167,6 +167,13 @@ public enum DetailsSaveResult: Equatable, Sendable {
         shownFields.contains(field)
     }
 
+    /// The next field shown after the current one, or nil after the last field.
+    public func nextField(after field: Field?) -> Field? {
+        guard let field, let index = shownFields.firstIndex(of: field) else { return nil }
+        let nextIndex = index + 1
+        return shownFields.indices.contains(nextIndex) ? shownFields[nextIndex] : nil
+    }
+
     /// The name is always needed. Other fields are needed only when settings say required.
     public func isNeeded(_ field: Field) -> Bool {
         guard isShown(field) else { return false }

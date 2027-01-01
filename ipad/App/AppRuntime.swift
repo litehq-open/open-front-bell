@@ -66,6 +66,9 @@ final class AppRuntime {
     @ObservationIgnored private var connectReturnsToSettings = false
     @ObservationIgnored private var connectionObserver: NSObjectProtocol?
     @ObservationIgnored private let connectionLifecycle = ConnectionLifecycle()
+    @ObservationIgnored private var systemContact = SystemContact()
+    @ObservationIgnored private var selfCheckTask: Task<Void, Never>?
+    @ObservationIgnored private(set) lazy var selfCheck: SelfCheck = makeSelfCheck()
     private(set) var connectCode: String?
     private(set) var connectApproveURL: URL?
     private(set) var connectMessage: String?
@@ -99,6 +102,7 @@ final class AppRuntime {
             showVisitor(model: AppModel(configuration: samples), prepareBells: false)
             return
         }
+        defer { startSelfCheck() }
 #if DEBUG
         if launch.seedConnected {
             await SettingsStore().forget()
@@ -380,8 +384,9 @@ final class AppRuntime {
         let outbox = DetailsOutbox(keyStorage: keyStorage, time: retryTime)
         let cleanup = ConnectionCleanup(keyStorage: keyStorage, settings: settingsStore, outbox: outbox)
         let client: SystemClient
+        let contact = SystemContact()
         do {
-            client = try SystemClient(address: record.address, key: record.key, transport: launch.connectedTransport ?? URLSessionTransport(), onSwitchedOff: {
+            client = try SystemClient(address: record.address, key: record.key, transport: ContactNotingTransport(base: launch.connectedTransport ?? URLSessionTransport(), contact: contact), onSwitchedOff: {
                 await cleanup.switchedOff()
             })
         } catch {
@@ -389,6 +394,7 @@ final class AppRuntime {
             await showSetupStart(ifConnectionIs: generation)
             return
         }
+        systemContact = contact
         connectedClient = client
         connectedSettings = settingsStore
         connectedOutbox = outbox
@@ -552,6 +558,74 @@ final class AppRuntime {
             await ringer.prepareAll()
         }
     }
+
+    // MARK: Self-check
+
+    static var appVersion: AppVersion { AppVersion(info: Bundle.main.infoDictionary) }
+
+    private func startSelfCheck() {
+        let selfCheck = selfCheck
+        selfCheckTask = Task { await selfCheck.run() }
+    }
+
+    private func makeSelfCheck() -> SelfCheck {
+        let probe = BellProbe(keyStorage: keyStorage)
+        let usesPretendBells = usesPretendBells
+        return SelfCheck(
+            version: Self.appVersion,
+            directory: store.fileURL.deletingLastPathComponent(),
+            read: { [weak self] in await self?.selfCheckInput() },
+            askBell: { id in
+                if usesPretendBells { return }
+                try await probe.ask(bellID: id)
+            }
+        )
+    }
+
+    private func selfCheckInput() async -> SelfCheckInput {
+        let connected = connectedClient != nil
+        let companies: [Company]
+        if connected {
+            companies = await connectedSettings?.settings?.companies ?? []
+        } else {
+            companies = await store.setup?.companies ?? []
+        }
+        let waiting = await connectedOutbox?.waitingCount ?? 0
+        let pinSet = (try? await pin.isSet()) ?? false
+        return SelfCheckInput(
+            companies: companies,
+            isConnected: connected,
+            pinSet: pinSet,
+            bellAccountSaved: (try? TapoAccount.load(from: keyStorage)) != nil,
+            waitingDetails: waiting > 0,
+            lastContact: systemContact.last
+        )
+    }
+
+    /// The "Check everything" screen. Its test ring uses the same ringer, sound and
+    /// ring length as a visitor's ring, with the bell account saved now.
+    func makeSelfCheckModel() -> SelfCheckModel? {
+        guard let flow = settingsFlow, flow.gate == .open else { return nil }
+        let bell: any BellRinging
+        if usesPretendBells {
+            bell = pretendBell
+        } else if let account = try? TapoAccount.load(from: keyStorage) {
+            let finder = BellFinder(account: account, keyStorage: keyStorage)
+            bell = TapoRinger(account: account, finder: finder, settings: TapoRinger.RingSettings(ownSetup: flow.setup))
+        } else {
+            bell = UnavailableBellRinger()
+        }
+        let selfCheck = selfCheck
+        return SelfCheckModel(bell: bell, check: { await selfCheck.check() })
+    }
+
+    #if DEBUG
+    private var usesPretendBells: Bool { launch.finderMode != nil }
+    private var pretendBell: any BellRinging { PretendBell() }
+    #else
+    private var usesPretendBells: Bool { false }
+    private var pretendBell: any BellRinging { UnavailableBellRinger() }
+    #endif
 
     // MARK: Bell services
 

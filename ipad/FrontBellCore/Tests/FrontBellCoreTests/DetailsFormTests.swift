@@ -122,6 +122,23 @@ private func makeForm(
     #expect(!afterHours.canSend)
 }
 
+@Test @MainActor func detailsFormAdvancesFocusInShownFieldOrder() {
+    let clock = detailsClock()
+    let recorder = SaveRecorder()
+    let form = makeForm(
+        clock: clock,
+        ask: questions(phone: .required, email: .optional, message: .required),
+        context: .afterHours,
+        recorder: recorder
+    )
+
+    #expect(form.nextField(after: nil) == nil)
+    #expect(form.nextField(after: .name) == .phone)
+    #expect(form.nextField(after: .phone) == .email)
+    #expect(form.nextField(after: .email) == .message)
+    #expect(form.nextField(after: .message) == nil)
+}
+
 @Test @MainActor func detailsFormKnowsTheLengthsTheGuideAllows() {
     #expect(DetailsForm.maxLength(for: .name) == 120)
     #expect(DetailsForm.maxLength(for: .phone) == 40)

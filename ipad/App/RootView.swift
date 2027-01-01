@@ -34,7 +34,8 @@ struct RootView: View {
                         flow: settingsFlow,
                         onDone: { Task { await runtime.closeSettings() } },
                         onDisconnect: { Task { await runtime.disconnect() } },
-                        onConnect: { runtime.openConnect(fromSettings: true) }
+                        onConnect: { runtime.openConnect(fromSettings: true) },
+                        makeSelfCheck: { runtime.makeSelfCheckModel() }
                     )
                 } else if let model = runtime.visitorModel,
                    let settings = model.settings,

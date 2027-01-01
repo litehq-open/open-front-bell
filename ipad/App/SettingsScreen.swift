@@ -14,6 +14,7 @@ struct SettingsScreen: View {
     let onDone: () -> Void
     let onDisconnect: () -> Void
     let onConnect: () -> Void
+    let makeSelfCheck: () -> SelfCheckModel?
     @State private var pinText = ""
     @State private var name = ""
     @State private var welcome = ""
@@ -254,6 +255,12 @@ struct SettingsScreen: View {
                         Button("Change PIN") { focused = nil; let a = newPIN, b = confirmPIN; newPIN = ""; confirmPIN = ""; Task { localMessage = await flow.changePIN(a, confirmation: b) } }
                             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                     }
+                    SettingsCheckEverything(
+                        theme: Theme(hex: flow.setup.color),
+                        timeZone: flow.setup.timeZone,
+                        makeModel: makeSelfCheck,
+                        onTouch: { flow.touch() }
+                    )
                     if flow.mode == .connected {
                         Button("Disconnect from this system") { confirmsDisconnect = true }
                             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
@@ -263,6 +270,7 @@ struct SettingsScreen: View {
                     }
                     if let message = flow.message ?? localMessage { Text(message).lookFont(.body).foregroundStyle(Look.secondText) }
                     Button("Done", action: onDone).buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: flow.setup.color)))
+                    SettingsVersionLine()
                 }
             }
             .padding(Look.blockPadding)
