@@ -2,6 +2,8 @@
 # Builds the iPad app, runs every test, and writes screenshots to ipad/shots/.
 # IPAD_SCREENSHOTS=0 leaves out the tests that only take pictures (testScreenshot...).
 # GitHub uses that: its shared Macs are too slow for them.
+# TEMPORARY for #87 short runs: IPAD_ONLY_UI lists UI test classes, comma separated;
+# all unit tests still run. Removed before the full run.
 # --build-number only prints the build number, and needs no Xcode.
 set -euo pipefail
 
@@ -74,9 +76,21 @@ if [ "${IPAD_SCREENSHOTS:-1}" = 0 ]; then
     echo "Leaving out ${#SKIP[@]} picture tests."
 fi
 
+# TEMPORARY for #87 short runs: run only the named UI test classes (and every unit test).
+ONLY=()
+if [ -n "${IPAD_ONLY_UI:-}" ]; then
+    IFS=',' read -r -a ONLY_CLASSES <<< "$IPAD_ONLY_UI"
+    ONLY+=("-only-testing:OpenFrontBellTests")
+    for only_class in "${ONLY_CLASSES[@]}"; do
+        [ -n "$only_class" ] && ONLY+=("-only-testing:OpenFrontBellUITests/$only_class")
+    done
+    echo "Only these UI test classes run: $IPAD_ONLY_UI."
+fi
+
 # A test may take 10 minutes: a shared Mac can stand still for a long time in the middle of one.
 xcodebuild test \
     ${SKIP[@]+"${SKIP[@]}"} \
+    ${ONLY[@]+"${ONLY[@]}"} \
     -test-timeouts-enabled YES \
     -default-test-execution-time-allowance 600 \
     -maximum-test-execution-time-allowance 600 \
