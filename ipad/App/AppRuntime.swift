@@ -139,7 +139,14 @@ final class AppRuntime {
 #endif
         if (try? await deviceLink.modeAtStart()) == .connected,
            let record = try? await deviceLink.stored() {
-            await enterConnected(record)
+            if (try? await pin.isSet()) == true {
+                await enterConnected(record)
+            } else {
+                // The record stays until a PIN is chosen: without one Settings can
+                // never open and Disconnect cannot be reached.
+                let ringSeconds = await ringLengthStore.seconds(migrating: (await store.setup)?.ringSeconds)
+                await enterConnectedOrShowPIN(record, ringSeconds: ringSeconds)
+            }
             return
         }
         let flow = makeSetupFlow()
@@ -235,14 +242,7 @@ final class AppRuntime {
                     settingsFlow = nil
                     connectReturnsToSettings = false
                     // Without a PIN nobody could open Settings to give the bell account.
-                    let pinFlow = makeSetupFlow()
-                    await pinFlow.open()
-                    if pinFlow.hasPIN {
-                        await enterConnected(record, ringSeconds: ringSeconds)
-                    } else {
-                        approvedWithoutPIN = (record, ringSeconds, pinFlow)
-                        stage = .choosingPIN
-                    }
+                    await enterConnectedOrShowPIN(record, ringSeconds: ringSeconds)
                 case .expired:
                     connectMessage = "That code ran out. Try again."
                     isConnecting = false
@@ -261,6 +261,19 @@ final class AppRuntime {
                 connectMessage = "The system could not be reached. Check the address and try again."
                 isConnecting = false
             }
+        }
+    }
+
+    /// Opens the door when the iPad already has a PIN, and otherwise asks for one
+    /// while keeping the approved record.
+    private func enterConnectedOrShowPIN(_ record: DeviceLinkRecord, ringSeconds: Int) async {
+        let pinFlow = makeSetupFlow()
+        await pinFlow.open()
+        if pinFlow.hasPIN {
+            await enterConnected(record, ringSeconds: ringSeconds)
+        } else {
+            approvedWithoutPIN = (record, ringSeconds, pinFlow)
+            stage = .choosingPIN
         }
     }
 

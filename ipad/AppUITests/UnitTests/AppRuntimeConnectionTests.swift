@@ -137,12 +137,41 @@ struct AppRuntimeConnectionTests {
         await runtime.disconnect()
     }
 
+    @Test @MainActor func startingWithAStoredLinkAndNoPINStillAsksForOne() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storage = InMemoryKeyStorage()
+        let system = ChangingSystem()
+        let first = AppRuntime(
+            launch: AppLaunch(connectTransport: system, connectedTransport: system),
+            store: OwnSetupStore(directory: directory), keyStorage: storage
+        )
+        await first.start()
+        first.openConnect()
+        first.connect(address: "https://system.example")
+        #expect(await eventually { first.stage == .choosingPIN })
+        #expect(try storage.load(.deviceLink) != nil)
+
+        // Relaunching before a PIN is chosen keeps the record and asks again.
+        let relaunched = AppRuntime(
+            launch: AppLaunch(connectTransport: system, connectedTransport: system),
+            store: OwnSetupStore(directory: directory), keyStorage: storage
+        )
+        await relaunched.start()
+        #expect(relaunched.stage == .choosingPIN)
+        #expect(try storage.load(.deviceLink) != nil)
+        #expect(await relaunched.choosePIN("395827", confirmation: "395827") == nil)
+        #expect(relaunched.stage == .visitor)
+        await relaunched.disconnect()
+    }
+
     @Test @MainActor func onlyCancelAndChooseAnotherTellTheSystem() async throws {
-        for (reply, leave, told) in [
-            (RingAnswer.waiting, { @MainActor (model: AppModel) in model.cancelRing() }, 1),
-            (.cannotCome, { @MainActor (model: AppModel) in model.chooseAnother() }, 1),
-            (.coming, { @MainActor (model: AppModel) in model.comingDone() }, 0),
-        ] {
+        let cases: [(RingAnswer, @MainActor (AppModel) -> Void, Int)] = [
+            (RingAnswer.waiting, { @MainActor model in model.cancelRing() }, 1),
+            (.cannotCome, { @MainActor model in model.chooseAnother() }, 1),
+            (.coming, { @MainActor model in model.comingDone() }, 0),
+        ]
+        for (reply, leave, told) in cases {
             let system = RecordingSystem(reply: reply)
             let model = AppModel(configuration: AppConfiguration(
                 settings: Samples.settings, bell: PretendBell(), system: system, details: nil,

@@ -83,8 +83,14 @@ struct WaitingForSettingsView: View {
 struct ChooseDoorPINView: View {
     static let title = "Choose a PIN"
 
+    private enum Field: Hashable {
+        case pin
+        case pinAgain
+    }
+
     /// Returns what is wrong with the PIN, or nil when it is saved.
     let onChoose: @MainActor (String, String) async -> String?
+    @FocusState private var focused: Field?
     @State private var first = ""
     @State private var again = ""
     @State private var problem: String?
@@ -95,13 +101,30 @@ struct ChooseDoorPINView: View {
                 Text(Self.title).lookFont(.title).foregroundStyle(Look.text).accessibilityAddTraits(.isHeader)
                 Text("The PIN opens Settings on this iPad. You need it to add the bells.")
                     .lookFont(.body).foregroundStyle(Look.text)
-                field("PIN", text: $first)
-                field("Type the PIN again", text: $again)
+                SetupLabeledField("PIN", focused: focused == .pin) {
+                    SecureField("", text: $first)
+                        .keyboardType(.numbersAndPunctuation)
+                        .focused($focused, equals: .pin)
+                        .submitLabel(.next)
+                        .onSubmit { focused = .pinAgain }
+                        .privacySensitive()
+                        .accessibilityLabel("PIN")
+                }
+                SetupLabeledField("Type the PIN again", focused: focused == .pinAgain) {
+                    SecureField("", text: $again)
+                        .keyboardType(.numbersAndPunctuation)
+                        .focused($focused, equals: .pinAgain)
+                        .submitLabel(.done)
+                        .onSubmit { focused = nil }
+                        .privacySensitive()
+                        .accessibilityLabel("Type the PIN again")
+                }
                 if let problem { Text(problem).lookFont(.body).foregroundStyle(Look.secondText) }
                 Button("Set PIN") {
                     let pin = first, confirmation = again
                     first = ""
                     again = ""
+                    focused = nil
                     Task { problem = await onChoose(pin, confirmation) }
                 }
                 .buttonStyle(SetupPrimaryButtonStyle(theme: Theme(hex: OwnSetup.defaultColor)))
@@ -111,16 +134,8 @@ struct ChooseDoorPINView: View {
             .frame(maxWidth: Look.setupStartMaxWidth, minHeight: Look.setupStartMinHeight, alignment: .center)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
         .frame(maxWidth: .infinity)
         .background(Look.background.ignoresSafeArea())
-    }
-
-    private func field(_ title: String, text: Binding<String>) -> some View {
-        SetupLabeledField(title, focused: false) {
-            SecureField("", text: text)
-                .keyboardType(.numberPad)
-                .privacySensitive()
-                .accessibilityLabel(title)
-        }
     }
 }

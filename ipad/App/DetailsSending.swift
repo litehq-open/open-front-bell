@@ -78,7 +78,10 @@ actor DetailsSendingService: DetailsSending {
     }
 
     func save(_ details: VisitorDetails) async -> DetailsSaveResult {
+        guard isCurrentConnection() else { return .failed }
         await ready?.value
+        // An old connection's save must not refill the outbox after cleanup cleared it.
+        guard isCurrentConnection() else { return .failed }
         do {
             try await outbox.add(details)
         } catch {
