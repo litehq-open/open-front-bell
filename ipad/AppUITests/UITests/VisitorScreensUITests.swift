@@ -122,10 +122,17 @@ final class VisitorScreensUITests: XCTestCase {
         line: UInt = #line
     ) {
         let window = app.windows.firstMatch.frame
+        var attached = false
         for label in labels {
             let button = app.buttons[label]
             XCTAssertTrue(button.exists, "\(label) is missing", file: file, line: line)
             let frame = button.frame
+            let offWindow = frame.minX < window.minX - 1 || frame.maxX > window.maxX + 1
+                || frame.minY < window.minY - 1 || frame.maxY > window.maxY + 1
+            if offWindow, !attached {
+                attachScreenshot(app, named: "card-off-window")
+                attached = true
+            }
             XCTAssertGreaterThanOrEqual(frame.minX, window.minX - 1, "\(label) is off the left", file: file, line: line)
             XCTAssertLessThanOrEqual(frame.maxX, window.maxX + 1, "\(label) is off the right", file: file, line: line)
             XCTAssertGreaterThanOrEqual(frame.minY, window.minY - 1, "\(label) is off the top", file: file, line: line)
