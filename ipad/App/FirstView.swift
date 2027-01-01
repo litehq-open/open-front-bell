@@ -17,6 +17,8 @@ struct FirstView: View {
     let time: String
     let hoursLine: String?
     let clock: any TimeSource
+    /// False when details are on: the sentence would then not be true.
+    let showsFooter: Bool
     let onRing: (Company) -> Void
     var onOpenSettings: (() -> Void)? = nil
     var onSearching: ((Bool) -> Void)? = nil
@@ -143,7 +145,7 @@ struct FirstView: View {
             words: words,
             hoursLine: hoursLine,
             wide: wide,
-            dark: false,
+            closed: false,
             onBack: back,
             onOpenSettings: onOpenSettings
         )
@@ -186,19 +188,17 @@ struct FirstView: View {
         if scrolls {
             CompanyGrid(
                 companies: layout.companies,
-                enabled: true,
                 theme: theme,
                 columns: layout.columns,
                 nameSize: layout.nameSize,
                 rowHeight: nil,
-                showsAction: true,
-                onRing: ring
+                action: .ring,
+                onTap: ring
             )
         } else {
             GeometryReader { geometry in
                 CompanyGrid(
                     companies: layout.companies,
-                    enabled: true,
                     theme: theme,
                     columns: layout.columns,
                     nameSize: layout.nameSize,
@@ -207,8 +207,8 @@ struct FirstView: View {
                         count: layout.companies.count,
                         columns: layout.columns
                     ),
-                    showsAction: true,
-                    onRing: ring
+                    action: .ring,
+                    onTap: ring
                 )
             }
         }
@@ -283,12 +283,15 @@ struct FirstView: View {
         }
     }
 
+    @ViewBuilder
     private var footer: some View {
-        Text(FirstView.footer)
-            .lookFont(.small)
-            .foregroundStyle(Look.secondText)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        if showsFooter {
+            Text(FirstView.footer)
+                .lookFont(.small)
+                .foregroundStyle(Look.secondText)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private func rows(_ companies: [Company]) -> some View {
@@ -296,10 +299,9 @@ struct FirstView: View {
             ForEach(companies) { company in
                 CompanyRow(
                     company: company,
-                    enabled: true,
                     theme: theme,
-                    showsAction: true,
-                    onRing: ring
+                    action: .ring,
+                    onTap: ring
                 )
             }
         }
@@ -405,13 +407,12 @@ struct SearchField: View {
 /// The company cards in a grid. Columns and name size come from `DirectoryLayout`.
 struct CompanyGrid: View {
     let companies: [Company]
-    let enabled: Bool
     let theme: Theme
     let columns: Int
     let nameSize: CGFloat
     let rowHeight: CGFloat?
-    let showsAction: Bool
-    let onRing: (Company) -> Void
+    let action: CardAction
+    let onTap: (Company) -> Void
 
     var body: some View {
         LazyVGrid(
@@ -425,12 +426,11 @@ struct CompanyGrid: View {
             ForEach(companies) { company in
                 CompanyCard(
                     company: company,
-                    enabled: enabled,
                     theme: theme,
                     nameSize: nameSize,
                     height: rowHeight,
-                    showsAction: showsAction,
-                    onRing: onRing
+                    action: action,
+                    onTap: onTap
                 )
             }
         }
@@ -440,16 +440,15 @@ struct CompanyGrid: View {
 /// One company. The whole card is one button.
 struct CompanyCard: View {
     let company: Company
-    let enabled: Bool
     let theme: Theme
     let nameSize: CGFloat
     let height: CGFloat?
-    let showsAction: Bool
-    let onRing: (Company) -> Void
+    let action: CardAction
+    let onTap: (Company) -> Void
 
     var body: some View {
         Button {
-            onRing(company)
+            onTap(company)
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Text(company.name)
@@ -460,47 +459,56 @@ struct CompanyCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: Look.cardContentSpacing)
-                HStack(alignment: .bottom, spacing: 12) {
-                    if let whereToFind = company.whereToFind, !whereToFind.isEmpty {
-                        Text(whereToFind)
-                            .lookFont(.small)
-                            .foregroundStyle(Look.secondText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        Spacer(minLength: 0)
-                    }
-                    if showsAction {
-                        HStack(spacing: 6) {
-                            Image(systemName: "bell")
-                                .font(.system(size: 16, weight: .regular))
-                            Text("Ring")
-                                .lookFont(.cardAction)
+                switch action {
+                case .ring:
+                    placeBesideAction
+                case .leaveMessage:
+                    // These words are longer: on a narrow card they go below the place.
+                    ViewThatFits(in: .horizontal) {
+                        placeBesideAction
+                        VStack(alignment: .leading, spacing: Look.cardContentSpacing) {
+                            place
+                            CardActionLabel(action: action, theme: theme)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
                         }
-                        .foregroundStyle(theme.onCard)
-                        .fixedSize()
                     }
                 }
             }
         }
-        .buttonStyle(CardButtonStyle(theme: theme, enabled: enabled, height: height))
-        .disabled(!enabled)
-        .accessibilityLabel(Formatting.cardLabel(company, ringing: showsAction))
+        .buttonStyle(CardButtonStyle(height: height))
+        .accessibilityLabel(action.label(for: company))
+    }
+
+    private var placeBesideAction: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            place
+            Spacer(minLength: 0)
+            CardActionLabel(action: action, theme: theme)
+        }
+    }
+
+    @ViewBuilder
+    private var place: some View {
+        if let whereToFind = company.whereToFind, !whereToFind.isEmpty {
+            Text(whereToFind)
+                .lookFont(.small)
+                .foregroundStyle(Look.secondText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
     }
 }
 
 /// One company in the full list or Find a company. The whole row is one button.
 struct CompanyRow: View {
     let company: Company
-    let enabled: Bool
     let theme: Theme
-    let showsAction: Bool
-    let onRing: (Company) -> Void
+    let action: CardAction
+    let onTap: (Company) -> Void
 
     var body: some View {
         Button {
-            onRing(company)
+            onTap(company)
         } label: {
             HStack(alignment: .center, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -517,20 +525,10 @@ struct CompanyRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if showsAction {
-                    HStack(spacing: 6) {
-                        Image(systemName: "bell")
-                            .font(.system(size: 16, weight: .regular))
-                        Text("Ring")
-                            .lookFont(.cardAction)
-                    }
-                    .foregroundStyle(theme.onCard)
-                    .fixedSize()
-                }
+                CardActionLabel(action: action, theme: theme)
             }
         }
-        .buttonStyle(ListRowButtonStyle(enabled: enabled))
-        .disabled(!enabled)
-        .accessibilityLabel(Formatting.cardLabel(company, ringing: showsAction))
+        .buttonStyle(ListRowButtonStyle())
+        .accessibilityLabel(action.label(for: company))
     }
 }

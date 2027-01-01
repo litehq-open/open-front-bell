@@ -16,6 +16,9 @@ public enum Samples {
     public static let sampleVisitorPhone = "021 000 0000"
     public static let sampleVisitorEmail = "alex@example.com"
 
+    /// The one made-up business number, for trying `--company-phones`.
+    public static let companyPhone = "555 0100"
+
     /// Details questions for trying the app connected with details on.
     public static let detailsQuestions = DetailsQuestions(
         enabled: true,
