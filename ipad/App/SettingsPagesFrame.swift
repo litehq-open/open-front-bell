@@ -671,13 +671,13 @@ struct PageSwipeCatcher: UIViewRepresentable {
         @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
             guard recognizer.state == .ended else { return }
             guard let window, let view, view.window != nil else { return }
-            let translation = recognizer.translation(in: window)
+            let moved = recognizer.translation(in: window)
             let end = recognizer.location(in: window)
-            let start = CGPoint(x: end.x - translation.x, y: end.y - translation.y)
+            let start = CGPoint(x: end.x - moved.x, y: end.y - moved.y)
             guard view.bounds.contains(view.convert(start, from: window)) else { return }
             guard let hit = window.hitTest(start, with: nil) else { return }
             guard Self.topChild(of: hit, in: window) === Self.topChild(of: view, in: window) else { return }
-            onSwipe(start, translation)
+            onSwipe(start, CGSize(width: moved.x, height: moved.y))
         }
 
         private static func topChild(of view: UIView?, in window: UIWindow) -> UIView? {
