@@ -428,7 +428,7 @@ struct DetailsFormPanel: View {
                     .submitLabel(isLast(field) ? .done : .next)
                     .onSubmit(advanceFocus)
             )
-            .keyboardType(.phonePad)
+            .keyboardType(.numbersAndPunctuation)
         case .email:
             inputChrome(
                 field,

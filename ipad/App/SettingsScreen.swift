@@ -59,7 +59,7 @@ struct SettingsScreen: View {
                     .lookFont(.title).foregroundStyle(Look.text)
                 if flow.gate != .open {
                     SecureField("", text: $pinText)
-                        .keyboardType(.numberPad).privacySensitive()
+                        .keyboardType(.numbersAndPunctuation).privacySensitive()
                         .focused($focused, equals: .pinText)
                         .accessibilityLabel("Enter your 6-number PIN")
                         .onChange(of: pinText) { _, _ in flow.touch() }
@@ -250,8 +250,8 @@ struct SettingsScreen: View {
                         }
                     }.disabled(flow.mode.isReadOnly(.hours))
                     section("Change PIN") {
-                        SecureField("New 6-number PIN", text: $newPIN).keyboardType(.numberPad).focused($focused, equals: .newPIN).submitLabel(.next).onSubmit { focused = .confirmPIN }.privacySensitive().onChange(of: newPIN) { _, _ in flow.touch() }
-                        SecureField("Type the PIN again", text: $confirmPIN).keyboardType(.numberPad).focused($focused, equals: .confirmPIN).submitLabel(.done).onSubmit { focused = nil }.privacySensitive().onChange(of: confirmPIN) { _, _ in flow.touch() }
+                        SecureField("New 6-number PIN", text: $newPIN).keyboardType(.numbersAndPunctuation).focused($focused, equals: .newPIN).submitLabel(.next).onSubmit { focused = .confirmPIN }.privacySensitive().onChange(of: newPIN) { _, _ in flow.touch() }
+                        SecureField("Type the PIN again", text: $confirmPIN).keyboardType(.numbersAndPunctuation).focused($focused, equals: .confirmPIN).submitLabel(.done).onSubmit { focused = nil }.privacySensitive().onChange(of: confirmPIN) { _, _ in flow.touch() }
                         Button("Change PIN") { focused = nil; let a = newPIN, b = confirmPIN; newPIN = ""; confirmPIN = ""; Task { localMessage = await flow.changePIN(a, confirmation: b) } }
                             .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                     }
