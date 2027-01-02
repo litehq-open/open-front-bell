@@ -83,9 +83,6 @@ enum Look {
     static let disabledCardRGB = RGB(hex: "#ECEEF1")!
     static let closedRGB = RGB(hex: "#DDDFE3")!
     static let searchBorderRGB = RGB(hex: "#9A9DA6")!
-    /// The words in an empty search box: the same helper grey as the other secondary text,
-    /// not the system's fainter placeholder grey.
-    static let searchPromptRGB = secondTextRGB
 
     static var background: Color { backgroundRGB.color }
     static var card: Color { cardRGB.color }
@@ -97,7 +94,6 @@ enum Look {
     static var white: Color { whiteRGB.color }
     static var closed: Color { closedRGB.color }
     static var searchBorder: Color { searchBorderRGB.color }
-    static var searchPrompt: Color { searchPromptRGB.color }
 
     /// The owner colour as sRGB. Falls back to the default green when missing or invalid.
     static func ownerRGB(_ hex: String?) -> RGB {

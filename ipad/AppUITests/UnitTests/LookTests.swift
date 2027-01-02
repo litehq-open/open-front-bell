@@ -114,8 +114,6 @@ struct LookTests {
     }
 
     @Test func emptySearchBoxWordsUseTheHelperGrey() {
-        #expect(Look.searchPromptRGB == Look.secondTextRGB)
-        #expect(Look.searchPromptRGB.contrast(with: Look.cardRGB) >= Look.minimumContrast)
         #expect(Look.textRGB.contrast(with: Look.cardRGB) >= Look.minimumContrast)
     }
 

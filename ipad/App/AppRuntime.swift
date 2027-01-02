@@ -127,11 +127,11 @@ final class AppRuntime {
     func start() async {
         guard !started else { return }
         started = true
+        defer { startSelfCheck() }
         if let samples = launch.samples {
             showVisitor(model: AppModel(configuration: samples), prepareBells: false)
             return
         }
-        defer { startSelfCheck() }
 #if DEBUG
         if launch.seedConnected {
             await SettingsStore(directory: directory).forget()

@@ -384,9 +384,9 @@ struct SearchField: View {
                 .foregroundStyle(Look.secondText)
                 .accessibilityHidden(true)
             TextField(
-                "Find a company",
+                "",
                 text: $text,
-                prompt: Text("Find a company").foregroundStyle(Look.searchPrompt)
+                prompt: Text("Find a company").foregroundStyle(Look.secondText)
             )
                 .lookFont(.body)
                 .foregroundStyle(Look.text)
