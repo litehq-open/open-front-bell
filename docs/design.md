@@ -68,6 +68,7 @@ A bell cannot talk back, so nobody can answer until they reach the door. A conne
 
 - Words: **Tell them who's here.** If you'd like to, while you wait. The bell is already ringing. After No answer they become **Leave your details.** So Marlow Law can get back to you.
 - Name, then phone, email and message as settings say; message is last when shown. A required message is needed while the bell rings, on No answer and after hours, so it stops Send, never the ring or the answer. No sliding, no extra step to open it. The ring never waits for the form.
+- With the keyboard up the form keeps the field being typed in, with its label row, above the keyboard and the Next or Done bar, upright and on its side. On its side Cancel stays at the foot of the bell panel above the keyboard.
 - After Send: **Thanks, your details are sent.** The bell part carries on as before.
 - What is typed stays when Ringing becomes No answer or the visitor taps Ring again. It is cleared, unsent, on Cancel, Choose another company, Someone is on the way, or 90 seconds without a touch.
 - Nothing is sent before Send is tapped.
