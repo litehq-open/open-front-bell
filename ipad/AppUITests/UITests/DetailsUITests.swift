@@ -162,7 +162,10 @@ final class DetailsUITests: XCTestCase {
 
     // MARK: Behaviour
 
-    func testDetailsFormShowsMessageLastWhileRingingAndSendsIt() {
+    /// The samples ask for a message as optional, which is not off. A message
+    /// that is off or required follows the same rule and is covered in the unit
+    /// tests, because the sample launch arguments have no switch for ask.
+    func testDetailsFormShowsMessageWhenAskedInRingingNoAnswerAndAfterHours() {
         let app = launch(Arguments.detailsOpen)
         openRingingForm(app, suffix: "labels")
         XCTAssertFalse(app.staticTexts[Words.detailsFooter].exists, "the no-details sentence should be hidden when details are on")
@@ -216,6 +219,36 @@ final class DetailsUITests: XCTestCase {
             label: "Cancel"
         )
         press(send, in: app, scrolling: true, leadsTo: .text(Words.sent, in: app), "typed message should send")
+        app.terminate()
+
+        // No answer keeps the ringing form, so the message field is still last.
+        let noAnswerApp = launch(Arguments.detailsOpen)
+        ringMarlow(noAnswerApp, "no answer message")
+        moveClock(by: Self.ringWait, in: noAnswerApp, leadsTo: .text(Words.noAnswer, in: noAnswerApp))
+        waitForText(noAnswerApp, Words.otherHeading)
+        let noAnswerMessage = element(noAnswerApp, label: Fields.message)
+        waitFor(.shows(noAnswerMessage, "the message field on No answer"), in: noAnswerApp, "no answer")
+        XCTAssertGreaterThanOrEqual(
+            noAnswerMessage.frame.minY,
+            noAnswerApp.textFields[Fields.email].frame.maxY,
+            "message should be last on No answer"
+        )
+        XCTAssertTrue(noAnswerApp.buttons[Words.ringAgain].exists)
+        XCTAssertTrue(noAnswerApp.buttons[Words.chooseAnother].exists)
+        noAnswerApp.terminate()
+
+        // After hours shows the same message field last.
+        let afterHoursApp = launch(Arguments.detailsClosed)
+        openAfterHours(afterHoursApp, "after hours message")
+        let afterHoursMessage = element(afterHoursApp, label: Fields.message)
+        waitFor(.shows(afterHoursMessage, "the message field after hours"), in: afterHoursApp, "after hours")
+        reach(afterHoursMessage, in: afterHoursApp, "after hours message")
+        XCTAssertGreaterThanOrEqual(
+            afterHoursMessage.frame.minY,
+            afterHoursApp.textFields[Fields.email].frame.maxY,
+            "message should be last after hours"
+        )
+        afterHoursApp.terminate()
     }
 
     func testFieldsUseRightKeyboards() {
@@ -240,23 +273,30 @@ final class DetailsUITests: XCTestCase {
         let app = launch(Arguments.detailsOpen)
         openRingingForm(app, suffix: "stay")
         let name = app.textFields[Fields.name]
+        let message = element(app, label: Fields.message)
         enterName(app, "stay")
+        enter("Here to visit", into: message, in: app, scrolling: true, "stay message")
 
         moveClock(by: Self.ringWait, in: app, leadsTo: .text(Words.noAnswer, in: app))
         waitForText(app, Words.otherHeading)
         XCTAssertTrue(app.staticTexts[Words.otherWords].exists)
         waitFor(.value(of: name, is: Sample.name), in: app, "No answer should keep the name")
+        waitFor(.value(of: message, is: "Here to visit"), in: app, "No answer should keep the message")
 
         press(app.buttons[Words.ringAgain], in: app, leadsTo: .text(Words.ringingTitle, in: app))
         waitFor(.value(of: name, is: Sample.name), in: app, "Ring again should keep the name")
+        waitFor(.value(of: message, is: "Here to visit"), in: app, "Ring again should keep the message")
 
         moveClock(by: Self.ringWait, in: app, leadsTo: .text(Words.noAnswer, in: app))
         press(app.buttons[Words.chooseAnother], in: app, leadsTo: .text(Words.firstTitle, in: app))
         XCTAssertFalse(name.exists)
+        XCTAssertFalse(message.exists)
 
         openRingingForm(app, suffix: "stay again")
         waitFor(.shows(name, "the name field"), in: app)
+        waitFor(.shows(message, "the message field"), in: app, "stay again")
         XCTAssertNotEqual(name.value as? String, Sample.name, "Choose another should clear unsent details")
+        XCTAssertNotEqual(message.value as? String, "Here to visit", "Choose another should clear the unsent message")
     }
 
     func testCancelClearsUnsentDetails() {
@@ -427,6 +467,62 @@ final class DetailsUITests: XCTestCase {
         }
     }
 
+    func testRingingMessageKeyboardKeepsLabelSendAndCancelReachable() {
+        for (suffix, orientation, landscape) in photoOrientations {
+            let label = "ringing-message-keyboard-\(suffix)"
+            let app = launch(Arguments.detailsOpen, orientation: orientation)
+            openRingingForm(app, suffix: label)
+            let message = element(app, label: Fields.message)
+            waitFor(.shows(message, "the message field"), in: app, label)
+            enter("Here to visit", into: message, in: app, scrolling: true, label)
+            waitFor(.keyboard(in: app), in: app, label)
+            XCTAssertTrue(standsStill(message), "\(label): the form did not stand still")
+
+            let window = app.windows.firstMatch.frame
+            let keyboard = app.keyboards.firstMatch.frame
+            XCTAssertEqual(window.width > window.height, landscape, "\(label): keyboard flipped the layout")
+            XCTAssertEqual(message.label, Fields.message, "\(label): message field label is missing")
+            XCTAssertEqual(message.value as? String, "Here to visit", "\(label): message field")
+            XCTAssertTrue(message.isHittable, "\(label): message field should stay reachable above the keyboard")
+            assertAboveKeyboard(message, keyboard: keyboard, window: window, label: "\(label): message field")
+            // The label is hidden from VoiceOver on purpose; the field top edge measures its visible row.
+            XCTAssertGreaterThanOrEqual(
+                message.frame.minY,
+                window.minY + 32,
+                "\(label): the visible Message label row above the field is inside the window"
+            )
+            let done = app.buttons["keyboardDone"]
+            XCTAssertTrue(done.exists, "\(label): the Done bar should stay above the keyboard")
+            assertAboveKeyboard(done, keyboard: keyboard, window: window, label: "\(label): Done bar")
+
+            let title = app.staticTexts[Words.ringingTitle]
+            XCTAssertTrue(title.exists, "\(label): Ringing should stay visible")
+            assertAboveKeyboard(title, keyboard: keyboard, window: window, label: "\(label): ringing title")
+            let cancel = app.buttons[Words.cancel]
+            XCTAssertTrue(cancel.exists, "\(label): Cancel should stay visible")
+            XCTAssertTrue(cancel.isHittable, "\(label): Cancel should stay reachable with the keyboard up")
+            assertAboveKeyboard(cancel, keyboard: keyboard, window: window, label: "\(label): Cancel")
+
+            let send = app.buttons[Words.send]
+            reach(send, in: app, "\(label): Send with the keyboard open")
+            XCTAssertTrue(send.isHittable, "\(label): Send should stay reachable with the keyboard up")
+            assertAboveKeyboard(
+                send,
+                keyboard: app.keyboards.firstMatch.frame,
+                window: app.windows.firstMatch.frame,
+                label: "\(label): Send"
+            )
+            XCTAssertTrue(cancel.exists && cancel.isHittable, "\(label): Cancel should stay visible after scrolling to Send")
+            assertAboveKeyboard(
+                title,
+                keyboard: app.keyboards.firstMatch.frame,
+                window: app.windows.firstMatch.frame,
+                label: "\(label): ringing title after scrolling to Send"
+            )
+            app.terminate()
+        }
+    }
+
     // MARK: Screenshots
 
     func testScreenshotPhoneFieldInUse() {
@@ -560,6 +656,59 @@ final class DetailsUITests: XCTestCase {
             attachScreenshot(app, named: "details-keyboard-send-\(suffix)")
             app.terminate()
         }
+    }
+
+    func testScreenshotRingingMessageUpright() {
+        screenshotRingingMessage(orientation: .portrait, suffix: "upright", landscape: false)
+    }
+
+    func testScreenshotRingingMessageSideways() {
+        screenshotRingingMessage(orientation: .landscapeLeft, suffix: "sideways", landscape: true)
+    }
+
+    private func screenshotRingingMessage(
+        orientation: UIDeviceOrientation,
+        suffix: String,
+        landscape: Bool
+    ) {
+        let label = "ringing-message-\(suffix)"
+        let app = launch(Arguments.detailsOpen, orientation: orientation)
+        openRingingForm(app, suffix: label)
+        let message = element(app, label: Fields.message)
+        waitFor(.shows(message, "the message field"), in: app, label)
+        enter("Here to visit", into: message, in: app, scrolling: true, label)
+        waitFor(.keyboard(in: app), in: app, label)
+        requireOnScreenKeyboard(app, label)
+        XCTAssertTrue(standsStill(message), "\(label): the form did not stand still")
+
+        let window = app.windows.firstMatch.frame
+        let keyboard = app.keyboards.firstMatch.frame
+        XCTAssertEqual(window.width > window.height, landscape, "\(label): orientation")
+        XCTAssertEqual(message.label, Fields.message, "\(label): message field label is missing")
+        XCTAssertEqual(message.value as? String, "Here to visit", "\(label): message field")
+        assertAboveKeyboard(message, keyboard: keyboard, window: window, label: "\(label): message field")
+        XCTAssertGreaterThanOrEqual(
+            message.frame.minY,
+            window.minY + 32,
+            "\(label): the visible Message label row above the field is inside the window"
+        )
+        let title = app.staticTexts[Words.ringingTitle]
+        XCTAssertTrue(title.exists, "\(label): Ringing should stay visible")
+        assertAboveKeyboard(title, keyboard: keyboard, window: window, label: "\(label): ringing title")
+        let cancel = app.buttons[Words.cancel]
+        XCTAssertTrue(cancel.exists, "\(label): Cancel should stay visible")
+        assertAboveKeyboard(cancel, keyboard: keyboard, window: window, label: "\(label): Cancel")
+        attachScreenshot(app, named: label)
+
+        let send = app.buttons[Words.send]
+        reach(send, in: app, "\(label): Send with the keyboard open")
+        assertAboveKeyboard(
+            send,
+            keyboard: app.keyboards.firstMatch.frame,
+            window: app.windows.firstMatch.frame,
+            label: "\(label): Send"
+        )
+        app.terminate()
     }
 
     func testScreenshotDetailsSent() {

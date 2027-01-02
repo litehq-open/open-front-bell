@@ -252,7 +252,51 @@ struct DetailsModelTests {
         #expect(form?.ringID != nil)
         #expect(form?.ringID == setup.model.session?.currentRingID)
         #expect(form?.isShown(.message) == true)
+        #expect(form?.isNeeded(.message) == false)
         #expect(form?.isNeeded(.name) == true)
+    }
+
+    @Test @MainActor func messageFollowsAskInRingingNoAnswerAndAfterHours() async {
+        for message in [Ask.off, .optional, .required] {
+            let ask = DetailsQuestions(enabled: true, phone: .optional, email: .optional, message: message)
+            let setup = makeModel(ask: ask, sender: RecordingSender(), waitSeconds: 10)
+            let model = setup.model
+            let clock = setup.clock
+            model.ring(marlowLaw())
+            guard let form = model.ringDetailsForm else {
+                Issue.record("expected a details form for message \(message)")
+                continue
+            }
+            #expect(form.isShown(.message) == (message != .off))
+            #expect(form.isNeeded(.message) == (message == .required))
+            form.name = Samples.sampleVisitorName
+            if message == .required {
+                #expect(!form.canSend)
+                #expect(form.missing == [.message])
+                form.message = "Here to visit"
+            } else {
+                #expect(form.canSend)
+                form.message = "Here to visit"
+            }
+            #expect(form.canSend)
+
+            clock.advance(by: 11)
+            await waitForState(model, { $0 == .noAnswer(marlowLaw()) })
+            model.sessionStateDidChange()
+            #expect(model.ringDetailsForm === form)
+            #expect(form.message == "Here to visit")
+            #expect(form.isShown(.message) == (message != .off))
+            #expect(form.isNeeded(.message) == (message == .required))
+
+            let closed = makeModel(closed: true, ask: ask, sender: RecordingSender())
+            closed.model.openAfterHours(marlowLaw())
+            guard let afterHours = closed.model.afterHoursForm else {
+                Issue.record("expected an after-hours form for message \(message)")
+                continue
+            }
+            #expect(afterHours.isShown(.message) == (message != .off))
+            #expect(afterHours.isNeeded(.message) == (message == .required))
+        }
     }
 
     @Test @MainActor func noAnswerKeepsTypedDetailsAndRingAgainMakesANewID() async {
@@ -266,6 +310,7 @@ struct DetailsModelTests {
             return
         }
         form.name = Samples.sampleVisitorName
+        form.message = "Here to visit"
         let firstID = model.session?.currentRingID
         #expect(firstID != nil)
 
@@ -274,12 +319,14 @@ struct DetailsModelTests {
         model.sessionStateDidChange()
         #expect(model.ringDetailsForm === form)
         #expect(form.name == Samples.sampleVisitorName)
+        #expect(form.message == "Here to visit")
         #expect(form.ringID == firstID)
 
         clock.advance(by: 3)
         model.ringAgain()
         #expect(model.ringDetailsForm === form)
         #expect(form.name == Samples.sampleVisitorName)
+        #expect(form.message == "Here to visit")
         #expect(model.session?.state == .ringing(marlowLaw()))
         #expect(form.ringID == model.session?.currentRingID)
         #expect(form.ringID != firstID)
@@ -421,6 +468,7 @@ struct DetailsModelTests {
             return
         }
         form.name = Samples.sampleVisitorName
+        form.message = "Here to visit"
         let ringID = form.ringID
         await form.send()
         #expect(form.phase == .sent)
@@ -429,6 +477,7 @@ struct DetailsModelTests {
         #expect(saved.first?.ringID == ringID)
         #expect(saved.first?.companyID == "marlow-law")
         #expect(saved.first?.name == Samples.sampleVisitorName)
+        #expect(saved.first?.message == "Here to visit")
     }
 
     @Test @MainActor func sendingAfterRingAgainCarriesTheNewRingID() async {
