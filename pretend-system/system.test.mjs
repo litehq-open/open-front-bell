@@ -467,6 +467,9 @@ test('GET /people?q= with several words compares the whole text, not word by wor
   const { s, auth } = connected();
   const [, both] = s.handle('GET', `/people?q=${encodeURIComponent('sam riv')}`, {}, auth);
   assert.deepEqual(both.people.map(p => p.name), ['Sam Rivers', 'Sam Rivers']);
+  const [doubleSpaceStatus, doubleSpace] = s.handle('GET', `/people?q=${encodeURIComponent('sam  riv')}`, {}, auth);
+  assert.equal(doubleSpaceStatus, 200);
+  assert.deepEqual(doubleSpace.people, []);
   const [, reversed] = s.handle('GET', `/people?q=${encodeURIComponent('riv sam')}`, {}, auth);
   assert.deepEqual(reversed.people, []);
   const [, one] = s.handle('GET', `/people?q=${encodeURIComponent('nina h')}`, {}, auth);
@@ -480,8 +483,9 @@ test('GET /people?q= with several words compares the whole text, not word by wor
   assert.deepEqual(leeM.people.map(p => p.name), ['Ann Lee Moore', 'Lee Moore']);
   const [, leeMCaps] = s.handle('GET', `/people?q=${encodeURIComponent('LEE M')}`, {}, auth);
   assert.deepEqual(leeMCaps.people, leeM.people);
-  const [, leeMTrimmed] = s.handle('GET', `/people?q=${encodeURIComponent('  lee m  ')}`, {}, auth);
-  assert.deepEqual(leeMTrimmed.people, leeM.people);
+  const [trimmedStatus, leeMTrimmed] = s.handle('GET', `/people?q=${encodeURIComponent('  lee m  ')}`, {}, auth);
+  assert.equal(trimmedStatus, 200);
+  assert.deepEqual(leeMTrimmed.people.map(p => p.name), ['Ann Lee Moore', 'Lee Moore']);
   const [, mooreLee] = s.handle('GET', `/people?q=${encodeURIComponent('moore lee')}`, {}, auth);
   assert.deepEqual(mooreLee.people, []);
 });
