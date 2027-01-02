@@ -319,8 +319,9 @@ final class SetupUITests: XCTestCase {
         goToPage("building", "Building, 5 of 7", in: app)
         XCTAssertFalse(app.textFields["Building name"].isEnabled)
         goToPage("companies", "Companies, 2 of 7", in: app)
-        XCTAssertTrue(app.buttons["Rename"].exists)
-        XCTAssertFalse(app.buttons["Rename"].isEnabled)
+        let edit = app.buttons["Edit Harbour Legal"]
+        XCTAssertTrue(edit.exists)
+        XCTAssertFalse(edit.isEnabled)
         goToPage("openingHours", "Opening hours, 4 of 7", in: app)
         let addTime = app.buttons["Add time"]
         XCTAssertTrue(addTime.exists)
@@ -410,7 +411,9 @@ final class SetupUITests: XCTestCase {
         goToPage("connection", "Connection, 7 of 7", in: app)
         waitForText(app, "Bells: All 3 bells can be reached", "reachable bell status")
         goToPage("companies", "Companies, 2 of 7", in: app)
-        XCTAssertFalse(app.buttons["Rename"].isEnabled)
+        let edit = app.buttons["Edit Harbour Legal"]
+        XCTAssertTrue(edit.exists)
+        XCTAssertFalse(edit.isEnabled)
     }
 
     func testStepOneTimeZoneIsThisiPadAndSearchable() {
@@ -591,9 +594,9 @@ final class SetupUITests: XCTestCase {
         waitFor(.gone(password, "the password field"), in: app)
         XCTAssertFalse(password.exists, "The account fields should clear after a successful find")
 
-        let menu = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "No bell yet")).firstMatch
+        let menu = app.buttons["Bell for \(Sample.company)"]
         let bell = app.buttons["Bell A"]
-        let test = app.buttons["Test bell"]
+        let test = app.buttons["Test bell for \(Sample.company)"]
         press(menu, in: app, scrolling: true, leadsTo: .shows(bell, "the menu entry Bell A"))
         press(bell, in: app, leadsTo: .enabled(test, "Test bell"))
         press(test, in: app, scrolling: true, leadsTo: .text("It rang.", in: app))
@@ -640,6 +643,9 @@ final class SetupUITests: XCTestCase {
 
         goToPage("companies", "Companies, 2 of 7", in: app)
         let company = app.textFields["Company name"]
+        press(
+            app.buttons["Add a company"], in: app, scrolling: true,
+            leadsTo: .shows(company, "the new company fields"), "Add a company")
         enter("Sample company", into: company, in: app, scrolling: true, contains: true, "company")
         let location = app.textFields["Where to find them"]
         press(next, in: app, leadsTo: .typing(in: location, app), "Next after company")
@@ -791,8 +797,11 @@ final class SetupUITests: XCTestCase {
         replaceText(in: building, with: "Harbour House East", in: app)
         pressWithoutAnswer(app.buttons["Save name and look"], in: app, "save the name")
         waitFor(.value(of: building, is: "Harbour House East"), in: app)
-        // The visitor screen shows the new name only when it was saved.
-        press(app.buttons["backToFrontDoor"], in: app, scrolling: true, leadsTo: .text("Harbour House East", in: app))
+        // The Building page previews the top of the first screen, so the new name is a text
+        // there too. The visitor screen is not shown while Settings is open: its company card
+        // is gone, and it has the new name in its header once Back to the front door is pressed.
+        press(app.buttons["backToFrontDoor"], in: app, scrolling: true, leadsTo: .shows(card, "the company card"))
+        waitFor(.text("Harbour House East", in: app), in: app, "the saved name on the visitor screen")
         app.terminate()
 
         let relaunched = launch(["--time", time])

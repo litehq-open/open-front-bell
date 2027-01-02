@@ -1,11 +1,13 @@
 import SwiftUI
 import FrontBellCore
 
-/// PIN: the 6-number PIN that opens Settings on this iPad.
+/// PIN: only the new PIN, twice. The PIN rules are the same as in the set-up.
 struct PINPage: View {
     private enum Field: Hashable {
         case newPIN, confirmPIN
     }
+
+    static let subtitle = "Only people with this PIN can open the settings."
 
     let context: SettingsPageContext
 
@@ -25,6 +27,7 @@ struct PINPage: View {
         SettingsPageScaffold(
             context: context,
             page: .pin,
+            subtitle: Self.subtitle,
             keyboardButton: keyboardButton,
             keyboardAction: { focused = focused == .newPIN ? .confirmPIN : nil }
         ) {
@@ -32,12 +35,13 @@ struct PINPage: View {
                 Text("Change PIN")
                     .lookFont(.companyName)
                     .accessibilityAddTraits(.isHeader)
-                SecureField("New 6-number PIN", text: $newPIN).keyboardType(.numbersAndPunctuation).textContentType(.oneTimeCode).focused($focused, equals: .newPIN).submitLabel(.next).onSubmit { focused = .confirmPIN }.privacySensitive().onChange(of: newPIN) { _, _ in flow.touch() }
-                SecureField("Type the PIN again", text: $confirmPIN).keyboardType(.numbersAndPunctuation).textContentType(.oneTimeCode).focused($focused, equals: .confirmPIN).submitLabel(.done).onSubmit { focused = nil }.privacySensitive().onChange(of: confirmPIN) { _, _ in flow.touch() }
+                SecureField("New 6-number PIN", text: $newPIN).keyboardType(.numbersAndPunctuation).textContentType(.oneTimeCode).focused($focused, equals: .newPIN).submitLabel(.next).onSubmit { focused = .confirmPIN }.privacySensitive().onChange(of: newPIN) { _, _ in context.pages.touch(flow) }
+                SecureField("Type the PIN again", text: $confirmPIN).keyboardType(.numbersAndPunctuation).textContentType(.oneTimeCode).focused($focused, equals: .confirmPIN).submitLabel(.done).onSubmit { focused = nil }.privacySensitive().onChange(of: confirmPIN) { _, _ in context.pages.touch(flow) }
                 Button("Change PIN") { focused = nil; let a = newPIN, b = confirmPIN; newPIN = ""; confirmPIN = ""; Task { localMessage = await flow.changePIN(a, confirmation: b) } }
                     .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                 if let message = flow.message ?? localMessage {
                     Text(message).lookFont(.body).foregroundStyle(Look.secondText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
