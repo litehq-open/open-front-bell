@@ -407,8 +407,10 @@ test('GET /people?q= with three letters returns matches, name and company only',
   assert.equal(devStatus, 200);
   assert.deepEqual(dev.people, [{ id: 'person-7', name: 'Dev Sharma' }]);
 
-  const [, accented] = s.handle('GET', '/people?q=martin', {}, auth);
+  const [, accented] = s.handle('GET', `/people?q=${encodeURIComponent('martín')}`, {}, auth);
   assert.deepEqual(accented.people.map(p => p.name), ['Rosa Martín']);
+  const [, plain] = s.handle('GET', '/people?q=martin', {}, auth);
+  assert.deepEqual(plain.people, []);
 
   const [, partial] = s.handle('GET', '/people?q=more', {}, auth);
   assert.deepEqual(partial.people.map(p => p.name), ['Luca Moretti']);
@@ -424,7 +426,10 @@ test('GET /people?q= returns at most 10 even when more match', () => {
     assert.ok(order <= 0, `not in name order: ${body.people[i - 1].name} before ${body.people[i].name}`);
   }
   for (const person of body.people) {
-    assert.match(person.name.toLowerCase(), /har/);
+    assert.ok(
+      person.name.toLowerCase().split(/\s+/).some(w => w.startsWith('har')),
+      `no word starts with har: ${person.name}`,
+    );
   }
 });
 
@@ -438,7 +443,7 @@ test('GET /people?q= returns two people with the same name, each with their comp
   ]);
 });
 
-test('GET /people?q= matches the start of any word, ignoring capitals and accents', () => {
+test('GET /people?q= matches the whole text at the start of the name or a later word, ignoring capitals only', () => {
   const { s, auth } = connected();
   const [rivStatus, riv] = s.handle('GET', '/people?q=riv', {}, auth);
   assert.equal(rivStatus, 200);
@@ -451,15 +456,22 @@ test('GET /people?q= matches the start of any word, ignoring capitals and accent
   const [, accented] = s.handle('GET', `/people?q=${encodeURIComponent('martín')}`, {}, auth);
   assert.deepEqual(accented.people.map(p => p.name), ['Rosa Martín']);
   const [, plain] = s.handle('GET', '/people?q=martin', {}, auth);
-  assert.deepEqual(plain.people, accented.people);
+  assert.deepEqual(plain.people, []);
+  const [, josePlain] = s.handle('GET', '/people?q=Jose', {}, auth);
+  assert.deepEqual(josePlain.people, []);
+  const [, joseAccented] = s.handle('GET', `/people?q=${encodeURIComponent('José')}`, {}, auth);
+  assert.deepEqual(joseAccented.people.map(p => p.name), ['José Alvarez']);
 });
 
-test('GET /people?q= with several words matches each word at the start of a name word', () => {
+test('GET /people?q= with several words compares the whole text, not word by word', () => {
   const { s, auth } = connected();
   const [, both] = s.handle('GET', `/people?q=${encodeURIComponent('sam riv')}`, {}, auth);
   assert.deepEqual(both.people.map(p => p.name), ['Sam Rivers', 'Sam Rivers']);
+  const [doubleSpaceStatus, doubleSpace] = s.handle('GET', `/people?q=${encodeURIComponent('sam  riv')}`, {}, auth);
+  assert.equal(doubleSpaceStatus, 200);
+  assert.deepEqual(doubleSpace.people, []);
   const [, reversed] = s.handle('GET', `/people?q=${encodeURIComponent('riv sam')}`, {}, auth);
-  assert.deepEqual(reversed.people, both.people);
+  assert.deepEqual(reversed.people, []);
   const [, one] = s.handle('GET', `/people?q=${encodeURIComponent('nina h')}`, {}, auth);
   assert.deepEqual(one.people.map(p => p.name), ['Nina Hart']);
   const [missStatus, miss] = s.handle('GET', `/people?q=${encodeURIComponent('sam x')}`, {}, auth);
@@ -467,6 +479,15 @@ test('GET /people?q= with several words matches each word at the start of a name
   assert.deepEqual(miss.people, []);
   const [, middle] = s.handle('GET', `/people?q=${encodeURIComponent('sam ivers')}`, {}, auth);
   assert.deepEqual(middle.people, []);
+  const [, leeM] = s.handle('GET', `/people?q=${encodeURIComponent('lee m')}`, {}, auth);
+  assert.deepEqual(leeM.people.map(p => p.name), ['Ann Lee Moore', 'Lee Moore']);
+  const [, leeMCaps] = s.handle('GET', `/people?q=${encodeURIComponent('LEE M')}`, {}, auth);
+  assert.deepEqual(leeMCaps.people, leeM.people);
+  const [trimmedStatus, leeMTrimmed] = s.handle('GET', `/people?q=${encodeURIComponent('  lee m  ')}`, {}, auth);
+  assert.equal(trimmedStatus, 200);
+  assert.deepEqual(leeMTrimmed.people.map(p => p.name), ['Ann Lee Moore', 'Lee Moore']);
+  const [, mooreLee] = s.handle('GET', `/people?q=${encodeURIComponent('moore lee')}`, {}, auth);
+  assert.deepEqual(mooreLee.people, []);
 });
 
 test('GET /people?q= accepts 80 characters and answers 422 for 81', () => {

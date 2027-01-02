@@ -56,12 +56,12 @@ paths:
     get:
       operationId: searchPeople
       summary: Find people at the door
-      description: With q of 3 to 80 characters, people whose name has a word starting with q (ignoring capitals and accents), at most 10, in name order. With several words in q, each word of q must match the start of a word of the name. Answered in mode search and in mode list. Without q, answered only in mode list, the people at the door, at most 300, in name order. Without q in mode search, with 1 or 2 characters, or with more than 80 characters, 422 Invalid.
+      description: "The text as typed must be 3 to 80 characters; the whole of q is compared with the name: a person matches when the name begins with q, or when the name from the start of any later word in it begins with q. Words are separated by spaces; a later word starts after a space, so a hyphen does not start a word. So \"lee m\" finds \"Lee Moore\" and \"Ann Lee Moore\", and \"moore lee\" finds nobody; \"riv\" finds \"Sam Rivers\", and \"ivers\" does not. Capitals are ignored, accents are not: \"Jose\" does not find \"José\". Leading and trailing spaces are ignored when comparing; spaces inside q are compared as typed. At most 10, in name order. Answered in mode search and in mode list. Without q, answered only in mode list, the people at the door, at most 300, in name order. Without q in mode search, with 1 or 2 characters, or with more than 80 characters, 422 Invalid."
       parameters:
         - name: q
           in: query
           required: false
-          description: What the visitor typed. Three to 80 characters.
+          description: "What the visitor typed. The text as typed must be 3 to 80 characters. The whole text is compared with the name: it matches when the name begins with it, or when the name from the start of any later word in it begins with it. Words are separated by spaces; a later word starts after a space, so a hyphen does not start a word. So \"lee m\" finds \"Lee Moore\" and \"Ann Lee Moore\", and \"moore lee\" finds nobody; \"riv\" finds \"Sam Rivers\", and \"ivers\" does not. Capitals are ignored, accents are not: \"Jose\" does not find \"José\". Leading and trailing spaces are ignored when comparing; spaces inside are compared as typed."
           schema: { type: string, minLength: 3, maxLength: 80 }
       responses:
         "200":

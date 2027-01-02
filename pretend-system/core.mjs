@@ -70,13 +70,24 @@ const personFixtures = [
   { id: 'person-23', name: 'Tessa Harker' },
   // One 80-character name, so a search of 80 characters can match.
   { id: 'person-24', name: 'Ashcombe-Brightwater-Castleford-Dunmore-Everleigh-Fairhaven-Glenwood-Harrowgates' },
+  // Names for the whole-text search: "lee m" finds both, "moore lee" finds neither.
+  { id: 'person-25', name: 'Lee Moore', company_id: 'company-1' },
+  { id: 'person-26', name: 'Ann Lee Moore', company_id: 'company-2' },
+  // An accented name, so "Jose" does not find "José" and "José" does.
+  { id: 'person-27', name: 'José Alvarez' },
 ];
-const normaliseName = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const wordsOf = s => normaliseName(s).split(/\s+/).filter(Boolean);
+// The whole of q is compared with the name. Capitals are ignored, accents are
+// not: only lowercase both sides. Leading and trailing spaces of q are trimmed;
+// spaces inside q are compared as typed.
 const matchesName = (name, q) => {
-  const nameWords = wordsOf(name);
-  const qWords = wordsOf(q);
-  return qWords.length > 0 && qWords.every(qw => nameWords.some(nw => nw.startsWith(qw)));
+  const n = String(name).toLowerCase();
+  const needle = String(q).toLowerCase().trim();
+  if (!needle) return false;
+  if (n.startsWith(needle)) return true;
+  for (let i = 1; i < n.length; i++) {
+    if (/\s/.test(n[i - 1]) && !/\s/.test(n[i]) && n.startsWith(needle, i)) return true;
+  }
+  return false;
 };
 const byName = (a, b) =>
   a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id);
