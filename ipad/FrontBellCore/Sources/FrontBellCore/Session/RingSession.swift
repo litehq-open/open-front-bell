@@ -33,6 +33,10 @@ import Observation
     private var currentCompany: Company?
     private var bellOutcome: BellOutcome?
     private var systemReceivedRing = false
+    /// What the system may know about a ring. A ring that is not here is unknown to it.
+    private enum SystemRing { case sending, known, coming }
+    private var systemRings: [UUID: SystemRing] = [:]
+    private var cancelWhenSent: Set<UUID> = []
 
     public init(
         bell: any BellRinging,
@@ -53,15 +57,24 @@ import Observation
         start(company, again: true)
     }
 
+    /// The visitor tapped Cancel: the bell stops and the system hears about it.
     public func cancel() {
+        if let currentRingID { cancelInSystem(currentRingID) }
+        reset()
+    }
+
+    /// The visitor tapped Choose another company.
+    public func chooseAnother() { cancel() }
+
+    /// Goes back to the first screen without telling the system. The system ends
+    /// a ring by itself.
+    public func reset() {
         stop(stopBell: true)
         state = .idle
         currentCompany = nil
         currentRingID = nil
         lastTap = nil // After Cancel, the right company must ring at the first tap.
     }
-
-    public func reset() { cancel() }
 
     private func stop(stopBell: Bool) {
         if stopBell, let id = currentRingID, let bellID = currentCompany?.bellID, !bellID.isEmpty {
@@ -88,6 +101,7 @@ import Observation
         let token = generation
         let id = UUID()
         currentRingID = id
+        systemRings = systemRings.filter { $0.value == .sending }
         let deadline = now.addingTimeInterval(TimeInterval(waitSeconds))
         let rangAt = now
 
@@ -114,11 +128,13 @@ import Observation
             if let system {
                 let answer: RingAnswer
                 do {
-                    answer = try await system.send(
-                        ring: RingMessage(companyID: company.id, rangAt: rangAt, bell: outcome, again: again),
-                        id: id
-                    )
+                    let message = RingMessage(companyID: company.id, rangAt: rangAt, bell: outcome, again: again)
+                    systemRings[id] = .sending
+                    // Its own task, so Cancel never cuts the message off half way.
+                    answer = try await Task { try await system.send(ring: message, id: id) }.value
+                    sendEnded(id, answer == .coming ? .coming : .known)
                 } catch {
+                    sendEnded(id, Self.systemMayHaveRing(after: error) ? .known : nil)
                     guard token == generation else { return }
                     if outcome != .rang {
                         finish(.bellProblem(company), after: 60, token: token)
@@ -213,6 +229,34 @@ import Observation
         _ = await bell.stop(bellID: bellID)
     }
 
+    /// False only when the system clearly did not take the ring.
+    private static func systemMayHaveRing(after error: any Error) -> Bool {
+        switch error as? SystemError {
+        case .gone, .tooMany, .switchedOff: false
+        // `invalid` can also be a reply that came but could not be read.
+        case .invalid, .unavailable, nil: true
+        }
+    }
+
+    private func sendEnded(_ id: UUID, _ outcome: SystemRing?) {
+        systemRings[id] = outcome
+        if cancelWhenSent.remove(id) != nil { cancelInSystem(id) }
+    }
+
+    /// Tells the system once that the visitor left this ring. Never waits, and a
+    /// failure is never shown. Someone already on the way is not called off.
+    private func cancelInSystem(_ id: UUID) {
+        switch systemRings[id] {
+        case .sending:
+            cancelWhenSent.insert(id)
+        case .known:
+            systemRings[id] = nil
+            Task { [system] in try? await system?.cancel(ringID: id) }
+        case .coming, nil:
+            systemRings[id] = nil
+        }
+    }
+
     private func poll(
         company: Company,
         system: (any ConnectedSystem)?,
@@ -233,6 +277,7 @@ import Observation
                 guard token == generation else { return }
                 switch answer {
                 case .coming:
+                    systemRings[ringID] = .coming
                     finish(.coming(company), after: 20, token: token)
                     return
                 case .cannotCome:

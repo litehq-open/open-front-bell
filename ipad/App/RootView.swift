@@ -24,10 +24,17 @@ struct RootView: View {
                     code: runtime.connectCode,
                     approveURL: runtime.connectApproveURL,
                     message: runtime.connectMessage,
+                    note: runtime.connectNote,
                     connecting: runtime.isConnecting,
                     onConnect: { runtime.connect(address: $0) },
                     onCancel: { runtime.cancelConnect() }
                 )
+            case .choosingPIN:
+                ChooseDoorPINView { first, confirmation in
+                    await runtime.choosePIN(first, confirmation: confirmation)
+                }
+            case .waitingForSettings:
+                if let wait = runtime.firstSettingsWait { WaitingForSettingsView(wait: wait) }
             case .visitor:
                 if let settingsFlow = runtime.settingsFlow {
                     SettingsScreen(
@@ -35,6 +42,7 @@ struct RootView: View {
                         onDone: { Task { await runtime.closeSettings() } },
                         onDisconnect: { Task { await runtime.disconnect() } },
                         onConnect: { runtime.openConnect(fromSettings: true) },
+                        connection: runtime.connection,
                         makeSelfCheck: { runtime.makeSelfCheckModel() }
                     )
                 } else if let model = runtime.visitorModel,
@@ -66,6 +74,10 @@ struct RootView: View {
             return SetupView.title(for: flow.screen)
         case .connecting:
             return "Connect it to a system"
+        case .choosingPIN:
+            return ChooseDoorPINView.title
+        case .waitingForSettings:
+            return FirstSettingsWait.title
         case .visitor:
             guard let model = runtime.visitorModel, let session = model.session else { return "" }
             switch session.state {
@@ -121,10 +133,12 @@ struct VisitorRoot: View {
                             time: Formatting.timeString(model.now, timeZone: zone),
                             hoursLine: model.bellHoursLine,
                             clock: model.time,
+                            showsFooter: !model.showsDetails,
                             onRing: { company in
                                 model.ring(company)
                             },
-                            onOpenSettings: onOpenSettings
+                            onOpenSettings: onOpenSettings,
+                            onSearching: { model.isSearching = $0 }
                         )
                     } else if let company = model.afterHoursCompany, let form = model.afterHoursForm {
                         AfterHoursDetailsView(
@@ -172,8 +186,9 @@ struct VisitorRoot: View {
                         onRingAgain: { model.ringAgain() },
                         onChooseAnother: { model.chooseAnother() }
                     )
-                case .bellProblem:
+                case .bellProblem(let company):
                     BellProblemView(
+                        company: company,
                         buildingName: settings.buildingName,
                         theme: model.theme,
                         onRingAgain: { model.ringAgain() },
@@ -186,5 +201,6 @@ struct VisitorRoot: View {
             model.sessionStateDidChange()
         }
         .background(Look.background.ignoresSafeArea())
+        .statusBarHidden(true)
     }
 }

@@ -26,6 +26,7 @@ final class SetupUITests: XCTestCase {
         static let password = "sample-bell-account-password"
         static let pin = "395827"
         static let whereToFind = "Level 2"
+        static let phone = "555 0100"
     }
 
     private let orientations: [(suffix: String, orientation: UIDeviceOrientation, landscape: Bool)] = [
@@ -74,13 +75,18 @@ final class SetupUITests: XCTestCase {
         return emptyValue
     }
 
-    private func addCompany(_ app: XCUIApplication, named name: String, whereToFind: String? = nil, suffix: String) {
+    private func addCompany(_ app: XCUIApplication, named name: String, whereToFind: String? = nil, phone: String? = nil, suffix: String) {
         let field = app.textFields["Company name (needed)"]
         enter(name, into: field, in: app, scrolling: true, label(suffix, "company name"))
         if let whereToFind {
             let whereField = app.textFields["Where to find them"]
             enter(whereToFind, into: whereField, in: app, scrolling: true, label(suffix, "where to find them"))
             waitFor(.value(of: field, is: name), in: app, label(suffix, "company name after where to find them"))
+        }
+        if let phone {
+            let phoneField = app.textFields["Company phone"]
+            enter(phone, into: phoneField, in: app, scrolling: true, label(suffix, "company phone"))
+            waitFor(.value(of: phoneField, is: phone), in: app, label(suffix, "company phone"))
         }
         let add = app.buttons["Add company"]
         waitFor(.enabled(add, "Add company"), in: app, suffix)
@@ -96,6 +102,35 @@ final class SetupUITests: XCTestCase {
         press(item, in: app, leadsTo: .value(of: menu, is: bell), label)
     }
 
+    /// A PIN field says it takes a one-time code, so iPadOS never offers its own strong password
+    /// over it. The offer is the system's "Fill Strong Password" button, with the identifier
+    /// `GenerateStrongPasswordButton`; it shows in the app or in the system's own window.
+    private func assertNoStrongPasswordOffer(
+        in app: XCUIApplication,
+        _ label: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let offer = NSPredicate(
+            format: "identifier == %@ OR label == %@",
+            "GenerateStrongPasswordButton",
+            "Fill Strong Password"
+        )
+        let inApp = app.descendants(matching: .any).matching(offer).firstMatch
+        XCTAssertFalse(
+            inApp.exists,
+            "\(label): the app offers a strong password over the PIN field",
+            file: file, line: line
+        )
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let inSystem = springboard.descendants(matching: .any).matching(offer).firstMatch
+        XCTAssertFalse(
+            inSystem.exists,
+            "\(label): the system offers a strong password over the PIN field",
+            file: file, line: line
+        )
+    }
+
     private func enterPIN(
         _ app: XCUIApplication,
         _ value: String,
@@ -105,6 +140,8 @@ final class SetupUITests: XCTestCase {
     ) {
         let pin = app.secureTextFields["PIN (6 numbers)"]
         enter(value, into: pin, in: app, scrolling: true, label(suffix, "first PIN"))
+        // The cursor is in the PIN field now: the strong password offer must not be there.
+        assertNoStrongPasswordOffer(in: app, label(suffix, "first PIN"))
         let again = app.secureTextFields["Type the PIN again"]
         enter(confirm ?? value, into: again, in: app, scrolling: true, label(suffix, "second PIN"))
         press(app.buttons["Set PIN"], in: app, scrolling: true, leadsTo: .text(message, in: app), label(suffix, "Set PIN"))
@@ -311,6 +348,49 @@ final class SetupUITests: XCTestCase {
             }
         )
         app.terminate()
+    }
+
+    func testConnectedWithoutSettingsShowsTheWaitingScreen() {
+        let app = launch(["--connected-waiting"])
+        let title = "Connected. Waiting for the settings."
+        waitForText(app, title, "connected waiting screen")
+        XCTAssertFalse(app.staticTexts[Words.startTitle].exists)
+        let again = app.buttons["Try again"]
+        waitFor(.shows(again, "Try again"), in: app)
+        XCTAssertGreaterThanOrEqual(again.frame.height, 43.5)
+        pressWithoutAnswer(again, in: app, "try again")
+        XCTAssertTrue(app.staticTexts[title].exists)
+    }
+
+    func testConnectionBlockIsBehindThePINAndConnectedSettingsFindBells() {
+        let app = launch(["--connected-pretend", "--finder", "three"])
+        waitForText(app, Words.visitorTitle, "connected visitor screen")
+        holdLogo(in: app)
+        let pin = app.secureTextFields["Enter your 6-number PIN"]
+        waitFor(.shows(pin, "the PIN field"), in: app)
+        XCTAssertFalse(app.staticTexts["Connection"].exists)
+        enter(Sample.pin, into: pin, in: app)
+        press(app.buttons["Continue"], in: app, leadsTo: .text("Connection", in: app))
+        waitForText(app, "Connection", "the Connection block")
+        XCTAssertTrue(app.staticTexts["System: system.example"].exists)
+        XCTAssertTrue(app.staticTexts["Door: Harbour House"].exists)
+        XCTAssertTrue(app.staticTexts["Details: None waiting"].exists)
+        waitForText(app, "Bells: No bells found yet", "the initial bell status")
+        waitFor(.shows(app.buttons["Update now"], "Update now"), in: app)
+
+        let email = app.textFields["Bell account email"]
+        XCTAssertTrue(email.isEnabled)
+        enter(Sample.email, into: email, in: app, scrolling: true)
+        let password = app.secureTextFields["Bell account password"]
+        enter(Sample.password, into: password, in: app, scrolling: true)
+        press(
+            app.buttons["Find bells"], in: app, scrolling: true,
+            leadsTo: .text("Bells found: Bell A, Bell B, Bell C", in: app),
+            "find connected bells"
+        )
+        waitForText(app, "Bells found: Bell A, Bell B, Bell C", "the found bells")
+        waitForText(app, "Bells: All 3 bells can be reached", "reachable bell status")
+        XCTAssertFalse(app.buttons["Rename"].isEnabled)
     }
 
     func testStepOneTimeZoneIsThisiPadAndSearchable() {
@@ -540,13 +620,19 @@ final class SetupUITests: XCTestCase {
         let location = app.textFields["Where to find them"]
         press(next, in: app, leadsTo: .typing(in: location, app), "Next after company")
         typeAtCursor("Front desk", into: location, in: app, contains: true, "location")
-        press(done, in: app, leadsTo: .noKeyboard(in: app), "Done after location")
+        let phone = app.textFields["Company phone"]
+        press(next, in: app, leadsTo: .typing(in: phone, app), "Next after location")
+        typeAtCursor("555 0100", into: phone, in: app, contains: true, "phone")
+        press(done, in: app, leadsTo: .noKeyboard(in: app), "Done after phone")
 
         let newPIN = app.secureTextFields["New 6-number PIN"]
         enter("123456", into: newPIN, in: app, scrolling: true, "new PIN")
+        // The cursor is in the PIN field now: the strong password offer must not be there.
+        assertNoStrongPasswordOffer(in: app, "settings-keyboard: new PIN")
         let confirmPIN = app.secureTextFields["Type the PIN again"]
         press(next, in: app, leadsTo: .typing(in: confirmPIN, app), "Next after new PIN")
         typeAtCursor("654321", into: confirmPIN, in: app, "second PIN")
+        assertNoStrongPasswordOffer(in: app, "settings-keyboard: second PIN")
         XCTAssertFalse((confirmPIN.value as? String ?? "").isEmpty)
         press(done, in: app, leadsTo: .noKeyboard(in: app), "Done after second PIN")
         app.terminate()
@@ -589,7 +675,7 @@ final class SetupUITests: XCTestCase {
         waitForText(app, Words.bellsTitle)
 
         findThreeBells(app, suffix: "hours-bells")
-        choose("Bell A", from: app.buttons["Choose bell for Northwind Studio"], in: app, "hours-bells")
+        choose("Bell A", from: app.buttons["Choose bell for \(Sample.company)"], in: app, "hours-bells")
         press(app.buttons["Continue"], in: app, leadsTo: .text(Words.hoursTitle, in: app))
         XCTAssertFalse(app.staticTexts["No company has a bell yet."].exists)
         app.terminate()
@@ -656,7 +742,8 @@ final class SetupUITests: XCTestCase {
         let app = launch(["--setup-reset", "--finder", "three", "--time", time])
         goToStepTwo(app, suffix: "visitor")
         findThreeBells(app, suffix: "visitor")
-        addCompany(app, named: Sample.company, whereToFind: Sample.whereToFind, suffix: "visitor")
+        addCompany(app, named: Sample.company, whereToFind: Sample.whereToFind, phone: Sample.phone, suffix: "visitor")
+        XCTAssertTrue(app.staticTexts[Sample.phone].exists, "the added company should show its phone")
         choose("Bell A", from: app.buttons["Choose bell for \(Sample.company)"], in: app, "visitor")
         press(app.buttons["Continue"], in: app, leadsTo: .text(Words.hoursTitle, in: app))
         addMonday(app, suffix: "visitor")
@@ -717,7 +804,9 @@ final class SetupUITests: XCTestCase {
             choose("Bell A", from: app.buttons["Bell for this company"], in: app, "\(suffix): bell menu")
             addCompany(app, named: Sample.company, whereToFind: Sample.whereToFind, suffix: suffix)
             addCompany(app, named: Sample.companyTwo, suffix: suffix)
-            waitForText(app, Sample.company, suffix)
+            // The company rows can be outside the visible accessibility tree after adding
+            // the second company. Bring the first row into view before checking it.
+            reach(app.staticTexts[Sample.company], in: app, upFirst: true, "\(suffix): first company remains in the list")
             reach(app.staticTexts["Companies"], in: app, upFirst: true, suffix)
             attachScreenshot(app, named: "setup-companies-\(suffix)")
 

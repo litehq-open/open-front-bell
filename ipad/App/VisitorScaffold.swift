@@ -41,7 +41,8 @@ struct LogoView: View {
     }
 }
 
-/// The owner-colour block (upright) or left panel (on its side) on First, Find and Closed.
+/// The block (upright) or left panel (on its side) on First, Find and Closed. It is the owner
+/// colour, or light grey with a "Closed" mark while closed, whatever the owner colour is.
 struct VisitorHeader: View {
     let buildingName: String
     let logoURL: URL?
@@ -51,15 +52,14 @@ struct VisitorHeader: View {
     let words: String
     let hoursLine: String?
     let wide: Bool
-    let dark: Bool
+    let closed: Bool
     var onBack: (() -> Void)? = nil
     var onOpenSettings: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var background: Color { dark ? Look.closed : theme.owner }
-    private var foreground: Color { dark ? Look.white : theme.onOwner }
+    private var background: Color { closed ? Look.closed : theme.owner }
+    private var foreground: Color { closed ? Look.text : theme.onOwner }
     private var padding: CGFloat { wide ? Look.panelPadding : Look.blockPadding }
-    private var buttonTheme: Theme { dark ? Theme(hex: "#0A0B10") : theme }
 
     var body: some View {
         if wide {
@@ -125,6 +125,9 @@ struct VisitorHeader: View {
 
     private var titleAndWords: some View {
         VStack(alignment: .leading, spacing: Look.titleToBodySpacing) {
+            if closed {
+                ClosedMark()
+            }
             Text(title)
                 .lookFont(.title)
                 .foregroundStyle(foreground)
@@ -145,7 +148,7 @@ struct VisitorHeader: View {
         Button("Back") {
             onBack?()
         }
-        .buttonStyle(OnOwnerOutlineButtonStyle(theme: buttonTheme))
+        .buttonStyle(OnOwnerOutlineButtonStyle(theme: theme))
     }
 
     private func hoursText(_ text: String) -> some View {

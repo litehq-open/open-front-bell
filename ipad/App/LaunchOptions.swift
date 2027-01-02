@@ -22,6 +22,10 @@ struct LaunchOptions: Sendable {
     var pretendConnect = false
     var pretendApprovalPage = false
     var pretendConnectedRuntime = false
+    var pretendNoSettings = false
+    /// Gives every sample company the made-up business number.
+    var companyPhones = false
+    var ownerColor: String?
 
     static var current: LaunchOptions {
         parse(CommandLine.arguments)
@@ -102,8 +106,18 @@ struct LaunchOptions: Sendable {
             case "--connect-approve-page":
                 options.pretendConnect = true
                 options.pretendApprovalPage = true
+            case "--company-phones":
+                options.companyPhones = true
+            case "--color":
+                if index + 1 < arguments.count, RGB(hex: arguments[index + 1]) != nil {
+                    options.ownerColor = arguments[index + 1]
+                    index += 1
+                }
             case "--connected-pretend":
                 options.pretendConnectedRuntime = true
+            case "--connected-waiting":
+                options.pretendConnectedRuntime = true
+                options.pretendNoSettings = true
             default:
                 break
             }
@@ -157,6 +171,12 @@ struct LaunchOptions: Sendable {
             samples = Samples.settings(companyCount: companyCount)
         } else {
             samples = Samples.settings
+        }
+        if let ownerColor { samples.color = ownerColor }
+        if companyPhones {
+            for index in samples.companies.indices {
+                samples.companies[index].phone = Samples.companyPhone
+            }
         }
         var system: (any ConnectedSystem)?
         var sending: (any DetailsSending)?
@@ -227,7 +247,11 @@ struct PretendConnectTransport: HTTPTransport, Sendable {
 }
 
 struct PretendConnectedTransport: HTTPTransport, Sendable {
+    /// False plays a system that is connected but cannot give its settings.
+    var givesSettings = true
+
     func execute(_ request: HTTPRequest, timeout: TimeInterval) async throws -> HTTPReply {
+        if !givesSettings { throw SystemError.unavailable }
         if request.url.path.hasSuffix("/settings") {
             let body = #"{"building_name":"Harbour House","time_zone":"Pacific/Auckland","hours":[{"day":"mon","from":"00:00","to":"24:00"},{"day":"tue","from":"00:00","to":"24:00"},{"day":"wed","from":"00:00","to":"24:00"},{"day":"thu","from":"00:00","to":"24:00"},{"day":"fri","from":"00:00","to":"24:00"},{"day":"sat","from":"00:00","to":"24:00"},{"day":"sun","from":"00:00","to":"24:00"}],"companies":[{"id":"company-one","name":"Harbour Legal","where":"Suite 1"}]}"#
             return HTTPReply(status: 200, body: Data(body.utf8))

@@ -45,11 +45,13 @@ final class DetailsUITests: XCTestCase {
         static let chooseAnother = "Choose another company"
         static let cancel = "Cancel"
         static let afterHoursTitle = "Leave your details for Marlow Law"
+        static let detailsFooter = "Ringing a bell needs no details from you."
     }
 
     private enum Cards {
         static let ringMarlow = "Ring Marlow Law, Level 1, Suite 2"
         static let closedMarlow = "Marlow Law, Level 1, Suite 2"
+        static let leaveMarlow = "Leave a message for Marlow Law, Level 1, Suite 2"
     }
 
     private enum Fields {
@@ -90,7 +92,7 @@ final class DetailsUITests: XCTestCase {
 
     private func openAfterHours(_ app: XCUIApplication, _ label: String) {
         waitForText(app, Words.closed, label)
-        press(app.buttons[Cards.closedMarlow], in: app, leadsTo: .text(Words.afterHoursTitle, in: app), label)
+        press(app.buttons[Cards.leaveMarlow], in: app, leadsTo: .text(Words.afterHoursTitle, in: app), label)
     }
 
     private func enterName(_ app: XCUIApplication, _ label: String) {
@@ -163,6 +165,7 @@ final class DetailsUITests: XCTestCase {
     func testDetailsFormShowsMessageLastWhileRingingAndSendsIt() {
         let app = launch(Arguments.detailsOpen)
         openRingingForm(app, suffix: "labels")
+        XCTAssertFalse(app.staticTexts[Words.detailsFooter].exists, "the no-details sentence should be hidden when details are on")
         XCTAssertTrue(app.staticTexts[Words.ringingWords].exists)
         XCTAssertFalse(app.buttons[Words.privacy].exists)
 
@@ -296,9 +299,10 @@ final class DetailsUITests: XCTestCase {
             ["--samples", "--answer", "waiting", "--time", "2026-01-04T06:00:00Z"]
         )
         waitForText(closedApp, Words.closed)
-        let card = closedApp.buttons[Cards.closedMarlow]
+        XCTAssertFalse(closedApp.buttons[Cards.closedMarlow].exists)
+        XCTAssertFalse(closedApp.buttons[Cards.leaveMarlow].exists)
+        let card = element(closedApp, label: Cards.closedMarlow)
         XCTAssertTrue(standsStill(card))
-        XCTAssertFalse(card.isEnabled)
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertFalse(closedApp.staticTexts[Words.afterHoursTitle].waitForExistence(timeout: Limit.absence))
         XCTAssertTrue(closedApp.staticTexts[Words.closed].exists)
@@ -307,7 +311,7 @@ final class DetailsUITests: XCTestCase {
     func testAfterHoursDetailsOpenPrivacyBackAndClear() {
         let app = launch(Arguments.detailsClosed)
         waitForText(app, Words.closed)
-        XCTAssertTrue(app.buttons[Cards.closedMarlow].isEnabled, "connected details cards should open after hours")
+        XCTAssertTrue(app.buttons[Cards.leaveMarlow].isEnabled, "connected details cards should open after hours")
         openAfterHours(app, "after hours")
         XCTAssertTrue(app.buttons[Words.back].exists)
 
@@ -379,7 +383,82 @@ final class DetailsUITests: XCTestCase {
         press(app.buttons["keyboardDone"], in: app, leadsTo: .noKeyboard(in: app))
     }
 
+    func testPhoneFieldNextBarStandsAboveFullKeyboard() {
+        for (suffix, orientation, landscape) in photoOrientations {
+            let app = launch(Arguments.detailsClosed, orientation: orientation)
+            openAfterHours(app, "phone keyboard \(suffix)")
+            let keyboard = app.keyboards.firstMatch
+            let next = app.buttons["keyboardNext"]
+            let phone = app.textFields[Fields.phone]
+            press(next, in: app, leadsTo: .typing(in: phone, app), "Next after name \(suffix)")
+            typeAtCursor("0210000000", into: phone, in: app, "phone keyboard \(suffix)")
+            waitFor(.keyboard(in: app), in: app, "phone keyboard \(suffix)")
+            XCTAssertTrue(standsStill(next), "phone keyboard \(suffix): Next bar did not settle")
+
+            let windowFrame = app.windows.firstMatch.frame
+            let keyboardFrame = keyboard.frame
+            let nextFrame = next.frame
+            XCTAssertEqual(windowFrame.width > windowFrame.height, landscape, "phone keyboard \(suffix): orientation")
+            // On iPad (A16) the full keyboard is 279 pt of a 1180 pt window (about 24%), so 25% is
+            // too high; the floating number pad is caught by the width check below and Next's place.
+            XCTAssertGreaterThan(
+                keyboardFrame.height,
+                windowFrame.height * 0.2,
+                "phone keyboard \(suffix): expected a full keyboard, not a floating number pad"
+            )
+            XCTAssertGreaterThan(
+                keyboardFrame.width,
+                windowFrame.width * 0.8,
+                "phone keyboard \(suffix): keyboard should span most of the window"
+            )
+            XCTAssertLessThanOrEqual(
+                nextFrame.maxY,
+                keyboardFrame.minY + 1,
+                "phone keyboard \(suffix): Next bar is below the keyboard"
+            )
+            XCTAssertLessThanOrEqual(
+                keyboardFrame.minY - nextFrame.maxY,
+                72,
+                "phone keyboard \(suffix): Next bar is in the bottom-right corner, not above the keyboard"
+            )
+            XCTAssertGreaterThanOrEqual(nextFrame.minX, windowFrame.minX, "phone keyboard \(suffix): Next is offscreen")
+            XCTAssertLessThanOrEqual(nextFrame.maxX, windowFrame.maxX, "phone keyboard \(suffix): Next is offscreen")
+            app.terminate()
+        }
+    }
+
     // MARK: Screenshots
+
+    func testScreenshotPhoneFieldInUse() {
+        for (suffix, orientation, landscape) in photoOrientations {
+            let app = launch(Arguments.detailsClosed, orientation: orientation)
+            openAfterHours(app, "phone-field-\(suffix)")
+            let keyboard = app.keyboards.firstMatch
+            let next = app.buttons["keyboardNext"]
+            let phone = app.textFields[Fields.phone]
+            press(next, in: app, leadsTo: .typing(in: phone, app), "Next after name \(suffix)")
+            typeAtCursor("0210000000", into: phone, in: app, "phone-field-\(suffix)")
+            waitFor(.keyboard(in: app), in: app, "phone-field-\(suffix)")
+            XCTAssertTrue(standsStill(next), "phone-field-\(suffix): Next bar did not settle")
+            XCTAssertEqual(
+                app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height,
+                landscape,
+                "phone-field-\(suffix): orientation"
+            )
+            XCTAssertGreaterThan(
+                keyboard.frame.height,
+                app.windows.firstMatch.frame.height * 0.2,
+                "phone-field-\(suffix): expected the full keyboard"
+            )
+            XCTAssertLessThanOrEqual(
+                next.frame.maxY,
+                keyboard.frame.minY + 1,
+                "phone-field-\(suffix): Next bar should be above the keyboard"
+            )
+            attachScreenshot(app, named: "phone-field-\(suffix)")
+            app.terminate()
+        }
+    }
 
     func testScreenshotRingingDetails() {
         for (suffix, orientation, landscape) in photoOrientations {
@@ -516,11 +595,21 @@ final class DetailsUITests: XCTestCase {
     }
 
     func testScreenshotDetailsAfterHours() {
-        for (suffix, orientation, _) in photoOrientations {
+        for (suffix, orientation, landscape) in photoOrientations {
             let app = launch(Arguments.detailsClosed, orientation: orientation)
             openAfterHours(app, suffix)
             XCTAssertTrue(app.textFields[Fields.name].exists)
-            waitFor(.keyboard(in: app), in: app, "after-hours details should open the keyboard")
+            waitFor(.typing(in: app.textFields[Fields.name], app), in: app, "after-hours details should open the keyboard")
+            requireOnScreenKeyboard(app, "after-hours details \(suffix)")
+            let title = app.staticTexts[Words.afterHoursTitle]
+            let field = app.textFields[Fields.name]
+            XCTAssertEqual(app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height, landscape)
+            if landscape {
+                XCTAssertEqual(field.frame.minY, app.textFields[Fields.phone].frame.minY, accuracy: 1, "sideways after-hours Name and Phone should sit beside each other")
+                XCTAssertLessThan(title.frame.maxY, field.frame.minY, "sideways after-hours fields should sit below their title")
+            } else {
+                XCTAssertLessThan(title.frame.maxY, field.frame.minY, "upright after-hours fields should sit below their title")
+            }
             XCTAssertTrue(app.buttons[Words.privacy].exists)
             XCTAssertTrue(app.buttons[Words.back].exists)
             attachScreenshot(app, named: "details-after-hours-\(suffix)")

@@ -139,6 +139,13 @@ actor FakeSystem: ConnectedSystem {
 
     private(set) var sends: [SendCall] = []
     private(set) var asked: [UUID] = []
+    private(set) var cancelled: [UUID] = []
+    private var cancelFails = false
+    func setCancelFails(_ fails: Bool) { cancelFails = fails }
+    func cancel(ringID: UUID) async throws {
+        cancelled.append(ringID)
+        if cancelFails { throw FakeFailure.down }
+    }
     private var sendResult: Result<RingAnswer, FakeFailure> = .success(.waiting)
     private var answers: [Result<RingAnswer, FakeFailure>] = []
     private var defaultAnswer: RingAnswer = .waiting

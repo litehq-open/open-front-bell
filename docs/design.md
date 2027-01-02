@@ -7,6 +7,7 @@ iPad only, iPadOS 17 or later, upright and on its side. Built for people who fin
 - The device's own font. Background `#F4F5F6`, cards white with a 1 pt `#D9DBDF` border, text `#17181C`, second text `#4A4B55`. Corners 4 pt. No shadows or gradients.
 - One owner color fills the header and main buttons. Default green `#0F6B4C`. Text on it is white or black, whichever gives at least 4.5 to 1.
 - Sizes: title 44 bold, company name 26 bold, body 20, smallest 16. All scale with the iPad's text size. Every target is at least 64 pt high on visitor screens and 44 pt on set-up screens.
+- Visitor screens hide the iPad's status bar, because our own time stands in the header. Set-up and settings keep it.
 - VoiceOver reads every control. Respect Reduce Motion. State is never shown by color alone.
 
 ### Layout
@@ -18,9 +19,10 @@ The pictures are the reference: [upright](pictures/upright.png) and [on its side
 - **Bell hours line:** if every open day has the same single span and the days are in a row, say "Bells ring 8:00am to 5:00pm, Monday to Friday". Otherwise say today only: "Bells ring today 8:00am to 12:00pm and 1:00pm to 5:00pm".
 - **No logo:** a white square, 40 by 40, with the first letter of the name in the owner color.
 - **Cards** share the space evenly, at most 220 high (260 for 1 or 2 companies). Name at the top left, where at the bottom left, a bell symbol and "Ring" at the bottom right. The whole card is one button. Company name size: 40 for 1 or 2 companies, 34 for 3 or 4, 28 for 5 to 8, 23 for 9 to 12 and for most visited.
-- **Ringing, No answer, Bell problem:** the owner color fills the screen. A large symbol in the middle (bell; bell with a line through it for Bell problem) inside two darker circles, 250 and 164 across. Title 48 and words 24 below it, centered. Buttons at the bottom, centered, 64 high.
+- **Ringing, No answer, Bell problem:** the owner color fills the screen. A large symbol in the middle (bell for Ringing, clock for No answer, bell with a line through it for Bell problem) inside two darker circles, 250 and 164 across. The circles move slowly while the bell rings, not with Reduce Motion, and stand still on the other two. Title 48 and words 24 below it, centered, then the company's phone number, 44 bold, if it has one. Buttons at the bottom, centered, 64 high. On No answer and Bell problem **Ring again** comes first and is filled; **Choose another company** is second, with a border only.
 - **Coming:** light screen, a check mark in a dark green circle, the words, a Done button, and "This screen clears automatically."
-- **Closed:** like First, but the block or panel is near black `#0A0B10` and cards show no bell and no "Ring".
+- **Closed:** like First, but the block or panel is light grey `#DDDFE3` with dark text and a dark "Closed" mark above the title, whatever the owner color. On its own the companies are flat rows: no border, no card, nothing to tap. Connected with details on they stay cards, with an envelope and "Leave a message" where "Ring" stands otherwise.
+- **Details, after hours, on its side:** Name and Phone beside each other, then Email, Message and Send, all in one view while the keyboard is away. Upright there is one field per row, and the page scrolls if it must.
 - **The owner's notice,** if there is one, is in a bordered box above the cards. It wraps onto more lines when it is long.
 - **At accessibility text sizes** the whole screen scrolls and cards go to 1 column. Nothing is cut off.
 
@@ -32,11 +34,11 @@ The pictures are the reference: [upright](pictures/upright.png) and [on its side
 | Find a company | **Find a company** Type part of the name, or scroll the list. | Every company in name order, one per row. Back returns to First. Tapping one rings. |
 | Ringing | **Ringing Marlow Law.** Please wait here. Someone will open the door. | Cancel. Waits `wait_seconds`, then moves to No answer. Connected with details on: the Details area shares this screen. |
 | Coming | **Someone is on the way.** Marlow Law saw your bell. Please wait by the door. | Done. Connected only. Back to First after 20 seconds. |
-| No answer | **No answer yet.** Marlow Law may be in a meeting. | On its own: Ring again, Choose another company. Connected: Ring again, Choose another company, and the Details area stays. Back to First after 60 seconds, but never while someone is typing. |
-| Bell problem | **We couldn't ring the bell.** Please try again, or give them a call. | Ring again, Choose another company. Back to First after 60 seconds. Shown when the bell failed and no system received the ring. Never pretend it rang. |
+| No answer | **No answer yet.** Marlow Law may be in a meeting. Please try again. With a phone number: Marlow Law may be in a meeting. You can also call: **555 0100** | On its own: Ring again, Choose another company. Connected: Ring again, Choose another company, and the Details area stays. Back to First after 60 seconds, but never while someone is typing. |
+| Bell problem | **We couldn't ring the bell.** Please try again. With a phone number: Please try again, or call: **555 0100** | Ring again, Choose another company. Back to First after 60 seconds. Shown when the bell failed and no system received the ring. Never pretend it rang. |
 | Details, after hours | **Leave your details for Marlow Law** | Name, plus phone, email and message as settings say. A link to the privacy text. Clears itself after 90 seconds without a touch. |
 | Sent | **Thanks, your details are sent.** | If the connection is down: "Thanks. We'll send your details as soon as the connection is back." |
-| Closed | **We're closed right now.** Open again Monday at 8:00am. | On its own, cards do nothing. Connected with details on, a card opens Details. |
+| Closed | **We're closed right now.** Open again Monday at 8:00am. | On its own, there is nothing to tap. Connected with details on, a card says "Leave a message" and opens Details. |
 
 ### Any number of companies
 
@@ -70,7 +72,7 @@ A bell cannot talk back, so nobody can answer until they reach the door. A conne
 - What is typed stays when Ringing becomes No answer or the visitor taps Ring again. It is cleared, unsent, on Cancel, Choose another company, Someone is on the way, or 90 seconds without a touch.
 - Nothing is sent before Send is tapped.
 - After hours, name, phone, email and message follow settings as before, and a required message still blocks Send.
-- An iPad used on its own has nowhere to send details, so it shows no form.
+- An iPad used on its own has nowhere to send details, so it shows no form. Its first screen says "Ringing a bell needs no details from you." That sentence is not shown when details are on.
 
 "Someone is coming" appears only after a real answer. The app never guesses.
 
@@ -78,10 +80,18 @@ A bell cannot talk back, so nobody can answer until they reach the door. A conne
 
 Start: "Let's set up your front door" with **Use it on its own** and **Connect it to a system**.
 
-On its own, 3 steps: name, logo and color; companies and bells, with Test beside each bell; bell hours and a 6-number PIN. Then a reminder to turn on Guided Access.
+On its own, 3 steps: name, logo and color; companies and bells, with Test beside each bell and an optional business phone number for each company (at most 40 characters, never a person's); bell hours and a 6-number PIN. Then a reminder to turn on Guided Access.
 
 Settings open by holding the logo for 5 seconds, then the PIN. Five wrong PINs mean a one-minute wait. When connected, companies, hours and look come from the system, and the iPad shows them without editing.
 
+When connected, Settings starts with a **Connection** block: the system, the door, the last contact in plain words ("2 minutes ago"), whether the bells can be reached, how many details are waiting, and **Update now**. The bell account and **Find bells** work there too. Found bells are reported to the system at once and ring without restarting the app. The system decides which company has which bell.
+
+The iPad asks the system for settings every 5 minutes. New settings that arrive while a bell rings or somebody types wait until the first screen is back.
+
+Connected, but no settings yet: **Connected. Waiting for the settings.** with **Try again**. The iPad also asks by itself after 5, 15 and 60 seconds, then every 5 minutes.
+
+An iPad that connects without a PIN is asked for one right after connecting, because Settings cannot be opened without it.
+
 **Check everything** in Settings opens a screen with what the app knows about itself, in plain words: version and build, how many companies, which have no bell, PIN, bell account, waiting details, last contact, and for each bell whether it is the iPad's own or from the connected system, whether it answered and how fast. The check never rings a bell. **Ring a test** beside a bell rings that bell as a visitor's ring does, and tells no connected system. While it rings the button is **Cancel**; Cancel and Back both stop the bell. The foot of Settings shows the version, for example "Version 1.0 (build 57)".
 
-In own mode, Settings has a **Connect it to a system** row. Cancel and an expired code return to the same Settings screen. Disconnect or a system switch-off returns to the own visitor screen at once when a complete own setup is saved; otherwise the app returns to the start screen.
+In own mode, Settings has a **Connect it to a system** row. The connect screen first says: "This iPad keeps its bell account and its bells, and the companies will come from the system." Cancel and an expired code return to the same Settings screen. Disconnect or a system switch-off returns to the own visitor screen at once when a complete own setup is saved; otherwise the app returns to the start screen.

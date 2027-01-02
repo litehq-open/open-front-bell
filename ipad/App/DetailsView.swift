@@ -65,8 +65,9 @@ enum DetailsRingState {
 
     var symbol: String {
         switch self {
-        case .ringing, .noAnswer: return "bell.fill"
-        case .bellProblem: return "bell.slash"
+        case .ringing: return RingOutcome.ringingSymbol
+        case .noAnswer: return RingOutcome.noAnswerSymbol
+        case .bellProblem: return RingOutcome.bellProblemSymbol
         }
     }
 
@@ -86,9 +87,15 @@ enum DetailsRingState {
     var message: String {
         switch self {
         case .ringing: return RingingView.message
-        case .noAnswer(let company): return NoAnswerView.message(company: company)
-        case .bellProblem: return BellProblemView.message
+        case .noAnswer(let company): return RingOutcome.noAnswerMessage(company: company)
+        case .bellProblem(let company): return RingOutcome.bellProblemMessage(company: company)
         }
+    }
+
+    /// The number to call instead. Not while the bell is still ringing.
+    var phone: String? {
+        if case .ringing = self { return nil }
+        return company.phoneToShow
     }
 
     var detailsHeading: String {
@@ -195,7 +202,7 @@ struct DetailsStateScreen: View {
             PulsingSymbol(
                 symbol: state.symbol,
                 color: theme.onOwner,
-                pulses: state.pulses && !reduceMotion,
+                pulses: PulsingSymbol.moves(ringing: state.pulses, reduceMotion: reduceMotion),
                 outerSize: compact ? Look.detailsCompactSymbolOuterSize : Look.detailsSymbolOuterSize,
                 innerSize: compact ? Look.detailsCompactSymbolInnerSize : Look.detailsSymbolInnerSize,
                 glyphSize: compact ? Look.detailsCompactSymbolGlyphSize : Look.detailsSymbolGlyphSize
@@ -213,6 +220,10 @@ struct DetailsStateScreen: View {
                     .foregroundStyle(theme.onOwner)
                     .multilineTextAlignment(textAlignment)
                     .fixedSize(horizontal: false, vertical: true)
+                if let phone = state.phone {
+                    CompanyPhoneText(phone: phone, color: theme.onOwner, role: compact ? .companyName : .title)
+                        .multilineTextAlignment(textAlignment)
+                }
             }
             .frame(maxWidth: .infinity, alignment: frameAlignment)
             actionButtons(alignment: wide ? .leading : .center)
@@ -225,10 +236,7 @@ struct DetailsStateScreen: View {
         case .ringing:
             return [StateAction(title: "Cancel", filled: false, action: onCancel)]
         case .noAnswer, .bellProblem:
-            return [
-                StateAction(title: "Ring again", filled: false, action: onRingAgain),
-                StateAction(title: "Choose another company", filled: true, action: onChooseAnother),
-            ]
+            return RingOutcome.actions(onRingAgain: onRingAgain, onChooseAnother: onChooseAnother)
         }
     }
 
@@ -263,19 +271,27 @@ struct DetailsFormPanel: View {
     let words: String?
     let privacyText: String?
     var opensKeyboard: Bool = false
+    /// Name and Phone beside each other and less space between rows, so the whole
+    /// after-hours form fits a screen on its side.
+    var paired: Bool = false
 
     @State private var showsPrivacy = false
     @FocusState private var focusedField: DetailsForm.Field?
 
+    /// Scrolls the form back to the top when the keyboard closes on its side.
+    private static let topAnchor = "detailsFormTop"
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: Look.sectionSpacing) {
+                VStack(alignment: .leading, spacing: rowSpacing) {
                     panelContent
                 }
-                .padding(Look.cardsPadding)
-                .frame(maxWidth: Look.detailsFormMaxWidth, alignment: .leading)
+                .padding(.horizontal, Look.cardsPadding)
+                .padding(.vertical, paired ? Look.sectionSpacing : Look.cardsPadding)
+                .frame(maxWidth: paired ? Look.contentMaxWidth : Look.detailsFormMaxWidth, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .center)
+                .id(Self.topAnchor)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let focusedField {
@@ -289,9 +305,11 @@ struct DetailsFormPanel: View {
             .onChange(of: focusedField) { _, field in
                 form.setFocus(field)
                 if let field {
-                    withAnimation {
-                        proxy.scrollTo(field, anchor: .center)
-                    }
+                    proxy.scrollTo(field, anchor: .center)
+                } else if paired {
+                    // On its side the form fits the window once the keyboard is
+                    // away, so showing it from the top shows the whole one view.
+                    proxy.scrollTo(Self.topAnchor, anchor: .top)
                 }
             }
             .onAppear {
@@ -343,10 +361,21 @@ struct DetailsFormPanel: View {
                 }
             }
             fields
-            sendButton
-            if let privacyText, !privacyText.isEmpty {
-                privacyButton
+            if paired {
+                HStack(spacing: Look.buttonSpacing) { formButtons }
+            } else {
+                formButtons
             }
+        }
+    }
+
+    private var rowSpacing: CGFloat { paired ? Look.gridSpacing : Look.sectionSpacing }
+
+    @ViewBuilder
+    private var formButtons: some View {
+        sendButton
+        if let privacyText, !privacyText.isEmpty {
+            privacyButton
         }
     }
 
@@ -359,16 +388,20 @@ struct DetailsFormPanel: View {
     }
 
     private var fields: some View {
-        VStack(alignment: .leading, spacing: Look.sectionSpacing) {
-            ForEach(form.shownFields) { field in
-                VStack(alignment: .leading, spacing: Look.detailsFieldSpacing) {
-                    Text(DetailsWords.fieldTitle(field))
-                        .lookFont(.body)
-                        .foregroundStyle(Look.text)
-                        .accessibilityHidden(true)
-                    fieldInput(field)
+        VStack(alignment: .leading, spacing: rowSpacing) {
+            ForEach(DetailsFieldRow.rows(for: form.shownFields, paired: paired)) { row in
+                HStack(alignment: .top, spacing: Look.gridSpacing) {
+                    ForEach(row.fields) { field in
+                        VStack(alignment: .leading, spacing: Look.detailsFieldSpacing) {
+                            Text(DetailsWords.fieldTitle(field))
+                                .lookFont(.body)
+                                .foregroundStyle(Look.text)
+                                .accessibilityHidden(true)
+                            fieldInput(field)
+                        }
+                        .id(field)
+                    }
                 }
-                .id(field)
             }
         }
     }
@@ -395,7 +428,7 @@ struct DetailsFormPanel: View {
                     .submitLabel(isLast(field) ? .done : .next)
                     .onSubmit(advanceFocus)
             )
-            .keyboardType(.phonePad)
+            .keyboardType(.numbersAndPunctuation)
         case .email:
             inputChrome(
                 field,
@@ -469,14 +502,7 @@ struct DetailsFormPanel: View {
     }
 
     private func advanceFocus() {
-        guard let focusedField,
-              let index = form.shownFields.firstIndex(of: focusedField) else { return }
-        let nextIndex = index + 1
-        if form.shownFields.indices.contains(nextIndex) {
-            self.focusedField = form.shownFields[nextIndex]
-        } else {
-            self.focusedField = nil
-        }
+        focusedField = form.nextField(after: focusedField)
     }
 
     private var sendButton: some View {
@@ -531,6 +557,7 @@ struct PrivacySheet: View {
 }
 
 /// After hours: leave details for one company. The cards on Closed open this screen.
+/// On its side everything is in one view while the keyboard is away.
 struct AfterHoursDetailsView: View {
     let company: Company
     let form: DetailsForm
@@ -539,43 +566,68 @@ struct AfterHoursDetailsView: View {
     let privacyText: String?
     let onBack: () -> Void
 
+    @State private var windowSize = CGSize.zero
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     static func title(company: Company) -> String {
         DetailsWords.afterHoursTitle(company: company)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: Look.titleToBodySpacing) {
-                HStack(alignment: .center, spacing: Look.headerSpacing) {
-                    Text(buildingName)
-                        .lookFont(.headerName)
-                        .foregroundStyle(Look.text)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button(DetailsWords.back) {
-                        onBack()
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
-                }
-                Text(AfterHoursDetailsView.title(company: company))
-                    .lookFont(.title)
-                    .foregroundStyle(Look.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
+        GeometryReader { geometry in
+            // The keyboard shortens the screen, not its shape.
+            let screenSize = windowSize == .zero ? geometry.size : windowSize
+            let paired = screenSize.width > screenSize.height && !dynamicTypeSize.isAccessibilitySize
+            VStack(alignment: .leading, spacing: 0) {
+                header(paired: paired)
+                DetailsFormPanel(
+                    form: form,
+                    theme: theme,
+                    heading: nil,
+                    words: nil,
+                    privacyText: privacyText,
+                    opensKeyboard: true,
+                    paired: paired
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.horizontal, Look.cardsPadding)
-            .padding(.top, Look.cardsPadding)
-            .frame(maxWidth: Look.detailsFormMaxWidth, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .center)
-            DetailsFormPanel(
-                form: form,
-                theme: theme,
-                heading: nil,
-                words: nil,
-                privacyText: privacyText,
-                opensKeyboard: true
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .background(
+            GeometryReader { full in
+                Color.clear.preference(key: WindowSizeKey.self, value: full.size)
+            }
+            .ignoresSafeArea(.keyboard)
+        )
+        .onPreferenceChange(WindowSizeKey.self) { size in
+            if size.width > 0, size.height > 0, size != windowSize {
+                windowSize = size
+            }
         }
         .background(Look.background.ignoresSafeArea())
+    }
+
+    private func header(paired: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Look.titleToBodySpacing) {
+            HStack(alignment: .center, spacing: Look.headerSpacing) {
+                Text(buildingName)
+                    .lookFont(.headerName)
+                    .foregroundStyle(Look.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button(DetailsWords.back) {
+                    onBack()
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+            Text(AfterHoursDetailsView.title(company: company))
+                .lookFont(.title)
+                .foregroundStyle(Look.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .padding(.horizontal, Look.cardsPadding)
+        .padding(.top, paired ? Look.sectionSpacing : Look.cardsPadding)
+        .frame(maxWidth: paired ? Look.contentMaxWidth : Look.detailsFormMaxWidth, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 }

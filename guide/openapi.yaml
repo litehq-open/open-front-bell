@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Open Front Bell connection guide
-  version: "1.0.0-draft.1"
+  version: "1.0.0-draft.2"
   license: { name: Apache-2.0, identifier: Apache-2.0 }
   description: Messages between the iPad app and a connected system. The app always makes the call.
 servers:
@@ -52,6 +52,25 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } }
         "304": { description: Nothing changed }
         "401": { $ref: "#/components/responses/SwitchedOff" }
+  /people:
+    get:
+      operationId: searchPeople
+      summary: Find people at the door
+      description: "The text as typed must be 3 to 80 characters; the whole of q is compared with the name: a person matches when the name begins with q, or when the name from the start of any later word in it begins with q. Words are separated by spaces; a later word starts after a space, so a hyphen does not start a word. So \"lee m\" finds \"Lee Moore\" and \"Ann Lee Moore\", and \"moore lee\" finds nobody; \"riv\" finds \"Sam Rivers\", and \"ivers\" does not. Capitals are ignored, accents are not: \"Jose\" does not find \"José\". Leading and trailing spaces are ignored when comparing; spaces inside q are compared as typed. At most 10, in name order. Answered in mode search and in mode list. Without q, answered only in mode list, the people at the door, at most 300, in name order. Without q in mode search, with 1 or 2 characters, or with more than 80 characters, 422 Invalid."
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: "What the visitor typed. The text as typed must be 3 to 80 characters. The whole text is compared with the name: it matches when the name begins with it, or when the name from the start of any later word in it begins with it. Words are separated by spaces; a later word starts after a space, so a hyphen does not start a word. So \"lee m\" finds \"Lee Moore\" and \"Ann Lee Moore\", and \"moore lee\" finds nobody; \"riv\" finds \"Sam Rivers\", and \"ivers\" does not. Capitals are ignored, accents are not: \"Jose\" does not find \"José\". Leading and trailing spaces are ignored when comparing; spaces inside are compared as typed."
+          schema: { type: string, minLength: 3, maxLength: 80 }
+      responses:
+        "200":
+          description: People in name order
+          content: { application/json: { schema: { $ref: "#/components/schemas/People" } } }
+        "401": { $ref: "#/components/responses/SwitchedOff" }
+        "404": { description: "This system does not offer people. The iPad then searches companies only." }
+        "422": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/TooMany" }
   /rings/{ring_id}:
     parameters: [{ $ref: "#/components/parameters/RingId" }]
     put:
@@ -65,7 +84,7 @@ paths:
           description: Received
           content: { application/json: { schema: { $ref: "#/components/schemas/RingState" } } }
         "401": { $ref: "#/components/responses/SwitchedOff" }
-        "404": { description: That company is no longer listed. Fetch settings again. }
+        "404": { description: That company or person is no longer listed. Fetch settings again. }
         "422": { $ref: "#/components/responses/Invalid" }
     get:
       operationId: getRing
@@ -76,6 +95,12 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/RingState" } } }
         "401": { $ref: "#/components/responses/SwitchedOff" }
         "404": { description: Unknown ring }
+    delete:
+      operationId: cancelRing
+      summary: The visitor cancelled or chose another company. Safe to repeat.
+      responses:
+        "204": { description: "Received. Also for a ring the system does not know, or one that was already answered." }
+        "401": { $ref: "#/components/responses/SwitchedOff" }
   /details/{details_id}:
     parameters:
       - { name: details_id, in: path, required: true, description: Made by the iPad., schema: { type: string, format: uuid } }
@@ -88,7 +113,7 @@ paths:
       responses:
         "204": { description: Stored. The iPad now deletes its copy. }
         "401": { $ref: "#/components/responses/SwitchedOff" }
-        "404": { description: That company is no longer listed. The iPad deletes its copy and asks the visitor to choose again. }
+        "404": { description: That company or person is no longer listed. The iPad deletes its copy and asks the visitor to choose again. }
         "422": { $ref: "#/components/responses/Invalid" }
   /health:
     put:
@@ -156,7 +181,7 @@ components:
         wait_seconds: { type: integer, minimum: 10, maximum: 120, default: 45 }
         ask:
           type: object
-          description: What "leave your details" asks for. Name is always asked.
+          description: What the details form asks for. Name is always asked. Phone, email and message show while the bell rings, on No answer and after hours, when their Ask is not off.
           properties:
             enabled: { type: boolean, default: true }
             phone: { $ref: "#/components/schemas/Ask" }
@@ -166,6 +191,11 @@ components:
         most_shown: { type: integer, enum: [4, 6, 8, 12], default: 12, description: "The most company cards on the first screen. With more companies than this, the first screen shows the common ones and a search." }
         common_company_ids: { type: array, maxItems: 8, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 80 }, description: "The most visited companies, in the order to show them. An id that is not in companies is ignored." }
         companies: { type: array, maxItems: 300, items: { $ref: "#/components/schemas/Company" } }
+        people:
+          type: string
+          enum: ["off", "search", "list"]
+          default: "off"
+          description: "off = no people at the door. search = Search only: the iPad asks GET /people with q for each search (names after three letters, ten at most, nothing stored; no q is 422). list = Search and list: the iPad also asks GET /people without q (at most 300, asked at most once a minute, kept in memory only while the visitor screen is open). Absent = the system does not offer people; the iPad searches companies only."
     Ask: { type: string, enum: ["off", "optional", "required"] }
     Hours:
       type: object
@@ -182,11 +212,32 @@ components:
         name: { type: string, minLength: 1, maxLength: 80 }
         where: { type: string, maxLength: 80, description: "For example Suite 4" }
         bell_id: { type: string, maxLength: 80, description: The bell's own device id. Without one the company can still be alerted by the system. }
+        phone: { type: string, maxLength: 40, description: "The company's business number, never a person's. Shown to the visitor when nobody answers or the bell has a problem." }
+    Person:
+      type: object
+      description: Name and company only. Never phone, email or photo. A person who hides their name is left out. Two people with the same name are both in the answer, each with their company.
+      required: [id, name]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 80, description: "Belongs to this iPad and location only. An id from another iPad or location is unknown (404)." }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        company_id: { type: string, maxLength: 80 }
+        company_name: { type: string, maxLength: 80 }
+    People:
+      type: object
+      required: [people]
+      properties:
+        people:
+          type: array
+          maxItems: 300
+          description: In name order. At most 10 for a search, at most 300 for the list.
+          items: { $ref: "#/components/schemas/Person" }
     Ring:
       type: object
-      required: [company_id, rang_at, bell]
+      description: The in-app alert is always shown. The system sends at most one ring mail per person in five minutes.
+      required: [rang_at, bell]
       properties:
-        company_id: { type: string }
+        company_id: { type: string, description: Required unless person_id is present (a person without a company). }
+        person_id: { type: string, maxLength: 80, description: The person the visitor asked for. }
         rang_at: { type: string, format: date-time }
         bell: { type: string, enum: [rang, failed, none], description: What happened to the bell in the office }
         again: { type: boolean, default: false, description: The visitor pressed Ring again }
@@ -197,9 +248,11 @@ components:
         state: { type: string, enum: [waiting, coming, cannot_come] }
     Details:
       type: object
-      required: [company_id, name, left_at]
+      description: Send company_id or person_id. A message with neither is 422 Invalid.
+      required: [name, left_at]
       properties:
-        company_id: { type: string }
+        company_id: { type: string, description: Required unless person_id is present. }
+        person_id: { type: string, maxLength: 80, description: Set when the details were left for a person ring. }
         ring_id: { type: string, format: uuid }
         left_at: { type: string, format: date-time }
         name: { type: string, minLength: 1, maxLength: 120 }

@@ -28,6 +28,7 @@ enum SettingsRules {
             guard (1...80).contains(company.id.count), (1...80).contains(company.name.count) else { return false }
             if let whereToFind = company.whereToFind, whereToFind.count > 80 { return false }
             if let bellID = company.bellID, bellID.count > 80 { return false }
+            if let phone = company.phone, phone.count > Company.maxPhoneLength { return false }
         }
         return true
     }

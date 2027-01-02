@@ -57,7 +57,9 @@ private func temporaryDirectory() -> URL {
 private func makeService(
     transport: ScriptedTransport,
     directory: URL,
-    prefill: [VisitorDetails] = []
+    keyStorage: InMemoryKeyStorage = InMemoryKeyStorage(),
+    prefill: [VisitorDetails] = [],
+    isCurrentConnection: @escaping @Sendable () -> Bool = { true }
 ) throws -> DetailsSendingService {
     let client = try SystemClient(
         address: "https://samples.invalid",
@@ -66,10 +68,11 @@ private func makeService(
     )
     return DetailsSendingService(
         client: client,
-        keyStorage: InMemoryKeyStorage(),
+        keyStorage: keyStorage,
         directory: directory,
         time: SystemTime(),
-        prefill: prefill
+        prefill: prefill,
+        isCurrentConnection: isCurrentConnection
     )
 }
 
@@ -209,4 +212,29 @@ private func encodedObject(_ request: HTTPRequest) -> [String: Any] {
 
     #expect(result == .failed)
     #expect(await service.waitingCount == 0)
+}
+
+@Test func switchedOffFromAnOldConnectionLeavesTheOutboxAlone() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let storage = InMemoryKeyStorage()
+    let currentTransport = ScriptedTransport([.unavailable])
+    let current = try makeService(transport: currentTransport, directory: directory, keyStorage: storage)
+    #expect(await current.save(sampleDetails(companyID: "kauri-accounting")) == .waiting)
+    #expect(await current.waitingCount == 1)
+
+    let staleTransport = ScriptedTransport([.status(401)])
+    let stale = try makeService(
+        transport: staleTransport,
+        directory: directory,
+        keyStorage: storage,
+        isCurrentConnection: { false }
+    )
+
+    let result = await stale.save(sampleDetails())
+
+    #expect(result == .failed)
+    #expect(await stale.waitingCount == 1)
+    #expect(staleTransport.requests.isEmpty)
+    #expect(currentTransport.requests.count == 1)
 }

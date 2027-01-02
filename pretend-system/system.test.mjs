@@ -50,7 +50,7 @@ const baseUrl = server => `http://127.0.0.1:${server.address().port}`;
 
 test('every guide path and method has a route', () => {
   const ops = readGuide();
-  assert.equal(ops.length, 7);
+  assert.equal(ops.length, 9);
   for (const op of ops) {
     const sample = op.path.replace(/\{[^}]+\}/g, 'sample');
     assert.ok(
@@ -158,6 +158,18 @@ test('GET /settings 200 returns Harbour House and its six companies', () => {
     'Bridge Physio', 'Mason & Lee', 'Northlight Studio',
   ]);
   assert.ok(extra.etag);
+});
+
+test('GET /settings 200 sends a business phone for some companies and none for others', () => {
+  const s = createSystem();
+  s.handle('POST', '/', { action: 'companies', value: '300' }, origin);
+  const { companies } = s.settings;
+  assert.equal(companies[0].phone, '555 0100');
+  assert.equal('phone' in companies[1], false);
+  for (const company of companies.filter(c => 'phone' in c)) {
+    assert.match(company.phone, /^555 0[0-9]{3}$/);
+    assert.ok(company.phone.length <= 40);
+  }
 });
 
 test('GET /settings 200 sends most shown and common companies', () => {
@@ -283,6 +295,44 @@ test('GET /rings/{ring_id} 404 for an unknown ring', () => {
   assert.equal(typeof problem.code, 'string');
 });
 
+test('DELETE /rings/{ring_id} 204 cancels a ring, repeats, unknown and answered rings too', () => {
+  const { s, auth } = connected();
+  s.handle('PUT', '/rings/ring-1', ringBody(), auth);
+  assert.equal(s.handle('DELETE', '/rings/ring-1', {}, auth)[0], 204);
+  assert.equal(s.handle('DELETE', '/rings/ring-1', {}, auth)[0], 204);
+  assert.equal(s.rings.get('ring-1').cancelled, true);
+  assert.equal(s.handle('DELETE', '/rings/never-seen', {}, auth)[0], 204);
+  assert.equal(s.rings.has('never-seen'), false);
+
+  s.handle('PUT', '/rings/ring-2', ringBody(), auth);
+  s.handle('POST', '/', { action: 'answer:ring-2:cannot_come' }, origin);
+  assert.equal(s.handle('DELETE', '/rings/ring-2', {}, auth)[0], 204);
+  assert.deepEqual(s.handle('GET', '/rings/ring-2', {}, auth)[1], { state: 'cannot_come' });
+});
+
+test('DELETE /rings/{ring_id} 401 without a live key', () => {
+  const { s, auth } = connected();
+  s.handle('PUT', '/rings/ring-1', ringBody(), auth);
+  assert.equal(s.handle('DELETE', '/rings/ring-1')[0], 401);
+  s.handle('POST', '/', { action: 'off' }, origin);
+  assert.equal(s.handle('DELETE', '/rings/ring-1', {}, auth)[0], 401);
+  assert.equal(s.rings.get('ring-1').cancelled, undefined);
+});
+
+test('DELETE /rings/{ring_id} 204 keeps the details and shows the ring as cancelled in the page', () => {
+  const { s, auth } = connected();
+  s.handle('PUT', '/rings/ring-1', ringBody(), auth);
+  s.handle('PUT', '/details/details-1', detailBody({ ring_id: 'ring-1' }), auth);
+  assert.match(page(s), /answer:ring-1:coming/);
+  s.handle('DELETE', '/rings/ring-1', {}, auth);
+  const html = page(s);
+  assert.match(html, /cancelled by the visitor/);
+  assert.doesNotMatch(html, /answer:ring-1:/);
+  assert.equal(s.details.size, 1);
+  s.handle('POST', '/', { action: 'answer:ring-1:coming' }, origin);
+  assert.equal(s.rings.get('ring-1').state, 'waiting');
+});
+
 /* Details */
 
 test('PUT /details/{details_id} 204 stores details and repeats give the same result', () => {
@@ -324,6 +374,402 @@ test('PUT /details/{details_id} 422 for invalid details', () => {
     const [status, problem] = s.handle('PUT', '/details/d1', body, auth);
     assert.equal(status, 422, JSON.stringify(body).slice(0, 80));
     assert.equal(problem.code, 'invalid');
+  }
+});
+
+/* People */
+
+test('GET /people 401 without a live key', () => {
+  const { s, auth } = connected();
+  assert.equal(s.handle('GET', '/people?q=har', {}, {})[0], 401);
+  assert.equal(s.handle('GET', '/people', {}, { authorization: 'Bearer nope' })[0], 401);
+  s.handle('POST', '/', { action: 'off' }, origin);
+  assert.equal(s.handle('GET', '/people?q=har', {}, auth)[0], 401);
+});
+
+test('GET /people?q= with three letters returns matches, name and company only', () => {
+  const { s, auth } = connected();
+  const [status, body] = s.handle('GET', '/people?q=hart', {}, auth);
+  assert.equal(status, 200);
+  assert.deepEqual(body.people.map(p => p.name), [
+    'Kofi Hart', 'Lena Hartmann', 'Nina Hart', 'Oliver Hartley',
+  ]);
+  assert.deepEqual(body.people[0], {
+    id: 'person-6', name: 'Kofi Hart', company_id: 'company-6', company_name: 'Northlight Studio',
+  });
+  for (const person of body.people) {
+    assert.deepEqual(Object.keys(person).sort(), ['company_id', 'company_name', 'id', 'name']);
+  }
+  const [, caps] = s.handle('GET', '/people?q=HART', {}, auth);
+  assert.deepEqual(caps.people, body.people);
+
+  const [devStatus, dev] = s.handle('GET', '/people?q=dev', {}, auth);
+  assert.equal(devStatus, 200);
+  assert.deepEqual(dev.people, [{ id: 'person-7', name: 'Dev Sharma' }]);
+
+  const [, accented] = s.handle('GET', `/people?q=${encodeURIComponent('martín')}`, {}, auth);
+  assert.deepEqual(accented.people.map(p => p.name), ['Rosa Martín']);
+  const [, plain] = s.handle('GET', '/people?q=martin', {}, auth);
+  assert.deepEqual(plain.people, []);
+
+  const [, partial] = s.handle('GET', '/people?q=more', {}, auth);
+  assert.deepEqual(partial.people.map(p => p.name), ['Luca Moretti']);
+});
+
+test('GET /people?q= returns at most 10 even when more match', () => {
+  const { s, auth } = connected();
+  const [status, body] = s.handle('GET', '/people?q=har', {}, auth);
+  assert.equal(status, 200);
+  assert.equal(body.people.length, 10);
+  for (let i = 1; i < body.people.length; i++) {
+    const order = body.people[i - 1].name.localeCompare(body.people[i].name, 'en', { sensitivity: 'base' });
+    assert.ok(order <= 0, `not in name order: ${body.people[i - 1].name} before ${body.people[i].name}`);
+  }
+  for (const person of body.people) {
+    assert.ok(
+      person.name.toLowerCase().split(/\s+/).some(w => w.startsWith('har')),
+      `no word starts with har: ${person.name}`,
+    );
+  }
+});
+
+test('GET /people?q= returns two people with the same name, each with their company', () => {
+  const { s, auth } = connected();
+  const [status, body] = s.handle('GET', '/people?q=sam', {}, auth);
+  assert.equal(status, 200);
+  assert.deepEqual(body.people, [
+    { id: 'person-1', name: 'Sam Rivers', company_id: 'company-1', company_name: 'Marlow Law' },
+    { id: 'person-2', name: 'Sam Rivers', company_id: 'company-2', company_name: 'Kauri Accounting' },
+  ]);
+});
+
+test('GET /people?q= matches the whole text at the start of the name or a later word, ignoring capitals only', () => {
+  const { s, auth } = connected();
+  const [rivStatus, riv] = s.handle('GET', '/people?q=riv', {}, auth);
+  assert.equal(rivStatus, 200);
+  assert.deepEqual(riv.people.map(p => p.name), ['Sam Rivers', 'Sam Rivers']);
+  const [iversStatus, ivers] = s.handle('GET', '/people?q=ivers', {}, auth);
+  assert.equal(iversStatus, 200);
+  assert.deepEqual(ivers.people, []);
+  const [, caps] = s.handle('GET', '/people?q=RIVERS', {}, auth);
+  assert.deepEqual(caps.people, riv.people);
+  const [, accented] = s.handle('GET', `/people?q=${encodeURIComponent('martín')}`, {}, auth);
+  assert.deepEqual(accented.people.map(p => p.name), ['Rosa Martín']);
+  const [, plain] = s.handle('GET', '/people?q=martin', {}, auth);
+  assert.deepEqual(plain.people, []);
+  const [, josePlain] = s.handle('GET', '/people?q=Jose', {}, auth);
+  assert.deepEqual(josePlain.people, []);
+  const [, joseAccented] = s.handle('GET', `/people?q=${encodeURIComponent('José')}`, {}, auth);
+  assert.deepEqual(joseAccented.people.map(p => p.name), ['José Alvarez']);
+});
+
+test('GET /people?q= with several words compares the whole text, not word by word', () => {
+  const { s, auth } = connected();
+  const [, both] = s.handle('GET', `/people?q=${encodeURIComponent('sam riv')}`, {}, auth);
+  assert.deepEqual(both.people.map(p => p.name), ['Sam Rivers', 'Sam Rivers']);
+  const [doubleSpaceStatus, doubleSpace] = s.handle('GET', `/people?q=${encodeURIComponent('sam  riv')}`, {}, auth);
+  assert.equal(doubleSpaceStatus, 200);
+  assert.deepEqual(doubleSpace.people, []);
+  const [, reversed] = s.handle('GET', `/people?q=${encodeURIComponent('riv sam')}`, {}, auth);
+  assert.deepEqual(reversed.people, []);
+  const [, one] = s.handle('GET', `/people?q=${encodeURIComponent('nina h')}`, {}, auth);
+  assert.deepEqual(one.people.map(p => p.name), ['Nina Hart']);
+  const [missStatus, miss] = s.handle('GET', `/people?q=${encodeURIComponent('sam x')}`, {}, auth);
+  assert.equal(missStatus, 200);
+  assert.deepEqual(miss.people, []);
+  const [, middle] = s.handle('GET', `/people?q=${encodeURIComponent('sam ivers')}`, {}, auth);
+  assert.deepEqual(middle.people, []);
+  const [, leeM] = s.handle('GET', `/people?q=${encodeURIComponent('lee m')}`, {}, auth);
+  assert.deepEqual(leeM.people.map(p => p.name), ['Ann Lee Moore', 'Lee Moore']);
+  const [, leeMCaps] = s.handle('GET', `/people?q=${encodeURIComponent('LEE M')}`, {}, auth);
+  assert.deepEqual(leeMCaps.people, leeM.people);
+  const [trimmedStatus, leeMTrimmed] = s.handle('GET', `/people?q=${encodeURIComponent('  lee m  ')}`, {}, auth);
+  assert.equal(trimmedStatus, 200);
+  assert.deepEqual(leeMTrimmed.people.map(p => p.name), ['Ann Lee Moore', 'Lee Moore']);
+  const [, mooreLee] = s.handle('GET', `/people?q=${encodeURIComponent('moore lee')}`, {}, auth);
+  assert.deepEqual(mooreLee.people, []);
+});
+
+test('GET /people?q= accepts 80 characters and answers 422 for 81', () => {
+  const { s, auth } = connected();
+  const longName = 'Ashcombe-Brightwater-Castleford-Dunmore-Everleigh-Fairhaven-Glenwood-Harrowgates';
+  assert.equal(longName.length, 80);
+  const [status, body] = s.handle('GET', `/people?q=${encodeURIComponent(longName)}`, {}, auth);
+  assert.equal(status, 200);
+  assert.deepEqual(body.people.map(p => p.name), [longName]);
+  const [tooLong, problem] = s.handle('GET', `/people?q=${encodeURIComponent(longName + 'x')}`, {}, auth);
+  assert.equal(tooLong, 422);
+  assert.equal(problem.code, 'invalid');
+  const [otherStatus, other] = s.handle('GET', `/people?q=${'z'.repeat(80)}`, {}, auth);
+  assert.equal(otherStatus, 200);
+  assert.deepEqual(other.people, []);
+});
+
+test('GET /people?q=har caps the answer at 10 in name order from at least 11 matching people', () => {
+  const { s, auth } = connected();
+  s.handle('POST', '/', { action: 'people', value: 'list' }, origin);
+  const [, list] = s.handle('GET', '/people', {}, auth);
+  const matching = list.people
+    .filter(p => p.name.toLowerCase().split(/\s+/).some(w => w.startsWith('har')))
+    .map(p => p.name);
+  assert.ok(matching.length >= 11, `fixture has only ${matching.length} people matching har`);
+  const [status, body] = s.handle('GET', '/people?q=har', {}, auth);
+  assert.equal(status, 200);
+  assert.equal(body.people.length, 10);
+  assert.deepEqual(body.people.map(p => p.name), matching.slice(0, 10));
+  for (let i = 1; i < body.people.length; i++) {
+    const order = body.people[i - 1].name.localeCompare(body.people[i].name, 'en', { sensitivity: 'base' });
+    assert.ok(order <= 0, `not in name order: ${body.people[i - 1].name} before ${body.people[i].name}`);
+  }
+});
+
+test('GET /people?q= with one or two letters is 422', () => {
+  const { s, auth } = connected();
+  for (const q of ['a', 'ha', '', '  h ', 'x'.repeat(81)]) {
+    const [status, problem] = s.handle('GET', `/people?q=${encodeURIComponent(q)}`, {}, auth);
+    assert.equal(status, 422, q);
+    assert.equal(problem.code, 'invalid');
+  }
+});
+
+test('GET /people without q in mode list returns the listed people in name order', () => {
+  const { s, auth } = connected();
+  assert.equal(s.handle('POST', '/', { action: 'people', value: 'list' }, origin)[0], 303);
+  const [status, body] = s.handle('GET', '/people', {}, auth);
+  assert.equal(status, 200);
+  assert.ok(body.people.length >= 12 && body.people.length <= 300);
+  for (let i = 1; i < body.people.length; i++) {
+    const order = body.people[i - 1].name.localeCompare(body.people[i].name, 'en', { sensitivity: 'base' });
+    assert.ok(order <= 0, 'people are not in name order');
+  }
+  for (const person of body.people) {
+    assert.ok(Object.keys(person).every(k =>
+      ['id', 'name', 'company_id', 'company_name'].includes(k)));
+  }
+  const [, searched] = s.handle('GET', '/people?q=hart', {}, auth);
+  assert.equal(searched.people.length, 4);
+});
+
+test('GET /people without q in mode search is 422', () => {
+  const { s, auth } = connected();
+  assert.equal(s.settings.people, 'search');
+  const [status, problem] = s.handle('GET', '/people', {}, auth);
+  assert.equal(status, 422);
+  assert.equal(problem.code, 'invalid');
+});
+
+test('GET /people answers 404 when people are off, with and without q', () => {
+  const { s, auth } = connected();
+  assert.equal(s.handle('POST', '/', { action: 'people', value: 'off' }, origin)[0], 303);
+  for (const path of ['/people', '/people?q=har']) {
+    const [status, problem] = s.handle('GET', path, {}, auth);
+    assert.equal(status, 404, path);
+    assert.match(problem.message, /does not offer people/i);
+  }
+});
+
+test('GET /people answers 404 when people mode is absent', () => {
+  const { s, auth } = connected();
+  delete s.settings.people;
+  for (const path of ['/people', '/people?q=har']) {
+    const [status, problem] = s.handle('GET', path, {}, auth);
+    assert.equal(status, 404, path);
+    assert.match(problem.message, /does not offer people/i);
+  }
+});
+
+test('PUT /rings with person_id and a company is stored and shown on the page', () => {
+  const { s, auth } = connected();
+  const [status] = s.handle('PUT', '/rings/r-person', ringBody({
+    company_id: 'company-1', person_id: 'person-1',
+  }), auth);
+  assert.equal(status, 200);
+  assert.equal(s.rings.get('r-person').person_id, 'person-1');
+  const html = page(s);
+  assert.ok(html.includes('Sam Rivers'));
+  assert.ok(html.includes('Marlow Law'));
+});
+
+test('PUT /rings with only person_id is accepted', () => {
+  const { s, auth } = connected();
+  const [status, state] = s.handle('PUT', '/rings/r-only', {
+    person_id: 'person-7', rang_at: iso(1000), bell: 'rang',
+  }, auth);
+  assert.equal(status, 200);
+  assert.deepEqual(state, { state: 'waiting' });
+  assert.equal(s.rings.get('r-only').person_id, 'person-7');
+  assert.equal(s.rings.get('r-only').company_id, undefined);
+  assert.ok(page(s).includes('Dev Sharma'));
+});
+
+test('PUT /rings 404 for an unknown person', () => {
+  const { s, auth } = connected();
+  assert.equal(s.handle('PUT', '/rings/r1', ringBody({ person_id: 'nope' }), auth)[0], 404);
+  assert.equal(s.handle('PUT', '/rings/r2', {
+    person_id: 'nope', rang_at: iso(1000), bell: 'rang',
+  }, auth)[0], 404);
+});
+
+test('PUT /rings 422 when neither company nor person is given', () => {
+  const { s, auth } = connected();
+  const [status, problem] = s.handle('PUT', '/rings/r1', {
+    rang_at: iso(1000), bell: 'rang',
+  }, auth);
+  assert.equal(status, 422);
+  assert.equal(problem.code, 'invalid');
+});
+
+test('at most one ring mail per person in five minutes, the ring is always shown', () => {
+  let now = 1_000_000;
+  const { s, auth } = connected({ now: () => now });
+  const personRing = person => ({ person_id: person, rang_at: iso(now), bell: 'rang' });
+  assert.equal(s.handle('PUT', '/rings/p1', personRing('person-7'), auth)[0], 200);
+  assert.equal(s.rings.get('p1').ring_mail, true);
+  now += 60_000;
+  assert.equal(s.handle('PUT', '/rings/p2', personRing('person-7'), auth)[0], 200);
+  assert.equal(s.rings.get('p2').ring_mail, false);
+  assert.deepEqual(s.handle('GET', '/rings/p2', {}, auth)[1], { state: 'waiting' });
+  const html = page(s);
+  assert.ok(html.includes('ring p1'));
+  assert.ok(html.includes('ring p2'));
+  assert.match(html, /ring mail sent/);
+  assert.match(html, /ring mail not sent/);
+  assert.ok((html.match(/Dev Sharma/g) || []).length >= 2);
+  assert.equal(s.rings.size, 2);
+});
+
+test('a ring mail is sent again after more than five minutes', () => {
+  let now = 2_000_000;
+  const { s, auth } = connected({ now: () => now });
+  const personRing = () => ({ person_id: 'person-7', rang_at: iso(now), bell: 'rang' });
+  assert.equal(s.handle('PUT', '/rings/a', personRing(), auth)[0], 200);
+  assert.equal(s.rings.get('a').ring_mail, true);
+  now += 5 * 60 * 1000 - 1;
+  assert.equal(s.handle('PUT', '/rings/b', personRing(), auth)[0], 200);
+  assert.equal(s.rings.get('b').ring_mail, false);
+  now += 2;
+  assert.equal(s.handle('PUT', '/rings/c', personRing(), auth)[0], 200);
+  assert.equal(s.rings.get('c').ring_mail, true);
+  now += 5 * 60 * 1000 + 1;
+  assert.equal(s.handle('PUT', '/rings/d', personRing(), auth)[0], 200);
+  assert.equal(s.rings.get('d').ring_mail, true);
+});
+
+test('rings for different people each get a ring mail', () => {
+  let now = 3_000_000;
+  const { s, auth } = connected({ now: () => now });
+  const personRing = person => ({ person_id: person, rang_at: iso(now), bell: 'rang' });
+  assert.equal(s.handle('PUT', '/rings/x', personRing('person-7'), auth)[0], 200);
+  assert.equal(s.handle('PUT', '/rings/y', personRing('person-8'), auth)[0], 200);
+  assert.equal(s.rings.get('x').ring_mail, true);
+  assert.equal(s.rings.get('y').ring_mail, true);
+  now += 1000;
+  assert.equal(s.handle('PUT', '/rings/z', personRing('person-7'), auth)[0], 200);
+  assert.equal(s.rings.get('z').ring_mail, false);
+  assert.equal(s.handle('PUT', '/rings/w', personRing('person-8'), auth)[0], 200);
+  assert.equal(s.rings.get('w').ring_mail, false);
+});
+
+test('company rings without a person are unchanged and each sends a ring mail', () => {
+  let now = 4_000_000;
+  const { s, auth } = connected({ now: () => now });
+  assert.equal(s.handle('PUT', '/rings/c1', ringBody({ rang_at: iso(now) }), auth)[0], 200);
+  assert.equal(s.rings.get('c1').ring_mail, true);
+  now += 1000;
+  assert.equal(s.handle('PUT', '/rings/c2', ringBody({ rang_at: iso(now) }), auth)[0], 200);
+  assert.equal(s.rings.get('c2').ring_mail, true);
+  assert.equal(s.rings.get('c2').person_id, undefined);
+  assert.ok(page(s).includes('Marlow Law'));
+});
+
+test('PUT /details with person_id is accepted and shown, unknown person 404', () => {
+  const { s, auth } = connected();
+  const [status] = s.handle('PUT', '/details/d-person', detailBody({
+    company_id: 'company-3', person_id: 'person-3',
+  }), auth);
+  assert.equal(status, 204);
+  assert.equal(s.details.get('d-person').person_id, 'person-3');
+  assert.ok(page(s).includes('Nina Hart'));
+  assert.equal(s.handle('PUT', '/details/d-bad', detailBody({ person_id: 'nope' }), auth)[0], 404);
+});
+
+test('PUT /details with only person_id is accepted and shown', () => {
+  const { s, auth } = connected();
+  const [status] = s.handle('PUT', '/details/d-person-only', {
+    person_id: 'person-7', name: 'Alex Visitor', left_at: iso(1000),
+  }, auth);
+  assert.equal(status, 204);
+  assert.equal(s.details.get('d-person-only').person_id, 'person-7');
+  assert.equal(s.details.get('d-person-only').company_id, undefined);
+  assert.ok(page(s).includes('Dev Sharma'));
+  assert.equal(s.handle('PUT', '/details/d-person-only', detailBody(), auth)[0], 204);
+  assert.equal(s.details.get('d-person-only').person_id, 'person-7');
+});
+
+test('PUT /details 404 for an unknown person or company', () => {
+  const { s, auth } = connected();
+  const [personStatus, personProblem] = s.handle('PUT', '/details/d-bad-person', {
+    person_id: 'nope', name: 'Alex Visitor', left_at: iso(1000),
+  }, auth);
+  assert.equal(personStatus, 404);
+  assert.match(personProblem.message, /person/i);
+  assert.equal(s.handle('PUT', '/details/d-bad-company', detailBody({
+    company_id: 'gone',
+  }), auth)[0], 404);
+  assert.equal(s.handle('PUT', '/details/d-bad-both', detailBody({
+    company_id: 'gone', person_id: 'nope',
+  }), auth)[0], 404);
+});
+
+test('PUT /details 422 when neither company_id nor person_id is given', () => {
+  const { s, auth } = connected();
+  for (const body of [
+    { name: 'Alex Visitor', left_at: iso(1000) },
+    { company_id: '', name: 'Alex Visitor', left_at: iso(1000) },
+    { company_id: null, person_id: null, name: 'Alex Visitor', left_at: iso(1000) },
+    { person_id: 7, name: 'Alex Visitor', left_at: iso(1000) },
+  ]) {
+    const [status, problem] = s.handle('PUT', '/details/d-neither', body, auth);
+    assert.equal(status, 422, JSON.stringify(body));
+    assert.equal(problem.code, 'invalid');
+  }
+});
+
+test('GET /settings carries people and the page control changes it between the three modes', () => {
+  const { s, auth } = connected();
+  const [, settings, { etag: before }] = s.handle('GET', '/settings', {}, auth);
+  assert.equal(settings.people, 'search');
+  const html = page(s);
+  assert.ok(html.includes('People at the door'));
+  for (const mode of ['off', 'search', 'list']) {
+    assert.ok(html.includes(`<option value="${mode}"`), `missing people mode ${mode}`);
+  }
+  assert.ok(html.includes('<option value="search" selected>'));
+  assert.equal(s.handle('POST', '/', { action: 'people', value: 'list' }, origin)[0], 303);
+  assert.equal(s.settings.people, 'list');
+  assert.ok(page(s).includes('<option value="list" selected>'));
+  const [, , { etag: after }] = s.handle('GET', '/settings', {}, auth);
+  assert.notEqual(after, before);
+  assert.equal(s.handle('POST', '/', { action: 'people', value: 'off' }, origin)[0], 303);
+  assert.equal(s.settings.people, 'off');
+  assert.ok(page(s).includes('<option value="off" selected>'));
+  assert.equal(s.handle('POST', '/', { action: 'people', value: 'sometimes' }, origin)[0], 303);
+  assert.equal(s.settings.people, 'off');
+  assert.equal(s.handle('POST', '/', { action: 'people', value: 'search' }, origin)[0], 303);
+  assert.equal(s.settings.people, 'search');
+  assert.equal(s.handle('POST', '/', { action: 'people', value: 'list' }, {})[0], 403);
+});
+
+test('GET /people?q= works over HTTP with the query string', async () => {
+  const { s, auth } = connected();
+  const server = await listen(createServer(s));
+  try {
+    const res = await fetch(`${baseUrl(server)}/people?q=hart`, { headers: auth });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.people.length, 4);
+  } finally {
+    await close(server);
   }
 });
 

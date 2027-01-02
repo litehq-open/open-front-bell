@@ -29,9 +29,9 @@ final class VisitorScreensUITests: XCTestCase {
         static let comingMessage = "Marlow Law saw your bell. Please wait by the door."
         static let comingClears = "This screen clears automatically."
         static let noAnswer = "No answer yet."
-        static let noAnswerMessage = "Marlow Law may be in a meeting."
+        static let noAnswerMessage = "Marlow Law may be in a meeting. Please try again."
         static let bellProblem = "We couldn't ring the bell."
-        static let bellProblemMessage = "Please try again, or give them a call."
+        static let bellProblemMessage = "Please try again."
         static let closed = "We're closed right now."
         static let nextOpen = "Open again Monday at 8:00am."
         static let setup = "Let's set up your front door"
@@ -122,10 +122,17 @@ final class VisitorScreensUITests: XCTestCase {
         line: UInt = #line
     ) {
         let window = app.windows.firstMatch.frame
+        var attached = false
         for label in labels {
             let button = app.buttons[label]
             XCTAssertTrue(button.exists, "\(label) is missing", file: file, line: line)
             let frame = button.frame
+            let offWindow = frame.minX < window.minX - 1 || frame.maxX > window.maxX + 1
+                || frame.minY < window.minY - 1 || frame.maxY > window.maxY + 1
+            if offWindow, !attached {
+                attachScreenshot(app, named: "card-off-window")
+                attached = true
+            }
             XCTAssertGreaterThanOrEqual(frame.minX, window.minX - 1, "\(label) is off the left", file: file, line: line)
             XCTAssertLessThanOrEqual(frame.maxX, window.maxX + 1, "\(label) is off the right", file: file, line: line)
             XCTAssertGreaterThanOrEqual(frame.minY, window.minY - 1, "\(label) is off the top", file: file, line: line)
@@ -280,12 +287,11 @@ final class VisitorScreensUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[Words.nextOpen].exists)
         XCTAssertTrue(app.staticTexts["Harbour House"].exists)
         XCTAssertTrue(app.staticTexts["7:00pm"].exists)
-        XCTAssertEqual(app.buttons.count, 6)
+        XCTAssertEqual(app.buttons.count, 0, "closed companies should not be buttons")
         XCTAssertFalse(app.staticTexts["Ring"].exists)
         XCTAssertFalse(app.staticTexts[Words.footer].exists)
-        let marlow = app.buttons[Cards.marlowClosed]
+        let marlow = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", Cards.marlowClosed)).firstMatch
         XCTAssertTrue(marlow.exists)
-        XCTAssertFalse(marlow.isEnabled)
         XCTAssertTrue(standsStill(marlow))
         marlow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertFalse(app.staticTexts[Words.ringingMarlow].waitForExistence(timeout: Limit.absence))
@@ -377,6 +383,7 @@ final class VisitorScreensUITests: XCTestCase {
         waitForText(app, Words.mostVisited)
         let search = app.textFields[Words.findTitle]
         enter("l", into: search, in: app, "first letter")
+        waitFor(.typing(in: search, app), in: app, "search keyboard should remain open after the first letter")
         waitForText(app, Words.findTitle)
         waitForText(app, Words.findExplanation)
         // The cursor must still be in the field, with nobody pressing it again.
@@ -487,7 +494,7 @@ final class VisitorScreensUITests: XCTestCase {
     }
 
     func testScreenshotClosed() {
-        capture("closed", arguments: Arguments.closed, title: Words.closed, card: Cards.marlowClosed)
+        capture("closed", arguments: Arguments.closed, title: Words.closed, waits: ["Closed"])
     }
 
     func testScreenshotSetupStart() {

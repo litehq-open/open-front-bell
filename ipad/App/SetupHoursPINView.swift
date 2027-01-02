@@ -273,7 +273,8 @@ struct SetupHoursPINView: View {
 
                 SetupLabeledField("PIN (6 numbers)", focused: focused == .pin) {
                     SecureField("", text: $pinText)
-                        .keyboardType(.numberPad)
+                        .textContentType(.oneTimeCode)
+                        .keyboardType(.numbersAndPunctuation)
                         .focused($focused, equals: .pin)
                         .submitLabel(.next)
                         .onSubmit { focused = .pinAgain }
@@ -283,7 +284,8 @@ struct SetupHoursPINView: View {
 
                 SetupLabeledField("Type the PIN again", focused: focused == .pinAgain) {
                     SecureField("", text: $pinAgain)
-                        .keyboardType(.numberPad)
+                        .textContentType(.oneTimeCode)
+                        .keyboardType(.numbersAndPunctuation)
                         .focused($focused, equals: .pinAgain)
                         .submitLabel(.done)
                         .onSubmit { focused = nil }

@@ -130,6 +130,22 @@ extension XCTestCase {
         }
     }
 
+    /// True once every target exists and all of them have kept their places.
+    func standStill(_ targets: [XCUIElement], limit: TimeInterval = Limit.state) -> Bool {
+        var places: [CGRect] = []
+        var since = Date()
+        return isReached(within: limit) {
+            guard targets.allSatisfy(\.exists) else { places = []; return false }
+            let frames = targets.map(\.frame)
+            guard frames == places else {
+                places = frames
+                since = Date()
+                return false
+            }
+            return Date().timeIntervalSince(since) >= Limit.still
+        }
+    }
+
     // MARK: Pressing
 
     /// Waits until the target can be pressed and stands still, presses it once, and waits for
@@ -350,7 +366,8 @@ extension XCTestCase {
         return app
     }
 
-    /// Turns the iPad and waits until the app's window has that shape.
+    /// Turns the iPad and waits until the app's window has that shape and the first card
+    /// has the same frame in two readings in a row.
     func turn(
         _ app: XCUIApplication,
         to orientation: UIDeviceOrientation,
@@ -363,6 +380,19 @@ extension XCTestCase {
         }
         if !hasShape() { XCUIDevice.shared.orientation = orientation }
         XCTAssertTrue(isReached(hasShape), "the window did not turn", file: file, line: line)
+
+        // The window takes its new shape before the cards finish moving into it.
+        // A screen without a card has nothing to wait for.
+        let firstCard = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ring ")).firstMatch
+        guard firstCard.exists else { return }
+        var last = firstCard.frame
+        _ = isReached {
+            guard firstCard.exists else { return false }
+            let frame = firstCard.frame
+            guard frame.width > 0, frame.height > 0 else { return false }
+            defer { last = frame }
+            return frame == last
+        }
     }
 
     /// Moves the held clock. The app knows the steps 1, 20 and 45 seconds (`HeldTime.steps`).
@@ -386,13 +416,62 @@ extension XCTestCase {
 
     // MARK: Pictures and words for failures
 
+    /// Reads the whole screen in one snapshot: `debugDescription` is the one public XCTest call
+    /// that answers with the element tree as text, so a screen that changes while a failure is
+    /// being written cannot hide the reason of the failure. The lines of the tree are printed
+    /// like `StaticText, 0x..., {{x, y}, {w, h}}, label: 'Settings'`.
     func screenSummary(_ app: XCUIApplication) -> String {
         var texts: [String] = []
-        for text in app.staticTexts.allElementsBoundByIndex where !text.label.isEmpty {
-            if !texts.contains(text.label) { texts.append(text.label) }
+        var buttons: [String] = []
+        for line in app.debugDescription.split(separator: "\n") {
+            guard let element = screenElement(inTreeLine: String(line)) else { continue }
+            guard !element.label.isEmpty else { continue }
+            if element.kind == "StaticText" {
+                if !texts.contains(element.label) { texts.append(element.label) }
+            } else if element.kind == "Button" {
+                buttons.append(element.label)
+            }
         }
-        let buttons = app.buttons.allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }
         return "texts=\(texts) buttons=\(buttons)"
+    }
+
+    /// The kind and the label of one line of the element tree, or nil for a line that is not a
+    /// static text or a button.
+    private func screenElement(inTreeLine line: String) -> (kind: String, label: String)? {
+        var rest = Substring(line.trimmingCharacters(in: .whitespaces))
+        if rest.hasPrefix("→") {
+            rest = Substring(String(rest.dropFirst()).trimmingCharacters(in: .whitespaces))
+        }
+        let kind = String(rest.prefix { $0 != "," && !$0.isWhitespace })
+        guard kind == "StaticText" || kind == "Button" else { return nil }
+        return (kind, quotedValue(after: "label: ", in: rest) ?? "")
+    }
+
+    /// The words between the quotes after `label: `. A label may hold an apostrophe, as in
+    /// "Let's set up your front door", so the closing quote is the one that ends the line or
+    /// comes just before the next `attribute: `.
+    private func quotedValue(after key: String, in line: Substring) -> String? {
+        guard let keyRange = line.range(of: key) else { return nil }
+        let value = line[keyRange.upperBound...]
+        guard let opening = value.first, opening == "'" || opening == "\"" else { return nil }
+        let start = value.index(after: value.startIndex)
+        var index = start
+        while index < value.endIndex {
+            if value[index] == opening {
+                let after = value.index(after: index)
+                if after == value.endIndex { return String(value[start..<index]) }
+                let tail = value[after...]
+                if tail.hasPrefix(", ") {
+                    let attribute = tail.dropFirst(2).prefix { $0 != ":" }
+                    let next = tail.dropFirst(2 + attribute.count)
+                    if !attribute.isEmpty, !attribute.contains(where: { $0.isWhitespace }), next.hasPrefix(": ") {
+                        return String(value[start..<index])
+                    }
+                }
+            }
+            index = value.index(after: index)
+        }
+        return nil
     }
 
     private func normalizedScreenshot() -> UIImage {
