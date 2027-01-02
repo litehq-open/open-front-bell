@@ -666,6 +666,47 @@ final class DetailsUITests: XCTestCase {
         screenshotRingingMessage(orientation: .landscapeLeft, suffix: "sideways", landscape: true)
     }
 
+    /// The picture the CTO asked for: the ringing form with the message typed and the
+    /// real keyboard open, upright and on its side.
+    func testScreenshotRingingMessageKeyboardPicture() {
+        for (suffix, orientation, landscape) in photoOrientations {
+            let label = "ringing-message-keyboard-picture-\(suffix)"
+            let app = launch(Arguments.detailsOpen, orientation: orientation)
+            openRingingForm(app, suffix: label)
+            let message = element(app, label: Fields.message)
+            waitFor(.shows(message, "the message field"), in: app, label)
+            enter("Here to visit", into: message, in: app, scrolling: true, label)
+            waitFor(.keyboard(in: app), in: app, label)
+            requireOnScreenKeyboard(app, label)
+            XCTAssertTrue(standsStill(message), "\(label): the form did not stand still")
+
+            let window = app.windows.firstMatch.frame
+            let keyboard = app.keyboards.firstMatch.frame
+            XCTAssertEqual(window.width > window.height, landscape, "\(label): orientation")
+            XCTAssertEqual(message.label, Fields.message, "\(label): message field label is missing")
+            XCTAssertEqual(message.value as? String, "Here to visit", "\(label): message field")
+            XCTAssertTrue(message.isHittable, "\(label): message field should stay reachable above the keyboard")
+            assertAboveKeyboard(message, keyboard: keyboard, window: window, label: "\(label): message field")
+            XCTAssertGreaterThanOrEqual(
+                message.frame.minY,
+                window.minY + 32,
+                "\(label): the visible Message label row above the field is inside the window"
+            )
+            let done = app.buttons["keyboardDone"]
+            XCTAssertTrue(done.exists, "\(label): the Done bar should stay above the keyboard")
+            assertAboveKeyboard(done, keyboard: keyboard, window: window, label: "\(label): Done bar")
+            let title = app.staticTexts[Words.ringingTitle]
+            XCTAssertTrue(title.exists, "\(label): Ringing should stay visible")
+            assertAboveKeyboard(title, keyboard: keyboard, window: window, label: "\(label): ringing title")
+            let cancel = app.buttons[Words.cancel]
+            XCTAssertTrue(cancel.exists, "\(label): Cancel should stay visible")
+            XCTAssertTrue(cancel.isHittable, "\(label): Cancel should stay reachable with the keyboard up")
+            assertAboveKeyboard(cancel, keyboard: keyboard, window: window, label: "\(label): Cancel")
+            attachScreenshot(app, named: label)
+            app.terminate()
+        }
+    }
+
     private func screenshotRingingMessage(
         orientation: UIDeviceOrientation,
         suffix: String,

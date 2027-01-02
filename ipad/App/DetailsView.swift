@@ -174,9 +174,19 @@ struct DetailsStateScreen: View {
 
     private func ownerPanel(compact: Bool) -> some View {
         ScrollView {
-            ownerContent(compact: compact, wide: true)
+            ownerContent(compact: compact, wide: true, showsActions: !compact)
                 .padding(compact ? Look.detailsCompactPadding : Look.panelPadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // With the keyboard up on its side, Cancel stays at the foot of the panel
+            // above the keyboard however tall the keyboard and its suggestion bar are.
+            if compact {
+                actionButtons(alignment: .leading)
+                    .padding(Look.detailsCompactPadding)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(theme.owner)
+            }
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -190,7 +200,11 @@ struct DetailsStateScreen: View {
             .background(theme.owner.ignoresSafeArea(edges: .top))
     }
 
-    private func ownerContent(compact: Bool, wide: Bool) -> some View {
+    private func ownerContent(
+        compact: Bool,
+        wide: Bool,
+        showsActions: Bool = true
+    ) -> some View {
         let textAlignment: TextAlignment = wide ? .leading : .center
         let frameAlignment: Alignment = wide ? .leading : .center
         let spacing = compact ? Look.detailsCompactSpacing : Look.sectionSpacing
@@ -226,8 +240,10 @@ struct DetailsStateScreen: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: frameAlignment)
-            actionButtons(alignment: wide ? .leading : .center)
-                .frame(maxWidth: .infinity, alignment: frameAlignment)
+            if showsActions {
+                actionButtons(alignment: wide ? .leading : .center)
+                    .frame(maxWidth: .infinity, alignment: frameAlignment)
+            }
         }
     }
 
@@ -276,6 +292,8 @@ struct DetailsFormPanel: View {
     var paired: Bool = false
 
     @State private var showsPrivacy = false
+    @State private var viewportHeight: CGFloat = 0
+    @State private var focusedFieldHeight: CGFloat = 0
     @FocusState private var focusedField: DetailsForm.Field?
 
     /// Scrolls the form back to the top when the keyboard closes on its side.
@@ -293,6 +311,11 @@ struct DetailsFormPanel: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .id(Self.topAnchor)
             }
+            .background(
+                GeometryReader { geometry in
+                    Color.clear.preference(key: FormViewportHeightKey.self, value: geometry.size.height)
+                }
+            )
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let focusedField {
                     KeyboardNavigationBar(
@@ -302,15 +325,34 @@ struct DetailsFormPanel: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
+            .onPreferenceChange(FormViewportHeightKey.self) { height in
+                if height > 0, height != viewportHeight {
+                    viewportHeight = height
+                }
+            }
+            .onPreferenceChange(FocusedFieldHeightKey.self) { height in
+                if height != focusedFieldHeight {
+                    focusedFieldHeight = height
+                }
+            }
             .onChange(of: focusedField) { _, field in
                 form.setFocus(field)
-                if let field {
-                    proxy.scrollTo(field, anchor: .center)
+                if field != nil {
+                    scrollToFocused(proxy)
                 } else if paired {
                     // On its side the form fits the window once the keyboard is
                     // away, so showing it from the top shows the whole one view.
                     proxy.scrollTo(Self.topAnchor, anchor: .top)
                 }
+            }
+            .onChange(of: viewportHeight) { _, _ in
+                // The keyboard can show, grow for its suggestion bar or shrink after the
+                // field already has the cursor, so scroll again once the form has its room.
+                scrollToFocused(proxy)
+            }
+            .onChange(of: focusedFieldHeight) { _, _ in
+                // The message field grows to more lines as the visitor types.
+                scrollToFocused(proxy)
             }
             .onAppear {
                 if opensKeyboard, focusedField == nil {
@@ -333,6 +375,13 @@ struct DetailsFormPanel: View {
         .sheet(isPresented: $showsPrivacy) {
             PrivacySheet(text: privacyText ?? "", theme: theme)
         }
+    }
+
+    /// Keeps the field being typed in, with its label row, in the middle of the room
+    /// left above the keyboard and its Next or Done bar.
+    private func scrollToFocused(_ proxy: ScrollViewProxy) {
+        guard let field = focusedField else { return }
+        proxy.scrollTo(field, anchor: .center)
     }
 
     @ViewBuilder
@@ -480,6 +529,14 @@ struct DetailsFormPanel: View {
             .focused($focusedField, equals: field)
             .accessibilityLabel(
                 DetailsWords.accessibilityLabel(field, needed: form.isNeeded(field))
+            )
+            .background(
+                GeometryReader { geometry in
+                    Color.clear.preference(
+                        key: FocusedFieldHeightKey.self,
+                        value: focusedField == field ? geometry.size.height : 0
+                    )
+                }
             )
     }
 
@@ -629,5 +686,27 @@ struct AfterHoursDetailsView: View {
         .padding(.top, paired ? Look.sectionSpacing : Look.cardsPadding)
         .frame(maxWidth: paired ? Look.contentMaxWidth : Look.detailsFormMaxWidth, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .center)
+    }
+}
+
+/// The form's own height, which shrinks when the keyboard with its suggestion bar
+/// shows or grows, and changes when the ringing layout makes the bell block compact.
+private struct FormViewportHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
+    }
+}
+
+/// The height of the field holding the cursor, so the form scrolls again when the
+/// message field grows to more lines.
+private struct FocusedFieldHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
     }
 }
