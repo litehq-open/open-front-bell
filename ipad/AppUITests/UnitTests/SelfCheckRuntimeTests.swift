@@ -48,6 +48,19 @@ struct SelfCheckRuntimeTests {
         #expect(!model.isRinging)
     }
 
+    @Test @MainActor func samplesStartWritesTheSelfCheckFile() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = OwnSetupStore(directory: directory)
+        let runtime = AppRuntime(launch: AppLaunch(samples: .setupOnly), store: store, keyStorage: InMemoryKeyStorage())
+
+        await runtime.start()
+
+        #expect(runtime.stage == .visitor)
+        #expect(await firstReport(runtime) != nil)
+        #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent("self-check.json").path))
+    }
+
     @Test @MainActor func theVersionComesFromTheBundle() throws {
         let version = AppRuntime.appVersion
         #expect(version.version == Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)

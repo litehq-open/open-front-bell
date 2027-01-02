@@ -8,9 +8,15 @@ final class FakeClock: TimeSource, @unchecked Sendable {
         let continuation: CheckedContinuation<Void, Error>
     }
 
+    private struct SleeperWaiter {
+        let id: UUID
+        let continuation: CheckedContinuation<Bool, Never>
+    }
+
     private let lock = NSLock()
     private var current: Date
     private var sleepers: [Sleeper] = []
+    private var sleeperWaiters: [SleeperWaiter] = []
 
     init(_ start: Date) { current = start }
 
@@ -18,6 +24,46 @@ final class FakeClock: TimeSource, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return current
+    }
+
+    /// Waits until a task is sleeping on this clock. Returns false if none is
+    /// sleeping within `timeout`, so a test fails instead of hanging.
+    func waitForSleeper(timeout: Duration = .seconds(5)) async -> Bool {
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                lock.lock()
+                if !sleepers.isEmpty {
+                    lock.unlock()
+                    continuation.resume(returning: true)
+                    return
+                }
+                if Task.isCancelled {
+                    lock.unlock()
+                    continuation.resume(returning: false)
+                    return
+                }
+                sleeperWaiters.append(SleeperWaiter(id: id, continuation: continuation))
+                lock.unlock()
+                Task {
+                    try? await Task.sleep(for: timeout)
+                    self.finishWaiter(id, result: false)
+                }
+            }
+        } onCancel: {
+            self.finishWaiter(id, result: false)
+        }
+    }
+
+    private func finishWaiter(_ id: UUID, result: Bool) {
+        lock.lock()
+        guard let index = sleeperWaiters.firstIndex(where: { $0.id == id }) else {
+            lock.unlock()
+            return
+        }
+        let waiter = sleeperWaiters.remove(at: index)
+        lock.unlock()
+        waiter.continuation.resume(returning: result)
     }
 
     func sleep(for duration: Duration) async throws {
@@ -35,7 +81,10 @@ final class FakeClock: TimeSource, @unchecked Sendable {
                     return
                 }
                 sleepers.append(Sleeper(id: id, deadline: deadline, continuation: continuation))
+                let waiters = sleeperWaiters
+                sleeperWaiters.removeAll()
                 lock.unlock()
+                for waiter in waiters { waiter.continuation.resume(returning: true) }
             }
         } onCancel: {
             self.cancel(id)
