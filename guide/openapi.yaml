@@ -56,13 +56,13 @@ paths:
     get:
       operationId: searchPeople
       summary: Find people at the door
-      description: With q of three letters or more, people whose name matches q (any part of the name, ignoring capitals and accents), at most 10, in name order. Answered in mode search and in mode list. Without q, answered only in mode list, the people at the door, at most 300, in name order. Without q in mode search, or with one or two letters, 422 Invalid.
+      description: With q of 3 to 80 characters, people whose name has a word starting with q (ignoring capitals and accents), at most 10, in name order. With several words in q, each word of q must match the start of a word of the name. Answered in mode search and in mode list. Without q, answered only in mode list, the people at the door, at most 300, in name order. Without q in mode search, with 1 or 2 characters, or with more than 80 characters, 422 Invalid.
       parameters:
         - name: q
           in: query
           required: false
-          description: What the visitor typed. Three letters or more.
-          schema: { type: string, maxLength: 80 }
+          description: What the visitor typed. Three to 80 characters.
+          schema: { type: string, minLength: 3, maxLength: 80 }
       responses:
         "200":
           description: People in name order
@@ -218,7 +218,7 @@ components:
       description: Name and company only. Never phone, email or photo. A person who hides their name is left out. Two people with the same name are both in the answer, each with their company.
       required: [id, name]
       properties:
-        id: { type: string, minLength: 1, maxLength: 80 }
+        id: { type: string, minLength: 1, maxLength: 80, description: "Belongs to this iPad and location only. An id from another iPad or location is unknown (404)." }
         name: { type: string, minLength: 1, maxLength: 80 }
         company_id: { type: string, maxLength: 80 }
         company_name: { type: string, maxLength: 80 }
@@ -233,6 +233,7 @@ components:
           items: { $ref: "#/components/schemas/Person" }
     Ring:
       type: object
+      description: The in-app alert is always shown. The system sends at most one ring mail per person in five minutes.
       required: [rang_at, bell]
       properties:
         company_id: { type: string, description: Required unless person_id is present (a person without a company). }
@@ -247,9 +248,10 @@ components:
         state: { type: string, enum: [waiting, coming, cannot_come] }
     Details:
       type: object
-      required: [company_id, name, left_at]
+      description: Send company_id or person_id. A message with neither is 422 Invalid.
+      required: [name, left_at]
       properties:
-        company_id: { type: string, description: Required. Details are only left when the person has a company. }
+        company_id: { type: string, description: Required unless person_id is present. }
         person_id: { type: string, maxLength: 80, description: Set when the details were left for a person ring. }
         ring_id: { type: string, format: uuid }
         left_at: { type: string, format: date-time }
