@@ -538,7 +538,7 @@ extension XCTestCase {
 
     func attachScreenshot(_ app: XCUIApplication, named name: String) {
         let image = normalizedScreenshot()
-        if name.hasSuffix("-sideways") {
+        if name.contains("-sideways") {
             XCTAssertGreaterThan(
                 image.size.width,
                 image.size.height,

@@ -2,14 +2,18 @@ import XCTest
 import UIKit
 
 /// The pictures of Settings for the picture run: the seven pages upright and on its side with
-/// the menu hidden, the open page list, and one open dropdown. Every method starts with
-/// `testScreenshot`, so the normal checks leave them out with IPAD_SCREENSHOTS=0.
+/// the menu hidden, the open page list, and one open dropdown, all with the seeded four
+/// companies and Harbour House. A second shape pictures the pages that change with 30
+/// companies and the 40-letter building name: Overview, Companies, Bells, Building and the
+/// open page list, upright and on its side. Every method starts with `testScreenshot`, so the
+/// normal checks leave them out with IPAD_SCREENSHOTS=0.
 @MainActor
 final class SettingsPagesScreenshotUITests: XCTestCase {
     private enum Sample {
         static let pin = "395827"
         static let visitorTitle = "Who are you visiting?"
         static let bellsSubtitle = "Choose which bell rings for which company."
+        static let longName = "Harbour House Executive Business Centre Group"
     }
 
     private struct Page {
@@ -34,6 +38,12 @@ final class SettingsPagesScreenshotUITests: XCTestCase {
         Page(id: "connection", name: "Connection", value: "Connection, 7 of 7", shot: "connection"),
     ]
 
+    /// The four pages that change with the number of companies or the length of the name.
+    /// Opening hours, PIN and Connection do not, so the 30-company shape does not picture them.
+    private static let shapePages: [Page] = pages.filter { page in
+        ["overview", "companies", "bells", "building"].contains(page.id)
+    }
+
     private func mondayOpenTime() -> String {
         var components = DateComponents()
         components.year = 2026
@@ -49,12 +59,17 @@ final class SettingsPagesScreenshotUITests: XCTestCase {
 
     /// Starts with the seeded Harbour House door, four companies (one without a bell), a PIN
     /// and Monday to Friday hours, at Monday 10am. `--setup-reset` also clears the remembered
-    /// Hide menu choice, so every picture starts the same way.
-    private func launchSettings(orientation: UIDeviceOrientation = .portrait) -> XCUIApplication {
-        launch(
-            ["--seed-own-settings", "--finder", "three", "--time", mondayOpenTime(), "--setup-reset"],
-            orientation: orientation
-        )
+    /// Hide menu choice, so every picture starts the same way. With `thirtyCompanies` it seeds
+    /// 30 made-up companies (the last without a bell) and the 40-letter building name.
+    private func launchSettings(
+        orientation: UIDeviceOrientation = .portrait,
+        thirtyCompanies: Bool = false
+    ) -> XCUIApplication {
+        var arguments = ["--seed-own-settings", "--finder", "three", "--time", mondayOpenTime(), "--setup-reset"]
+        if thirtyCompanies {
+            arguments += ["--setup-companies", "30", "--building-name", Sample.longName]
+        }
+        return launch(arguments, orientation: orientation)
     }
 
     /// Holds the logo and enters the PIN. On its side the logo is in the left panel at 32
@@ -181,6 +196,87 @@ final class SettingsPagesScreenshotUITests: XCTestCase {
         )
         waitFor(.shows(app.buttons["choice-10"], "the longest ring length"), in: app)
         attachScreenshot(app, named: "settings-dropdown-sideways")
+        app.terminate()
+    }
+
+    // MARK: 30 companies and the 40-letter name
+
+    private func waitForShapePage(_ page: Page, in app: XCUIApplication) {
+        waitFor(.pageTitle(page.name, in: app), in: app, "\(page.name) title with 30 companies")
+        switch page.id {
+        case "overview":
+            waitForText(app, "Look at this: 1 company has no bell", "Overview bells line with 30 companies")
+        case "companies":
+            waitForText(app, "Marlow Law", "Companies list with 30 companies")
+        case "bells":
+            waitFor(
+                .shows(app.buttons["bellChoice-marlow-law"], "Marlow Law's bell field"),
+                in: app,
+                "Bells list with 30 companies"
+            )
+        case "building":
+            waitFor(
+                .value(of: app.textFields["Building name"], is: Sample.longName),
+                in: app,
+                "Building name with the 40-letter name"
+            )
+        default:
+            break
+        }
+    }
+
+    private func waitForThirtyCompanyMenu(in app: XCUIApplication) {
+        waitFor(.shows(app.buttons["choice-connection"], "the page list"), in: app, "the page list with 30 companies")
+        waitFor(.value(of: app.buttons["choice-overview"], is: "Look at 1 thing"), in: app, "Overview state with 30 companies")
+        waitFor(.value(of: app.buttons["choice-companies"], is: "30 companies"), in: app, "Companies state with 30 companies")
+        waitFor(.value(of: app.buttons["choice-bells"], is: "1 without a bell"), in: app, "Bells state with 30 companies")
+        waitFor(
+            .value(of: app.buttons["choice-building"], is: Sample.longName),
+            in: app,
+            "Building state with the 40-letter name"
+        )
+    }
+
+    func testScreenshotSettingsShapeUpright() {
+        let app = launchSettings(thirtyCompanies: true)
+        openSettings(app)
+        for page in Self.shapePages {
+            if page.id != "overview" {
+                goToPage(page.id, page.value, in: app, page.name)
+            }
+            waitForShapePage(page, in: app)
+            attachScreenshot(app, named: "settings-\(page.shot)-upright-30")
+        }
+        goToPage("overview", "Overview, 1 of 7", in: app, "Overview")
+        press(
+            app.buttons["pageButton"], in: app,
+            leadsTo: .shows(app.buttons["choice-connection"], "the page list"),
+            "page list with 30 companies"
+        )
+        waitForThirtyCompanyMenu(in: app)
+        attachScreenshot(app, named: "settings-menu-upright-30")
+        app.terminate()
+    }
+
+    func testScreenshotSettingsShapeSideways() {
+        let app = launchSettings(orientation: .landscapeLeft, thirtyCompanies: true)
+        openSettings(app, sideways: true)
+        hideSideMenu(app)
+        for page in Self.shapePages {
+            if page.id != "overview" {
+                goToPage(page.id, page.value, in: app, page.name)
+            }
+            waitForShapePage(page, in: app)
+            attachScreenshot(app, named: "settings-\(page.shot)-sideways-30")
+        }
+        goToPage("overview", "Overview, 1 of 7", in: app, "Overview")
+        press(
+            app.buttons["pageButton"], in: app,
+            leadsTo: .shows(app.buttons["choice-connection"], "the page list"),
+            "page list with 30 companies on its side"
+        )
+        waitForThirtyCompanyMenu(in: app)
+        attachScreenshot(app, named: "settings-menu-sideways-30")
         app.terminate()
     }
 }

@@ -6,6 +6,14 @@ finished set-up opens the visitor screens and rings the saved bells. Debug
 builds can also run the sample companies with a pretend bell through
 `--samples`.
 
+Settings opens by holding the logo and entering the PIN. It has seven pages in
+order: Overview, Companies, Bells, Opening hours, Building, PIN and Connection.
+On its side a side menu lists the pages with a short state line each, and
+Hide menu / Show menu remembers its choice. Upright, a page button between two
+arrows shows the current page and opens the same list; the same button shows on
+its side when the menu is hidden. Each page ends with Before and Next when
+there is no side menu.
+
 ## Build and test
 
 ```sh
@@ -29,6 +37,14 @@ The set-up screens add `setup-name-look`, `setup-bells-found`, `setup-bells-lock
 The details screens add `ringing-details`, `details-keyboard`, `details-sent`,
 `details-waiting`, `details-could-not-save`, `no-answer-details`,
 `details-after-hours` and `ringing-no-details`, upright and sideways.
+The Settings pages add `settings-overview`, `settings-companies`,
+`settings-bells`, `settings-opening-hours`, `settings-building`, `settings-pin`
+and `settings-connection`, upright and sideways, the open page list as
+`settings-menu-upright` and `settings-menu-sideways`, and one open dropdown as
+`settings-dropdown-upright` and `settings-dropdown-sideways`. With 30 companies
+and the 40-letter building name, `settings-overview`, `settings-companies`,
+`settings-bells`, `settings-building` and `settings-menu` upright and sideways
+add the suffix `-30` (for example `settings-building-sideways-30`).
 
 ### The build number
 
@@ -74,7 +90,9 @@ the visitor screens for the saved set-up.
 | `--time <ISO8601>` | Start the door clock at a fixed time, e.g. `2026-01-04T20:41:00Z`. |
 | `--setup-reset` | Forget the saved set-up and start at the first set-up screen (debug builds only). |
 | `--finder three\|none\|locked\|wrong-password\|denied` | What the pretend bell finder answers (debug builds only). `three` finds Bell A, Bell B and Bell C; `denied` pretends local network access was refused. |
-| `--setup-companies <1-300>` | Save a ready set-up with this many sample companies, so the app opens at the opening hours step or later (debug builds only). |
+| `--setup-companies <1-300>` | Save a ready set-up with this many sample companies, so the app opens at the opening hours step or later (debug builds only). With `--seed-own-settings` it chooses the seeded door's company count instead, from the 30 made-up sample companies: the last company has no bell when the count is 2 or more, and one company keeps its bell. |
+| `--seed-own-settings` | Start with a saved door on its own: four companies (one without a bell), a PIN (395827) and Monday to Friday hours, so Settings tests reach a known front door quickly (debug builds only). |
+| `--building-name <text>` | Use this building name for the seeded door instead of Harbour House; 1 to 80 characters, ignored when empty or longer (debug builds only, needs `--seed-own-settings`). |
 | `--details` | Connect the samples, turn details on and use a pretend details sender that answers ok (debug builds only). |
 | `--details-sender ok\|slow\|down` | Choose how the pretend details sender answers, also turning details on (debug builds only). `slow` waits two seconds; `down` leaves details waiting. |
 | `--details-queue full` | Fill the details queue with 200 sample entries first, also turning details on (debug builds only), so the next Send says it could not save. |

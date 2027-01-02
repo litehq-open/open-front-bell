@@ -18,10 +18,13 @@ struct LaunchOptions: Sendable {
     var detailsQueueFull = false
     var setupReset = false
     /// Starts with Harbour House on its own, four companies (one without a bell), a PIN and
-    /// open hours, so Settings tests reach a known front door quickly.
+    /// open hours, so Settings tests reach a known front door quickly. With
+    /// `--setup-companies N` it seeds N made-up sample companies instead (the last without a
+    /// bell when N is 2 or more), and `--building-name` replaces Harbour House.
     var seedOwnSettings = false
     var finderMode: SetupFinderMode?
     var setupCompanyCount: Int?
+    var buildingName: String?
     var pretendConnect = false
     var pretendApprovalPage = false
     var pretendConnectedRuntime = false
@@ -105,6 +108,14 @@ struct LaunchOptions: Sendable {
                    let count = Int(arguments[index + 1]), (1...300).contains(count) {
                     options.setupCompanyCount = count
                     index += 1
+                }
+            case "--building-name":
+                if index + 1 < arguments.count {
+                    let text = arguments[index + 1]
+                    if !text.isEmpty, text.count <= 80 {
+                        options.buildingName = text
+                        index += 1
+                    }
                 }
             case "--connect-pretend":
                 options.pretendConnect = true

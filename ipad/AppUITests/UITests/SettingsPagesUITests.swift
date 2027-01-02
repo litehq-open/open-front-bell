@@ -9,6 +9,7 @@ final class SettingsPagesUITests: XCTestCase {
     private enum Sample {
         static let pin = "395827"
         static let visitorTitle = "Who are you visiting?"
+        static let longName = "Harbour House Executive Business Centre Group"
     }
 
     private enum Arguments {
@@ -251,5 +252,96 @@ final class SettingsPagesUITests: XCTestCase {
         press(app.buttons["overview-pin-action"], in: app, scrolling: true, leadsTo: .value(of: button, is: "PIN, 6 of 7"), "PIN")
         goToPage("overview", "Overview, 1 of 7", in: app)
         press(app.buttons["overview-openingHours-action"], in: app, scrolling: true, leadsTo: .value(of: button, is: "Opening hours, 4 of 7"), "Opening hours")
+    }
+
+    // MARK: Seeded shapes: 1, 7 and 30 companies and the 40-letter name
+
+    /// Opens the page list from the page button and checks the state lines each page says,
+    /// then closes it with a tap outside. The side menu shows the same state lines on its side.
+    private func checkPageList(
+        in app: XCUIApplication,
+        overview: String,
+        companies: String,
+        bells: String,
+        building: String? = nil
+    ) {
+        let button = app.buttons["pageButton"]
+        press(button, in: app, leadsTo: .shows(app.buttons["choice-connection"], "the page list"), "page list")
+        waitFor(.value(of: app.buttons["choice-overview"], is: overview), in: app, "Overview state line")
+        waitFor(.value(of: app.buttons["choice-companies"], is: companies), in: app, "Companies state line")
+        waitFor(.value(of: app.buttons["choice-bells"], is: bells), in: app, "Bells state line")
+        if let building {
+            waitFor(.value(of: app.buttons["choice-building"], is: building), in: app, "Building state line")
+        }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.9)).tap()
+        waitFor(.gone(app.buttons["choice-connection"], "the page list"), in: app, "tap outside the page list")
+    }
+
+    func testOneCompanySeedShowsSingularCountsAndEveryCompanyHasABell() {
+        let app = launchSettings(["--setup-companies", "1"])
+        openSettings(app)
+        waitForText(app, "Good: every company has a bell", "Overview bells line with 1 company")
+        checkPageList(in: app, overview: "Everything works", companies: "1 company", bells: "1 bell")
+        goToPage("bells", "Bells, 3 of 7", in: app)
+        waitFor(.shows(app.buttons["bellChoice-marlow-law"], "Marlow Law's bell field"), in: app, "Bells with 1 company")
+        XCTAssertFalse(app.staticTexts["No bell yet"].exists, "the one company has a bell")
+        XCTAssertTrue(app.buttons["testBell-marlow-law"].isEnabled, "the one company's Test button works")
+        app.terminate()
+    }
+
+    func testSevenCompanySeedShowsTheCountsAndTheLastCompanyHasNoBell() {
+        let app = launchSettings(["--setup-companies", "7"])
+        openSettings(app)
+        waitForText(app, "Look at this: 1 company has no bell", "Overview bells line with 7 companies")
+        checkPageList(in: app, overview: "Look at 1 thing", companies: "7 companies", bells: "1 without a bell")
+        goToPage("bells", "Bells, 3 of 7", in: app)
+        let lastBell = app.buttons["bellChoice-alder-co"]
+        reach(lastBell, in: app, "Alder & Co's bell field")
+        waitFor(.value(of: lastBell, is: "No bell yet"), in: app, "Alder & Co has no bell")
+        waitForText(app, "No bell yet", "Alder & Co's row says it has no bell")
+        XCTAssertFalse(app.buttons["testBell-alder-co"].isEnabled, "Test is off for the company with no bell")
+        app.terminate()
+    }
+
+    func testThirtyCompaniesAndLongBuildingNameShowTheirStateAndTheLastCompanyIsReached() {
+        let app = launchSettings(["--setup-companies", "30", "--building-name", Sample.longName])
+        openSettings(app)
+        waitForText(app, "Look at this: 1 company has no bell", "Overview bells line with 30 companies")
+        checkPageList(
+            in: app,
+            overview: "Look at 1 thing",
+            companies: "30 companies",
+            bells: "1 without a bell",
+            building: Sample.longName
+        )
+
+        goToPage("building", "Building, 5 of 7", in: app)
+        waitFor(
+            .value(of: app.textFields["Building name"], is: Sample.longName),
+            in: app,
+            "the full 40-letter building name"
+        )
+        let preview = app.descendants(matching: .any).matching(identifier: "buildingPreview").firstMatch
+        waitFor(.shows(preview, "the building preview"), in: app, "the preview")
+        waitFor(
+            ScreenState(name: "the preview says \"\(Sample.longName)\"") {
+                preview.exists && preview.label.contains(Sample.longName)
+            },
+            in: app,
+            "the preview with the long name"
+        )
+
+        goToPage("companies", "Companies, 2 of 7", in: app)
+        let lastCompany = app.buttons["editCompany-silver-birch-spa"]
+        reach(lastCompany, in: app, "the last company's Edit button")
+        waitFor(.shows(lastCompany, "the last company's Edit button"), in: app, "the last company")
+        waitForText(app, "Silver Birch Spa", "the last company's name")
+
+        goToPage("bells", "Bells, 3 of 7", in: app)
+        let lastBell = app.buttons["bellChoice-silver-birch-spa"]
+        reach(lastBell, in: app, "Silver Birch Spa's bell field")
+        waitFor(.value(of: lastBell, is: "No bell yet"), in: app, "the last company has no bell")
+        XCTAssertFalse(app.buttons["testBell-silver-birch-spa"].isEnabled, "Test is off for the company with no bell")
+        app.terminate()
     }
 }

@@ -19,6 +19,7 @@ struct AppLaunch: Sendable {
     var seedOwnSettings = false
     var finderMode: SetupFinderMode?
     var setupCompanyCount: Int?
+    var buildingName: String?
     var fixedTime: Date?
     /// A clock the interface tests move themselves. Nil means the real time.
     var heldTime: (any TimeSource)?
@@ -151,7 +152,9 @@ final class AppRuntime {
             try? keyStorage.delete(.doorPIN)
             try? keyStorage.delete(.doorPINAttempts)
             try? await pin.set("395827")
-            try? await store.save(Self.seededOwnSetup)
+            try? await store.save(
+                Self.seededOwnSetup(companyCount: launch.setupCompanyCount, buildingName: launch.buildingName)
+            )
         }
         if launch.resetSetup { try? await deviceLink.forget() }
 #endif
@@ -172,7 +175,7 @@ final class AppRuntime {
         if launch.resetSetup && !launch.seedOwnSettings {
             await flow.reset()
         }
-        if let count = launch.setupCompanyCount {
+        if !launch.seedOwnSettings, let count = launch.setupCompanyCount {
             try? await store.save(Self.seededSetup(companyCount: count))
         }
         #endif
@@ -844,11 +847,21 @@ final class AppRuntime {
         }
     }
 
-    nonisolated private static var seededOwnSetup: OwnSetup {
-        var companies = Array(Samples.companies.prefix(4))
-        if !companies.isEmpty { companies[companies.count - 1].bellID = nil }
+    /// The door `--seed-own-settings` saves. Without a count it is Harbour House with four
+    /// companies from `Samples.companies` and the last without a bell. With a count it is the
+    /// first N made-up companies from `Samples.allCompanies`, and the last has no bell when
+    /// N is 2 or more (one company keeps its bell, so a one-company door is normal).
+    nonisolated static func seededOwnSetup(companyCount: Int? = nil, buildingName: String? = nil) -> OwnSetup {
+        var companies: [Company]
+        if let companyCount {
+            companies = Array(Samples.allCompanies.prefix(companyCount))
+            if companies.count >= 2 { companies[companies.count - 1].bellID = nil }
+        } else {
+            companies = Array(Samples.companies.prefix(4))
+            if !companies.isEmpty { companies[companies.count - 1].bellID = nil }
+        }
         return OwnSetup(
-            buildingName: Samples.buildingName,
+            buildingName: buildingName ?? Samples.buildingName,
             color: Samples.defaultColor,
             timeZone: TimeZone.current.identifier,
             companies: companies,

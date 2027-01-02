@@ -147,6 +147,46 @@ struct AppSupportTests {
         #expect(LaunchOptions.parse(["--setup-companies", "many"]).setupCompanyCount == nil)
     }
 
+    @Test func buildingNameLaunchArgumentIsNonEmptyUpTo80Characters() {
+        let longName = "Harbour House Executive Business Centre Group"
+        #expect(LaunchOptions.parse(["--building-name", longName]).buildingName == longName)
+        #expect(LaunchOptions.parse(["--building-name", String(repeating: "a", count: 80)]).buildingName?.count == 80)
+        #expect(LaunchOptions.parse(["--building-name", String(repeating: "a", count: 81)]).buildingName == nil)
+        #expect(LaunchOptions.parse(["--building-name", ""]).buildingName == nil)
+        #expect(LaunchOptions.parse(["--building-name"]).buildingName == nil)
+        #expect(LaunchOptions.parse([]).buildingName == nil)
+    }
+
+    @Test func seededOwnSettingsTakeTheCompanyCountAndBuildingName() {
+        let plain = AppRuntime.seededOwnSetup()
+        #expect(plain.buildingName == "Harbour House")
+        #expect(plain.companies.map(\.name) == ["Marlow Law", "Kauri Accounting", "Harbour Legal", "Bridge Physio"])
+        #expect(plain.companies.last?.bellID == nil)
+        #expect(plain.companies.dropLast().allSatisfy { $0.bellID != nil })
+        #expect(plain.hours.count == 5)
+
+        let one = AppRuntime.seededOwnSetup(companyCount: 1)
+        #expect(one.companies.count == 1)
+        #expect(one.companies.first?.name == "Marlow Law")
+        #expect(one.companies.first?.bellID != nil)
+
+        let seven = AppRuntime.seededOwnSetup(companyCount: 7)
+        #expect(seven.companies.count == 7)
+        #expect(seven.companies.last?.name == "Alder & Co")
+        #expect(seven.companies.last?.bellID == nil)
+        #expect(seven.companies.dropLast().allSatisfy { $0.bellID != nil })
+
+        let longName = "Harbour House Executive Business Centre Group"
+        #expect(longName.filter(\.isLetter).count == 40)
+        #expect(longName.count == 45)
+        let thirty = AppRuntime.seededOwnSetup(companyCount: 30, buildingName: longName)
+        #expect(thirty.companies.count == 30)
+        #expect(thirty.companies.last?.name == "Silver Birch Spa")
+        #expect(thirty.companies.last?.bellID == nil)
+        #expect(thirty.companies.dropLast().allSatisfy { $0.bellID != nil })
+        #expect(thirty.buildingName == longName)
+    }
+
     @Test func setupArgumentsWithoutSamplesStillLeaveTheSampleConfigurationAlone() {
         let configuration = LaunchOptions.parse([
             "--setup-reset", "--finder", "three", "--setup-companies", "300",

@@ -16,6 +16,7 @@ struct OpenFrontBellApp: App {
             seedOwnSettings: options.seedOwnSettings,
             finderMode: options.finderMode,
             setupCompanyCount: options.setupCompanyCount,
+            buildingName: options.buildingName,
             fixedTime: options.startTime,
             heldTime: options.useSamples ? nil : options.heldTime(),
             connectTransport: options.pretendConnect ? PretendConnectTransport(approvalPage: options.pretendApprovalPage) : nil,
