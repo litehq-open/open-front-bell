@@ -444,7 +444,7 @@ struct DetailsFormPanel: View {
             inputChrome(
                 field,
                 TextField("", text: binding(for: field), axis: .vertical)
-                    .lineLimit(4...8)
+                    .lineLimit(3...5)
                     .textInputAutocapitalization(.sentences)
                     .submitLabel(isLast(field) ? .done : .next)
                     .onSubmit(advanceFocus),
