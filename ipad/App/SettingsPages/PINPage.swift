@@ -35,10 +35,30 @@ struct PINPage: View {
                 Text("Change PIN")
                     .lookFont(.companyName)
                     .accessibilityAddTraits(.isHeader)
-                SecureField("New 6-number PIN", text: $newPIN).keyboardType(.numbersAndPunctuation).textContentType(.oneTimeCode).focused($focused, equals: .newPIN).submitLabel(.next).onSubmit { focused = .confirmPIN }.privacySensitive().onChange(of: newPIN) { _, _ in context.pages.touch(flow) }
-                SecureField("Type the PIN again", text: $confirmPIN).keyboardType(.numbersAndPunctuation).textContentType(.oneTimeCode).focused($focused, equals: .confirmPIN).submitLabel(.done).onSubmit { focused = nil }.privacySensitive().onChange(of: confirmPIN) { _, _ in context.pages.touch(flow) }
+                SetupLabeledField("New 6-number PIN", focused: focused == .newPIN) {
+                    SecureField("", text: $newPIN)
+                        .keyboardType(.numbersAndPunctuation)
+                        .textContentType(.oneTimeCode)
+                        .focused($focused, equals: .newPIN)
+                        .submitLabel(.next)
+                        .onSubmit { focused = .confirmPIN }
+                        .privacySensitive()
+                        .accessibilityLabel("New 6-number PIN")
+                        .onChange(of: newPIN) { _, _ in context.pages.touch(flow) }
+                }
+                SetupLabeledField("Type the PIN again", focused: focused == .confirmPIN) {
+                    SecureField("", text: $confirmPIN)
+                        .keyboardType(.numbersAndPunctuation)
+                        .textContentType(.oneTimeCode)
+                        .focused($focused, equals: .confirmPIN)
+                        .submitLabel(.done)
+                        .onSubmit { focused = nil }
+                        .privacySensitive()
+                        .accessibilityLabel("Type the PIN again")
+                        .onChange(of: confirmPIN) { _, _ in context.pages.touch(flow) }
+                }
                 Button("Change PIN") { focused = nil; let a = newPIN, b = confirmPIN; newPIN = ""; confirmPIN = ""; Task { localMessage = await flow.changePIN(a, confirmation: b) } }
-                    .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                    .buttonStyle(SetupPrimaryButtonStyle(theme: context.theme))
                 if let message = flow.message ?? localMessage {
                     Text(message).lookFont(.body).foregroundStyle(Look.secondText)
                         .fixedSize(horizontal: false, vertical: true)

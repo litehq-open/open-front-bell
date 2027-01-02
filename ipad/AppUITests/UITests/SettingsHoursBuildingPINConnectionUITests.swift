@@ -613,6 +613,21 @@ final class SettingsHoursBuildingPINConnectionUITests: XCTestCase {
             }
             waitFor(.value(of: app.buttons["dayFrom-mon-0"], is: "8:00am"), in: app, "Monday from")
             waitFor(.value(of: app.buttons["dayTo-mon-0"], is: "5:00pm"), in: app, "Monday to")
+            let mondayFrom = app.buttons["dayFrom-mon-0"]
+            let mondayTo = app.buttons["dayTo-mon-0"]
+            let removeMonday = app.buttons["removeHours-mon-0"]
+            reach(removeMonday, in: app, "Remove Monday")
+            waitFor(.shows(removeMonday, "Remove Monday"), in: app)
+            XCTAssertLessThan(
+                abs(removeMonday.frame.midY - mondayFrom.frame.midY),
+                6,
+                "Remove is on the same line as the Monday times (\(orientation.rawValue))"
+            )
+            XCTAssertGreaterThan(
+                removeMonday.frame.minX,
+                mondayTo.frame.maxX,
+                "Remove is at the right of the Monday times (\(orientation.rawValue))"
+            )
 
             goTo(Pages.building, in: app, "Building in orientation \(orientation.rawValue)")
             waitForText(app, Pages.building.subtitle, "Building subtitle")

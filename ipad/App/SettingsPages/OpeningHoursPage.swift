@@ -327,23 +327,37 @@ struct OpeningHoursPage: View {
             identifier: "dayTo-\(day.rawValue)-\(position)",
             fillsWidth: false
         )
-        return VStack(alignment: .leading, spacing: Look.listSpacing) {
+        let toText = Text("to")
+            .lookFont(.body)
+            .foregroundStyle(Look.text)
+        return ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: Look.listSpacing) {
-                fromMenu
-                Text("to")
-                    .lookFont(.body)
-                    .foregroundStyle(Look.text)
-                toMenu
+                fromMenu.fixedSize(horizontal: true, vertical: false)
+                toText.fixedSize(horizontal: true, vertical: false)
+                toMenu.fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: Look.listSpacing)
+                removeButton(day: day, index: index, hours: hours, position: position)
             }
-            Button("Remove") {
-                Task { localMessage = await flow.edit(SetupEditing.removeHours(at: index, from: flow.setup)) }
+            VStack(alignment: .leading, spacing: Look.listSpacing) {
+                HStack(alignment: .center, spacing: Look.listSpacing) {
+                    fromMenu
+                    toText
+                    toMenu
+                }
+                removeButton(day: day, index: index, hours: hours, position: position)
             }
-            .buttonStyle(SetupSecondaryButtonStyle())
-            .accessibilityLabel(
-                "Remove \(OpeningHoursLogic.weekdayName(day)) \(ChoiceMenuLogic.timeLabel(from: hours.from)) to \(ChoiceMenuLogic.timeLabel(from: hours.to))"
-            )
-            .accessibilityIdentifier("removeHours-\(day.rawValue)-\(position)")
         }
+    }
+
+    private func removeButton(day: Weekday, index: Int, hours: OpenHours, position: Int) -> some View {
+        Button("Remove") {
+            Task { localMessage = await flow.edit(SetupEditing.removeHours(at: index, from: flow.setup)) }
+        }
+        .buttonStyle(SetupSecondaryButtonStyle())
+        .accessibilityLabel(
+            "Remove \(OpeningHoursLogic.weekdayName(day)) \(ChoiceMenuLogic.timeLabel(from: hours.from)) to \(ChoiceMenuLogic.timeLabel(from: hours.to))"
+        )
+        .accessibilityIdentifier("removeHours-\(day.rawValue)-\(position)")
     }
 
     private func dayBinding(_ day: Weekday) -> Binding<Bool> {
