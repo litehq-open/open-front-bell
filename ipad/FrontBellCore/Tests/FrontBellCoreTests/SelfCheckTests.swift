@@ -123,7 +123,7 @@ struct SelfCheckFileTests {
         defer { run.cancel() }
 
         #expect(await waitForReport(check) { $0.time == start && $0.companies == 1 })
-        await clock.waitForSleeper()
+        #expect(await clock.waitForSleeper())
         clock.advance(by: 299)
         #expect(reads.get() == 1)
         clock.advance(by: 1)
