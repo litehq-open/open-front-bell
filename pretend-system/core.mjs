@@ -62,11 +62,26 @@ const personFixtures = [
   { id: 'person-16', name: 'Hana Sato' },
   { id: 'person-17', name: 'Luca Moretti' },
   { id: 'person-18', name: 'Theo Marsh', company_id: 'company-6' },
+  // Eleven people share a word starting with "har", so the ten cap can be seen.
+  { id: 'person-19', name: 'Jonah Harlow', company_id: 'company-1' },
+  { id: 'person-20', name: 'Priya Harper' },
+  { id: 'person-21', name: 'Elise Harding', company_id: 'company-2' },
+  { id: 'person-22', name: 'Marco Harmon', company_id: 'company-3' },
+  { id: 'person-23', name: 'Tessa Harker' },
+  // One 80-character name, so a search of 80 characters can match.
+  { id: 'person-24', name: 'Ashcombe-Brightwater-Castleford-Dunmore-Everleigh-Fairhaven-Glenwood-Harrowgates' },
 ];
 const normaliseName = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const wordsOf = s => normaliseName(s).split(/\s+/).filter(Boolean);
+const matchesName = (name, q) => {
+  const nameWords = wordsOf(name);
+  const qWords = wordsOf(q);
+  return qWords.length > 0 && qWords.every(qw => nameWords.some(nw => nw.startsWith(qw)));
+};
 const byName = (a, b) =>
   a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id);
 const BELLS = ['rang', 'failed', 'none'];
+const RING_MAIL_WINDOW = 5 * 60 * 1000;
 const FROM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 const TO = /^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$/;
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
@@ -143,6 +158,7 @@ export function createSystem({ now = () => Date.now(), random = crypto.randomByt
   const codes = new Map();
   const keys = new Map();
   const rings = new Map();
+  const ringMails = new Map();
   const details = new Map();
   const attempts = new Map();
   let etagVersion = 1;
@@ -324,17 +340,16 @@ export function createSystem({ now = () => Date.now(), random = crypto.randomByt
       const listed = personFixtures.map(personOut).sort(byName);
       if (!query.has('q')) {
         if (mode !== 'list') {
-          return [422, { code: 'invalid', message: 'Search needs three letters or more' }];
+          return [422, { code: 'invalid', message: 'Search needs 3 to 80 characters' }];
         }
         return [200, { people: listed.slice(0, 300) }];
       }
       const raw = query.get('q') ?? '';
       const q = raw.trim();
       if (raw.length > 80 || q.length < 3) {
-        return [422, { code: 'invalid', message: 'Search needs three letters or more' }];
+        return [422, { code: 'invalid', message: 'Search needs 3 to 80 characters' }];
       }
-      const needle = normaliseName(q);
-      const matches = listed.filter(p => normaliseName(p.name).includes(needle)).slice(0, 10);
+      const matches = listed.filter(p => matchesName(p.name, q)).slice(0, 10);
       return [200, { people: matches }];
     }
 
@@ -365,7 +380,16 @@ export function createSystem({ now = () => Date.now(), random = crypto.randomByt
       if (!BELLS.includes(body.bell) || !isDateTime(body.rang_at)) {
         return [422, { code: 'invalid', message: 'Invalid ring' }];
       }
-      rings.set(id, { ...body, state: 'waiting' });
+      let ringMail = true;
+      if (hasPerson) {
+        const last = ringMails.get(body.person_id);
+        if (last != null && at - last < RING_MAIL_WINDOW) {
+          ringMail = false;
+        } else {
+          ringMails.set(body.person_id, at);
+        }
+      }
+      rings.set(id, { ...body, state: 'waiting', ring_mail: ringMail });
       return [200, { state: 'waiting' }];
     }
     if (m && method === 'GET') {
@@ -385,17 +409,22 @@ export function createSystem({ now = () => Date.now(), random = crypto.randomByt
     if (m && method === 'PUT') {
       const id = m[1];
       if (details.has(id)) return [204, {}];
-      if (typeof body.company_id !== 'string' || !body.company_id) {
+      const hasCompany = body.company_id != null;
+      const hasPerson = body.person_id != null;
+      if (!hasCompany && !hasPerson) {
         return [422, { code: 'invalid', message: 'Invalid details' }];
       }
-      if (!settings.companies.some(c => c.id === body.company_id)) {
-        return [404, { code: 'not_found', message: 'That company is no longer listed' }];
+      if (hasCompany && (typeof body.company_id !== 'string' || !body.company_id)) {
+        return [422, { code: 'invalid', message: 'Invalid details' }];
       }
-      if (body.person_id != null && (typeof body.person_id !== 'string' ||
+      if (hasPerson && (typeof body.person_id !== 'string' ||
           body.person_id.length < 1 || body.person_id.length > 80)) {
         return [422, { code: 'invalid', message: 'Invalid details' }];
       }
-      if (body.person_id != null && !personFixtures.some(p => p.id === body.person_id)) {
+      if (hasCompany && !settings.companies.some(c => c.id === body.company_id)) {
+        return [404, { code: 'not_found', message: 'That company is no longer listed' }];
+      }
+      if (hasPerson && !personFixtures.some(p => p.id === body.person_id)) {
         return [404, { code: 'not_found', message: 'That person is no longer listed' }];
       }
       if (!validDetails(body)) return [422, { code: 'invalid', message: 'Invalid details' }];
@@ -426,7 +455,8 @@ export function page(system) {
 
   const ringRows = [...rings].map(([id, r]) =>
     `<li><strong>${who(r.company_id, r.person_id)}</strong> — ring ${escapeHtml(id)}, ` +
-    `bell ${escapeHtml(r.bell)}, state ${escapeHtml(r.state)}` +
+    `bell ${escapeHtml(r.bell)}, state ${escapeHtml(r.state)}, ` +
+    (r.ring_mail ? 'ring mail sent' : 'ring mail not sent (one per person in five minutes)') +
     (r.cancelled
       ? ', cancelled by the visitor'
       : `<form method="post"><input type="hidden" name="action" value="answer:${escapeHtml(id)}:coming">` +
