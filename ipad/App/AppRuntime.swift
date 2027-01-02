@@ -16,8 +16,10 @@ struct AppLaunch: Sendable {
     var noAnimations = false
     var samples: AppConfiguration?
     var resetSetup = false
+    var seedOwnSettings = false
     var finderMode: SetupFinderMode?
     var setupCompanyCount: Int?
+    var buildingName: String?
     var fixedTime: Date?
     /// A clock the interface tests move themselves. Nil means the real time.
     var heldTime: (any TimeSource)?
@@ -27,6 +29,10 @@ struct AppLaunch: Sendable {
 
     static let standard = AppLaunch()
 }
+
+/// Saves what the open Settings page holds, through the page's own save hook, while the
+/// PIN gate is still open.
+typealias SettingsSaveBeforeClose = @MainActor () async -> Void
 
 /// Owns what the app is doing: loading the saved setup, running the set-up
 /// screens, or showing the visitor screens. The visitor screens start when a
@@ -77,6 +83,8 @@ final class AppRuntime {
     @ObservationIgnored private var connectedDetails: DetailsSendingService?
     @ObservationIgnored private var settingsGate: SettingsGate?
     @ObservationIgnored private var firstSettingsTask: Task<Void, Never>?
+    /// Set while the Settings pages are open, so typed text is saved before the gate locks.
+    @ObservationIgnored private var saveSettingsBeforeClose: SettingsSaveBeforeClose?
     @ObservationIgnored private var approvedWithoutPIN: (record: DeviceLinkRecord, ringSeconds: Int, flow: SetupFlow)?
     @ObservationIgnored private let bellNames: BellNames
     /// Where this door keeps its files.
@@ -135,6 +143,19 @@ final class AppRuntime {
             try? keyStorage.delete(.doorPINAttempts)
             try? await pin.set("395827")
         }
+        if launch.resetSetup {
+            UserDefaults.standard.removeObject(forKey: SettingsMenuPreference.key)
+        }
+        if launch.seedOwnSettings {
+            try? await deviceLink.forget()
+            try? keyStorage.delete(.bellAccount)
+            try? keyStorage.delete(.doorPIN)
+            try? keyStorage.delete(.doorPINAttempts)
+            try? await pin.set("395827")
+            try? await store.save(
+                Self.seededOwnSetup(companyCount: launch.setupCompanyCount, buildingName: launch.buildingName)
+            )
+        }
         if launch.resetSetup { try? await deviceLink.forget() }
 #endif
         if (try? await deviceLink.modeAtStart()) == .connected,
@@ -151,10 +172,10 @@ final class AppRuntime {
         }
         let flow = makeSetupFlow()
         #if DEBUG
-        if launch.resetSetup {
+        if launch.resetSetup && !launch.seedOwnSettings {
             await flow.reset()
         }
-        if let count = launch.setupCompanyCount {
+        if !launch.seedOwnSettings, let count = launch.setupCompanyCount {
             try? await store.save(Self.seededSetup(companyCount: count))
         }
         #endif
@@ -238,7 +259,9 @@ final class AppRuntime {
                 case .approved:
                     guard let record = try await deviceLink.stored() else { throw SystemError.invalid }
                     let ringSeconds = await ringLengthStore.seconds(migrating: (await store.setup)?.ringSeconds)
-                    settingsFlow?.close()
+                    if let flow = settingsFlow {
+                        await closeSettingsFlow(flow)
+                    }
                     settingsFlow = nil
                     connectReturnsToSettings = false
                     // Without a PIN nobody could open Settings to give the bell account.
@@ -340,6 +363,15 @@ final class AppRuntime {
         settingsFlow = flow
     }
 
+    /// The local network answer for the Overview page: the same pretend answer as the set-up
+    /// screens in debug builds, otherwise the real short check.
+    func settingsLocalNetworkDenied() async -> Bool {
+        #if DEBUG
+        if let mode = launch.finderMode { return mode == .denied }
+        #endif
+        return await LocalNetworkCheck.isDenied()
+    }
+
     /// The bells of a connected door work and are reported at once, without a restart.
     private func bellsWereFound() {
         guard let connection, let flow = settingsFlow else { return }
@@ -347,13 +379,32 @@ final class AppRuntime {
         Task { await connection.updateNow() }
     }
 
+    /// Saves what the open Settings page holds, lets edits already made finish, and only
+    /// then locks the gate. The page's own save hook runs while the gate is still open,
+    /// with the same rules as leaving the page.
+    private func closeSettingsFlow(_ flow: SettingsFlow) async {
+        await saveSettingsBeforeClose?()
+        await flow.waitForEdits()
+        flow.close()
+        saveSettingsBeforeClose = nil
+    }
+
+    /// The clock the Settings flow uses, for timing its idle close.
+    func settingsNow() -> Date {
+        clock.now()
+    }
+
+    /// The Settings pages hand over their save hook while they are open.
+    func setSettingsSaveBeforeClose(_ hook: SettingsSaveBeforeClose?) {
+        saveSettingsBeforeClose = hook
+    }
+
     func closeSettings() async {
         guard let flow = settingsFlow else { return }
         let generation = connectionLifecycle.connectionGeneration
         let refreshSequence = connectionLifecycle.settingsRefreshSequence
-        flow.close()
+        await closeSettingsFlow(flow)
         settingsFlow = nil
-        await flow.waitForEdits()
         let settings = await connectedSettings?.settings
         guard connectionLifecycle.isCurrent(generation: generation, refreshSequence: refreshSequence) else { return }
         if connectedClient != nil, let settings {
@@ -371,7 +422,9 @@ final class AppRuntime {
         let switcher = SetupModeSwitcher(keyStorage: keyStorage, ownSetup: store, settings: settings, outbox: outbox)
         do { try await switcher.didLeaveSystem() } catch { return }
         guard case let .setup(generation)? = connectionLifecycle.finishLeavingSystem(startedAt: leavingGeneration) else { return }
-        settingsFlow?.close()
+        if let flow = settingsFlow {
+            await closeSettingsFlow(flow)
+        }
         settingsFlow = nil
         forgetConnection()
         visitorModel?.session?.reset(); visitorModel = nil
@@ -614,7 +667,9 @@ final class AppRuntime {
         guard let current = connectedSettings, ObjectIdentifier(current) == ended else { return }
         let generation = connectionLifecycle.beginConnection()
         forgetConnection()
-        settingsFlow?.close()
+        if let flow = settingsFlow {
+            await closeSettingsFlow(flow)
+        }
         settingsFlow = nil
         visitorModel?.session?.reset(); visitorModel = nil
         let flow = makeSetupFlow()
@@ -790,6 +845,29 @@ final class AppRuntime {
         case .denied:
             return []
         }
+    }
+
+    /// The door `--seed-own-settings` saves. Without a count it is Harbour House with four
+    /// companies from `Samples.companies` and the last without a bell. With a count it is the
+    /// first N made-up companies from `Samples.allCompanies`, and the last has no bell when
+    /// N is 2 or more (one company keeps its bell, so a one-company door is normal).
+    nonisolated static func seededOwnSetup(companyCount: Int? = nil, buildingName: String? = nil) -> OwnSetup {
+        var companies: [Company]
+        if let companyCount {
+            companies = Array(Samples.allCompanies.prefix(companyCount))
+            if companies.count >= 2 { companies[companies.count - 1].bellID = nil }
+        } else {
+            companies = Array(Samples.companies.prefix(4))
+            if !companies.isEmpty { companies[companies.count - 1].bellID = nil }
+        }
+        return OwnSetup(
+            buildingName: buildingName ?? Samples.buildingName,
+            color: Samples.defaultColor,
+            timeZone: TimeZone.current.identifier,
+            companies: companies,
+            hours: Samples.hours,
+            ringSeconds: 5
+        )
     }
 
     nonisolated private static func seededSetup(companyCount: Int) -> OwnSetup {

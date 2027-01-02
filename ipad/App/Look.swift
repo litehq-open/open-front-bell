@@ -194,6 +194,37 @@ enum Look {
     static let searchHeight: CGFloat = 64
     static let noticeVerticalPadding: CGFloat = 12
 
+    // MARK: Choice menu and Settings pages
+
+    /// A choice menu field is 52 points high at the normal text sizes and grows with the text.
+    static let choiceMenuFieldHeight: CGFloat = 52
+    /// A row in a choice menu is at least 56 points high.
+    static let choiceMenuRowMinHeight: CGFloat = 56
+    static let choiceMenuRowVerticalPadding: CGFloat = 6
+    static let choiceMenuGap: CGFloat = 8
+    static let choiceMenuCardPadding: CGFloat = 8
+    static let choiceMenuMaxHeight: CGFloat = 480
+    static let choiceMenuMinWidth: CGFloat = 300
+    static let choiceMenuMaxWidth: CGFloat = 420
+    static let choiceMenuMargin: CGFloat = 16
+    /// The tint on the chosen row is the owner colour at this opacity.
+    static let choiceMenuChosenOpacity: Double = 0.12
+    /// The soft shadow under a choice menu card.
+    static let choiceMenuShadowRadius: CGFloat = 16
+    static let choiceMenuShadowY: CGFloat = 8
+    static let choiceMenuShadowOpacity: Double = 0.16
+
+    /// The side menu is 292 points wide; a row is at least 72 points high.
+    static let settingsMenuWidth: CGFloat = 292
+    static let settingsMenuRowMinHeight: CGFloat = 72
+    static let settingsMenuRowHorizontalPadding: CGFloat = 24
+    static let settingsMenuRowVerticalPadding: CGFloat = 13
+    static let settingsArrowWidth: CGFloat = 52
+    /// A swipe must start at least this far from every screen edge, away from iPadOS gestures.
+    static let swipeEdgeMargin: CGFloat = 24
+    /// A swipe must travel at least this far sideways.
+    static let swipeMinDistance: CGFloat = 60
+
     // MARK: Rules
 
     /// Cards show a press state by going a shade darker and a thicker border.
@@ -309,9 +340,11 @@ struct SecondaryButtonStyle: ButtonStyle {
     }
 }
 
-/// Set-up main button: 44 pt high, filled with the owner colour.
+/// Set-up main button: 44 pt high, filled with the owner colour. Pass `fillsWidth: false`
+/// for a compact button beside other controls, such as Back to the front door in Settings.
 struct SetupPrimaryButtonStyle: ButtonStyle {
     let theme: Theme
+    var fillsWidth = true
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -321,7 +354,7 @@ struct SetupPrimaryButtonStyle: ButtonStyle {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, Look.buttonHorizontalPadding)
             .padding(.vertical, Look.setupButtonVerticalPadding)
-            .frame(maxWidth: .infinity, minHeight: Look.setupTargetHeight)
+            .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: Look.setupTargetHeight)
             .background(theme.owner.opacity(configuration.isPressed ? Look.pressedOpacity : 1))
             .clipShape(RoundedRectangle(cornerRadius: Look.corner))
     }

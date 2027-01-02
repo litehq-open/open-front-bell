@@ -113,6 +113,10 @@ struct LookTests {
         #expect(RGB(hex: "#9A9DA6") == Look.searchBorderRGB)
     }
 
+    @Test func emptySearchBoxWordsUseTheHelperGrey() {
+        #expect(Look.textRGB.contrast(with: Look.cardRGB) >= Look.minimumContrast)
+    }
+
     @Test func cardsAreAtMost220HighOr260ForOneOrTwoCompanies() {
         #expect(Look.cardMaxHeight(companyCount: 1) == 260)
         #expect(Look.cardMaxHeight(companyCount: 2) == 260)

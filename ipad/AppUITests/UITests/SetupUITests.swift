@@ -177,7 +177,16 @@ final class SetupUITests: XCTestCase {
 
     private func openSettings(_ app: XCUIApplication) {
         holdLogo(in: app)
-        enterDoorPIN(app, Sample.pin, leadsTo: "Settings")
+        enterDoorPIN(app, Sample.pin, leadsTo: "Overview")
+    }
+
+    /// Opens the page list on the page button and chooses a page. `value` is the page
+    /// button's new words, for example "Building, 5 of 7".
+    private func goToPage(_ id: String, _ value: String, in app: XCUIApplication, _ label: String = "") {
+        let button = app.buttons["pageButton"]
+        let row = app.buttons["choice-\(id)"]
+        press(button, in: app, leadsTo: .shows(row, "the \(id) choice"), label)
+        press(row, in: app, leadsTo: .value(of: button, is: value), label)
     }
 
     private func openConnect(_ app: XCUIApplication) {
@@ -306,13 +315,18 @@ final class SetupUITests: XCTestCase {
         waitForText(app, Words.visitorTitle)
         holdLogo(in: app)
         XCTAssertFalse(app.buttons["Disconnect from this system"].exists)
-        enterDoorPIN(app, Sample.pin, leadsTo: "Settings")
+        enterDoorPIN(app, Sample.pin, leadsTo: "Overview")
+        goToPage("building", "Building, 5 of 7", in: app)
         XCTAssertFalse(app.textFields["Building name"].isEnabled)
-        XCTAssertTrue(app.buttons["Rename"].exists)
-        XCTAssertFalse(app.buttons["Rename"].isEnabled)
+        goToPage("companies", "Companies, 2 of 7", in: app)
+        let edit = app.buttons["Edit Harbour Legal"]
+        XCTAssertTrue(edit.exists)
+        XCTAssertFalse(edit.isEnabled)
+        goToPage("openingHours", "Opening hours, 4 of 7", in: app)
         let addTime = app.buttons["Add time"]
         XCTAssertTrue(addTime.exists)
         XCTAssertFalse(addTime.isEnabled)
+        goToPage("connection", "Connection, 7 of 7", in: app)
         let disconnect = app.buttons["Disconnect from this system"]
         XCTAssertTrue(disconnect.exists)
         let alert = app.alerts["Disconnect from this system?"]
@@ -325,14 +339,17 @@ final class SetupUITests: XCTestCase {
         waitForText(app, Words.visitorTitle, "connected visitor screen")
         XCTAssertFalse(app.buttons["Check everything"].exists)
         holdLogo(in: app)
-        enterDoorPIN(app, Sample.pin, leadsTo: "Settings")
+        enterDoorPIN(app, Sample.pin, leadsTo: "Overview")
 
+        goToPage("connection", "Connection, 7 of 7", in: app)
         let version = app.staticTexts["settingsVersion"]
+        reach(version, in: app, "the Settings version")
         waitFor(.shows(version, "the Settings version"), in: app)
         let versionWords = version.label
         XCTAssertNotNil(
             versionWords.range(of: #"^Version 1\.0 \(build [0-9]+\)$"#, options: .regularExpression), versionWords)
 
+        goToPage("overview", "Overview, 1 of 7", in: app)
         let checkEverything = app.buttons["Check everything"]
         press(checkEverything, in: app, scrolling: true, leadsTo: .text("No bell: Harbour Legal", in: app))
         XCTAssertTrue(app.staticTexts[versionWords].exists)
@@ -370,7 +387,8 @@ final class SetupUITests: XCTestCase {
         waitFor(.shows(pin, "the PIN field"), in: app)
         XCTAssertFalse(app.staticTexts["Connection"].exists)
         enter(Sample.pin, into: pin, in: app)
-        press(app.buttons["Continue"], in: app, leadsTo: .text("Connection", in: app))
+        press(app.buttons["Continue"], in: app, leadsTo: .text("Overview", in: app))
+        goToPage("connection", "Connection, 7 of 7", in: app)
         waitForText(app, "Connection", "the Connection block")
         XCTAssertTrue(app.staticTexts["System: system.example"].exists)
         XCTAssertTrue(app.staticTexts["Door: Harbour House"].exists)
@@ -378,6 +396,7 @@ final class SetupUITests: XCTestCase {
         waitForText(app, "Bells: No bells found yet", "the initial bell status")
         waitFor(.shows(app.buttons["Update now"], "Update now"), in: app)
 
+        goToPage("bells", "Bells, 3 of 7", in: app)
         let email = app.textFields["Bell account email"]
         XCTAssertTrue(email.isEnabled)
         enter(Sample.email, into: email, in: app, scrolling: true)
@@ -389,8 +408,12 @@ final class SetupUITests: XCTestCase {
             "find connected bells"
         )
         waitForText(app, "Bells found: Bell A, Bell B, Bell C", "the found bells")
+        goToPage("connection", "Connection, 7 of 7", in: app)
         waitForText(app, "Bells: All 3 bells can be reached", "reachable bell status")
-        XCTAssertFalse(app.buttons["Rename"].isEnabled)
+        goToPage("companies", "Companies, 2 of 7", in: app)
+        let edit = app.buttons["Edit Harbour Legal"]
+        XCTAssertTrue(edit.exists)
+        XCTAssertFalse(edit.isEnabled)
     }
 
     func testStepOneTimeZoneIsThisiPadAndSearchable() {
@@ -559,6 +582,7 @@ final class SetupUITests: XCTestCase {
         let app = launch(["--setup-reset", "--finder", "three", "--time", mondayOpenTime()])
         openDoorWithoutBells(app, suffix: "settings-bells")
         openSettings(app)
+        goToPage("bells", "Bells, 3 of 7", in: app)
 
         enter(Sample.email, into: app.textFields["Bell account email"], in: app, scrolling: true, "email")
         let password = app.secureTextFields["Bell account password"]
@@ -570,13 +594,14 @@ final class SetupUITests: XCTestCase {
         waitFor(.gone(password, "the password field"), in: app)
         XCTAssertFalse(password.exists, "The account fields should clear after a successful find")
 
-        let menu = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "No bell yet")).firstMatch
+        let menu = app.buttons["Bell for \(Sample.company)"]
         let bell = app.buttons["Bell A"]
-        let test = app.buttons["Test bell"]
+        let test = app.buttons["Test bell for \(Sample.company)"]
         press(menu, in: app, scrolling: true, leadsTo: .shows(bell, "the menu entry Bell A"))
         press(bell, in: app, leadsTo: .enabled(test, "Test bell"))
         press(test, in: app, scrolling: true, leadsTo: .text("It rang.", in: app))
 
+        goToPage("overview", "Overview, 1 of 7", in: app)
         let checkEverything = app.buttons["Check everything"]
         press(checkEverything, in: app, scrolling: true, leadsTo: .text("Every company has a bell", in: app))
         XCTAssertTrue(app.staticTexts["1 company"].exists)
@@ -602,6 +627,7 @@ final class SetupUITests: XCTestCase {
         let app = launch(["--setup-reset", "--finder", "three", "--time", mondayOpenTime()])
         openDoorWithoutBells(app, suffix: "settings-keyboard")
         openSettings(app)
+        goToPage("building", "Building, 5 of 7", in: app)
 
         let next = app.buttons["keyboardNext"]
         let done = app.buttons["keyboardDone"]
@@ -615,7 +641,11 @@ final class SetupUITests: XCTestCase {
         typeAtCursor("Please wait", into: notice, in: app, contains: true, "notice")
         press(done, in: app, leadsTo: .noKeyboard(in: app), "Done after notice")
 
+        goToPage("companies", "Companies, 2 of 7", in: app)
         let company = app.textFields["Company name"]
+        press(
+            app.buttons["Add a company"], in: app, scrolling: true,
+            leadsTo: .shows(company, "the new company fields"), "Add a company")
         enter("Sample company", into: company, in: app, scrolling: true, contains: true, "company")
         let location = app.textFields["Where to find them"]
         press(next, in: app, leadsTo: .typing(in: location, app), "Next after company")
@@ -625,6 +655,7 @@ final class SetupUITests: XCTestCase {
         typeAtCursor("555 0100", into: phone, in: app, contains: true, "phone")
         press(done, in: app, leadsTo: .noKeyboard(in: app), "Done after phone")
 
+        goToPage("pin", "PIN, 6 of 7", in: app)
         let newPIN = app.secureTextFields["New 6-number PIN"]
         enter("123456", into: newPIN, in: app, scrolling: true, "new PIN")
         // The cursor is in the PIN field now: the strong password offer must not be there.
@@ -642,6 +673,7 @@ final class SetupUITests: XCTestCase {
         let app = launch(["--setup-reset", "--finder", "three", "--time", mondayOpenTime()])
         openDoorWithoutBells(app, suffix: "settings-connect")
         openSettings(app)
+        goToPage("connection", "Connection, 7 of 7", in: app)
 
         let connect = app.buttons["Connect it to a system"]
         reach(connect, in: app, "connect")
@@ -652,8 +684,8 @@ final class SetupUITests: XCTestCase {
         enter("http://example.invalid", into: app.textFields["System address"], in: app)
         let refused = "Enter an address that starts with https://."
         press(app.buttons["Connect"], in: app, scrolling: true, leadsTo: .text(refused, in: app))
-        press(app.buttons["Cancel"], in: app, scrolling: true, leadsTo: .text("Settings", in: app))
-        press(app.buttons["Done"], in: app, scrolling: true, leadsTo: .text(Words.visitorTitle, in: app))
+        press(app.buttons["Cancel"], in: app, scrolling: true, leadsTo: .pageTitle("Overview", in: app))
+        press(app.buttons["backToFrontDoor"], in: app, scrolling: true, leadsTo: .text(Words.visitorTitle, in: app))
         XCTAssertTrue(app.staticTexts[Sample.company].exists)
     }
 
@@ -759,13 +791,17 @@ final class SetupUITests: XCTestCase {
         enterDoorPIN(app, "111111", leadsTo: "Wrong PIN. 4 tries left.")
         press(app.buttons["Cancel"], in: app, leadsTo: .shows(card, "the company card"))
         openSettings(app)
+        goToPage("building", "Building, 5 of 7", in: app)
         let building = app.textFields["Building name"]
         waitFor(.value(of: building, is: Sample.building), in: app)
         replaceText(in: building, with: "Harbour House East", in: app)
         pressWithoutAnswer(app.buttons["Save name and look"], in: app, "save the name")
         waitFor(.value(of: building, is: "Harbour House East"), in: app)
-        // The visitor screen shows the new name only when it was saved.
-        press(app.buttons["Done"], in: app, scrolling: true, leadsTo: .text("Harbour House East", in: app))
+        // The Building page previews the top of the first screen, so the new name is a text
+        // there too. The visitor screen is not shown while Settings is open: its company card
+        // is gone, and it has the new name in its header once Back to the front door is pressed.
+        press(app.buttons["backToFrontDoor"], in: app, scrolling: true, leadsTo: .shows(card, "the company card"))
+        waitFor(.text("Harbour House East", in: app), in: app, "the saved name on the visitor screen")
         app.terminate()
 
         let relaunched = launch(["--time", time])

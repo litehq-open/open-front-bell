@@ -28,6 +28,14 @@ struct ScreenState {
         shows(app.staticTexts[words], "\"\(words)\"")
     }
 
+    /// The title at the top of the current Settings page has these words.
+    static func pageTitle(_ words: String, in app: XCUIApplication) -> ScreenState {
+        ScreenState(name: "the page title \"\(words)\"") {
+            let title = app.staticTexts["pageTitle"]
+            return title.exists && title.label == words
+        }
+    }
+
     /// The words are there as a text, a button or a field.
     static func named(_ words: String, in app: XCUIApplication) -> ScreenState {
         ScreenState(name: "\"\(words)\" is shown") {
@@ -530,7 +538,7 @@ extension XCTestCase {
 
     func attachScreenshot(_ app: XCUIApplication, named name: String) {
         let image = normalizedScreenshot()
-        if name.hasSuffix("-sideways") {
+        if name.contains("-sideways") {
             XCTAssertGreaterThan(
                 image.size.width,
                 image.size.height,

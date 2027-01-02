@@ -70,6 +70,27 @@ struct AppRuntimeConnectSettingsTests {
         #expect(runtime.stage == .visitor)
     }
 
+    @Test @MainActor func closingSettingsSavesTheOpenPageBeforeTheGateLocks() async throws {
+        let fixture = try await ownFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let runtime = AppRuntime(store: fixture.store, keyStorage: fixture.storage, pin: fixture.pin)
+        await runtime.start()
+        await runtime.openSettings()
+        #expect(await runtime.settingsFlow?.unlock("395827") == .open)
+        let flow = runtime.settingsFlow
+        var gateWasOpen = false
+        runtime.setSettingsSaveBeforeClose {
+            gateWasOpen = flow?.gate == .open
+            _ = await flow?.edit { $0.buildingName = "Harbour House East" }
+        }
+        await runtime.closeSettings()
+        #expect(gateWasOpen, "the page save must run while the gate is still open")
+        let saved = try await fixture.store.setup
+        #expect(saved?.buildingName == "Harbour House East")
+        #expect(flow?.gate == .locked)
+        #expect(runtime.settingsFlow == nil)
+    }
+
     @Test @MainActor func cancelFromSettingsKeepsSettingsAndOwnVisitor() async throws {
         let fixture = try await ownFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }

@@ -43,7 +43,10 @@ struct RootView: View {
                         onDisconnect: { Task { await runtime.disconnect() } },
                         onConnect: { runtime.openConnect(fromSettings: true) },
                         connection: runtime.connection,
-                        makeSelfCheck: { runtime.makeSelfCheckModel() }
+                        makeSelfCheck: { runtime.makeSelfCheckModel() },
+                        checkLocalNetwork: { await runtime.settingsLocalNetworkDenied() },
+                        now: { runtime.settingsNow() },
+                        setSaveBeforeClose: { hook in runtime.setSettingsSaveBeforeClose(hook) }
                     )
                 } else if let model = runtime.visitorModel,
                    let settings = model.settings,

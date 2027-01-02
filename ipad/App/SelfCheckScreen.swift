@@ -8,15 +8,17 @@ struct SettingsCheckEverything: View {
     let timeZone: String
     let makeModel: () -> SelfCheckModel?
     let onTouch: () -> Void
+    let onOpenChange: (Bool) -> Void
     @State private var model: SelfCheckModel?
 
     var body: some View {
         Button("Check everything") {
             onTouch()
             model = makeModel()
+            onOpenChange(model != nil)
         }
         .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
-        .fullScreenCover(item: $model) { shown in
+        .fullScreenCover(item: $model, onDismiss: { onOpenChange(false) }) { shown in
             SelfCheckScreen(
                 model: shown,
                 theme: theme,

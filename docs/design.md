@@ -82,9 +82,31 @@ Start: "Let's set up your front door" with **Use it on its own** and **Connect i
 
 On its own, 3 steps: name, logo and color; companies and bells, with Test beside each bell and an optional business phone number for each company (at most 40 characters, never a person's); bell hours and a 6-number PIN. Then a reminder to turn on Guided Access.
 
-Settings open by holding the logo for 5 seconds, then the PIN. Five wrong PINs mean a one-minute wait. When connected, companies, hours and look come from the system, and the iPad shows them without editing.
+Settings open by holding the logo for 5 seconds, then the PIN. Five wrong PINs mean a one-minute wait.
 
-When connected, Settings starts with a **Connection** block: the system, the door, the last contact in plain words ("2 minutes ago"), whether the bells can be reached, how many details are waiting, and **Update now**. The bell account and **Find bells** work there too. Found bells are reported to the system at once and ring without restarting the app. The system decides which company has which bell.
+Settings is a frame around seven pages, in this order: **Overview**, **Companies**, **Bells**, **Opening hours**, **Building**, **PIN** and **Connection**.
+
+- **Side menu on its side:** a menu on the left lists the pages in order. Each row has the page name and one short state line ("4 companies", "1 without a bell", "5 days a week", "Set", "Works on its own", the building name, and "Everything works" or "Look at 1 thing" for Overview). A row that needs a look says so in words, not only in color. **Hide menu** and **Show menu** at the top left hide and show the menu, and the choice is remembered between launches. The chosen row is marked.
+- **Page button and arrows:** upright there is no side menu. A button at the top left shows the page and its place, for example "Bells, 3 of 7", between a left and a right arrow. The arrows go to the page before and after and are grey at the ends. The button opens the same page list as the side menu. On its side with the side menu hidden, the same button shows.
+- **Before and Next:** when there is no side menu (upright, or hidden on its side), each page ends with **Before: <page>** and **Next: <page>**, only the one that exists on the first and last page.
+- **Swipe:** a swipe left or right goes to the next or previous page, with the same limits as the arrows. It never changes page while a field is being typed in, never starts on a switch, and never starts in the screen edge iPadOS uses for its own gestures.
+- **Back to the front door:** top right on every page.
+- **Accessibility text sizes:** the upright form (no side menu, page button, Before and Next) is used on its side too.
+- **Overview:** rows for bells, network, opening hours and PIN each say in words whether it is good or needs a look, with a button to the right page; below are **Check everything** and **Ring a test**.
+- **Companies:** the list of companies. **Edit** opens one company (name, where to find them, business phone, **Remove**, **Done**); **Add a company** is at the end. Bells are not chosen here.
+- **Bells:** one row per company with its bell and **Test**; then how long a bell rings; then the bell account with **Find bells**.
+- **Opening hours:** one button for the week (for example "Monday to Friday, 9:00am to 5:00pm"), then seven rows with a switch and the times; a second time on a day stays possible. Closed dates below are written as "Friday 26 March".
+- **Building:** a preview of the top of the first screen, the building's name, color, welcome words, notice and time zone.
+- **PIN:** the new PIN, typed twice.
+- **Connection:** on its own or connected, connect or disconnect, and the app version, for example "Version 1.0 (build 57)".
+
+Every change is saved at once, as in the set-up. Typed text is saved on **Done**, on leaving the field and on leaving the page, and choosing another row never loses what was typed.
+
+Every dropdown in Settings uses one shared choice menu: a field 52 points high with the value in bold and an arrow that turns when open. Its list is a white card with a soft shadow; rows are at least 56 points high, the chosen one is tinted in the owner color with a check mark, and a second small line helps where it does ("Used by Marlow Law", "1 without a bell"). Choices that cannot be taken are grey and say why. It opens upward when there is no room below, closes on a tap outside, scrolls to the chosen row, never covers its own field, and works with VoiceOver and a keyboard. Times are chosen in steps of 15 minutes. The set-up screens keep their own dropdowns until issue #51 rebuilds the set-up with this menu.
+
+When connected, companies, opening hours and the look come from the system. Those pages are readable and say in one line where to change them.
+
+When connected, the **Connection** page also shows the system, the door, the last contact in plain words ("2 minutes ago"), whether the bells can be reached, how many details are waiting, and **Update now**. The bell account and **Find bells** work there too. Found bells are reported to the system at once and ring without restarting the app. The system decides which company has which bell.
 
 The iPad asks the system for settings every 5 minutes. New settings that arrive while a bell rings or somebody types wait until the first screen is back.
 
@@ -92,6 +114,6 @@ Connected, but no settings yet: **Connected. Waiting for the settings.** with **
 
 An iPad that connects without a PIN is asked for one right after connecting, because Settings cannot be opened without it.
 
-**Check everything** in Settings opens a screen with what the app knows about itself, in plain words: version and build, how many companies, which have no bell, PIN, bell account, waiting details, last contact, and for each bell whether it is the iPad's own or from the connected system, whether it answered and how fast. The check never rings a bell. **Ring a test** beside a bell rings that bell as a visitor's ring does, and tells no connected system. While it rings the button is **Cancel**; Cancel and Back both stop the bell. The foot of Settings shows the version, for example "Version 1.0 (build 57)".
+**Check everything** on Overview opens a screen with what the app knows about itself, in plain words: version and build, how many companies, which have no bell, PIN, bell account, waiting details, last contact, and for each bell whether it is the iPad's own or from the connected system, whether it answered and how fast. The check never rings a bell. **Ring a test** on Overview rings the first company's bell, and **Ring a test** beside a bell on Check everything rings that bell; both ring as a visitor's ring does and tell no connected system. While it rings the button is **Cancel**; Cancel and Back both stop the bell.
 
-In own mode, Settings has a **Connect it to a system** row. The connect screen first says: "This iPad keeps its bell account and its bells, and the companies will come from the system." Cancel and an expired code return to the same Settings screen. Disconnect or a system switch-off returns to the own visitor screen at once when a complete own setup is saved; otherwise the app returns to the start screen.
+In own mode, the **Connection** page has a **Connect it to a system** button. The connect screen first says: "This iPad keeps its bell account and its bells, and the companies will come from the system." Cancel and an expired code return to the same Settings screen. Disconnect or a system switch-off returns to the own visitor screen at once when a complete own setup is saved; otherwise the app returns to the start screen.
