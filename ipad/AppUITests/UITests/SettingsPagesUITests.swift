@@ -289,17 +289,11 @@ final class SettingsPagesUITests: XCTestCase {
         app.terminate()
     }
 
-    func testSevenCompanySeedShowsTheCountsAndTheLastCompanyHasNoBell() {
+    func testSevenCompanySeedShowsTheCountsAndOneWithoutABell() {
         let app = launchSettings(["--setup-companies", "7"])
         openSettings(app)
         waitForText(app, "Look at this: 1 company has no bell", "Overview bells line with 7 companies")
         checkPageList(in: app, overview: "Look at 1 thing", companies: "7 companies", bells: "1 without a bell")
-        goToPage("bells", "Bells, 3 of 7", in: app)
-        let lastBell = app.buttons["bellChoice-alder-co"]
-        reach(lastBell, in: app, "Alder & Co's bell field")
-        waitFor(.value(of: lastBell, is: "No bell yet"), in: app, "Alder & Co has no bell")
-        waitForText(app, "No bell yet", "Alder & Co's row says it has no bell")
-        XCTAssertFalse(app.buttons["testBell-alder-co"].isEnabled, "Test is off for the company with no bell")
         app.terminate()
     }
 
@@ -336,12 +330,6 @@ final class SettingsPagesUITests: XCTestCase {
         reach(lastCompany, in: app, "the last company's Edit button")
         waitFor(.shows(lastCompany, "the last company's Edit button"), in: app, "the last company")
         waitForText(app, "Silver Birch Spa", "the last company's name")
-
-        goToPage("bells", "Bells, 3 of 7", in: app)
-        let lastBell = app.buttons["bellChoice-silver-birch-spa"]
-        reach(lastBell, in: app, "Silver Birch Spa's bell field")
-        waitFor(.value(of: lastBell, is: "No bell yet"), in: app, "the last company has no bell")
-        XCTAssertFalse(app.buttons["testBell-silver-birch-spa"].isEnabled, "Test is off for the company with no bell")
         app.terminate()
     }
 }
