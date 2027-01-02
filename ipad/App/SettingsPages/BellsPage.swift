@@ -267,7 +267,7 @@ struct BellsPage: View {
                         .onChange(of: bellPassword) { _, _ in context.pages.touch(flow) }
                 }
                 Button("Find bells") { findBells() }
-                    .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                    .buttonStyle(SetupPrimaryButtonStyle(theme: context.theme))
                     .disabled(bellEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || bellPassword.isEmpty)
                 if flow.hasBellAccount {
                     Button("Use another bell account") {
@@ -283,7 +283,7 @@ struct BellsPage: View {
                     flow.useAnotherBellAccount()
                 }.buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
                 Button("Find bells") { Task { await flow.findBells() } }
-                    .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                    .buttonStyle(SetupPrimaryButtonStyle(theme: context.theme))
             }
             if let problem = flow.bellProblem {
                 Text(problem.message).lookFont(.small)

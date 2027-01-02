@@ -88,15 +88,38 @@ struct ChoiceMenuTests {
         #expect(squeezed.frame.minX >= ChoiceMenuLogic.margin)
     }
 
-    @Test func preferredCardHeightGrowsWithRowsAndIsCapped() {
-        let row = ChoiceMenuLogic.rowMinHeight + 8
+    @Test @MainActor func preferredCardHeightGrowsWithRowsAndIsCapped() {
+        let row = ChoiceMenuLogic.rowHeight(hasSecondLine: false)
         let padding = ChoiceMenuLogic.cardPadding * 2
         let one = ChoiceMenuLogic.preferredCardHeight(choiceCount: 1)
         let seven = ChoiceMenuLogic.preferredCardHeight(choiceCount: 7)
         let many = ChoiceMenuLogic.preferredCardHeight(choiceCount: 100)
+        #expect(row == ChoiceMenuLogic.rowMinHeight, "a single-line row is the 56 point minimum at the normal text size")
         #expect(abs(one - (row + padding)) < 0.001)
         #expect(abs(seven - (7 * row + padding)) < 0.001)
         #expect(abs(many - Look.choiceMenuMaxHeight) < 0.001)
+    }
+
+    @Test @MainActor func cardHeightIsTheHeightOfTheRowsItShows() {
+        let padding = ChoiceMenuLogic.cardPadding * 2
+        let plain = (0..<3).map { ChoiceMenuChoice(id: "\($0)", title: "Choice \($0)") }
+        let plainRow = ChoiceMenuLogic.rowHeight(hasSecondLine: false)
+        let plainHeight = ChoiceMenuLogic.preferredCardHeight(choices: plain)
+        #expect(abs(plainHeight - (3 * plainRow + padding)) < 0.001)
+
+        let detailed = [
+            ChoiceMenuChoice(id: "a", title: "Bell A", detail: "Used by Bridge Physio"),
+            ChoiceMenuChoice(id: "b", title: "Bell B"),
+        ]
+        let detailedRow = ChoiceMenuLogic.rowHeight(hasSecondLine: true)
+        #expect(detailedRow >= ChoiceMenuLogic.rowMinHeight)
+        let expected = detailedRow + plainRow + padding
+        #expect(abs(ChoiceMenuLogic.preferredCardHeight(choices: detailed) - expected) < 0.001)
+
+        let manyDetailed = (0..<100).map {
+            ChoiceMenuChoice(id: "\($0)", title: "Choice \($0)", detail: "Second line")
+        }
+        #expect(abs(ChoiceMenuLogic.preferredCardHeight(choices: manyDetailed) - Look.choiceMenuMaxHeight) < 0.001)
     }
 
     // MARK: Taps while the card is open

@@ -44,12 +44,54 @@ enum ChoiceMenuLogic {
         let frame: CGRect
     }
 
-    /// The height the card wants for a number of choices, before the room on screen is known.
+    /// The space between a row's title and its second line.
+    static let rowSpacing: CGFloat = 2
+
+    /// The height one row takes at the current text size: the 56 point minimum, or taller
+    /// when the text is large or the row has a second line.
+    @MainActor
+    static func rowHeight(hasSecondLine: Bool) -> CGFloat {
+        let title = scaledLineHeight(Look.bodySize, weight: .bold, relativeTo: .headline)
+        let verticalPadding = Look.choiceMenuRowVerticalPadding * 2
+        guard hasSecondLine else {
+            return max(rowMinHeight, title + verticalPadding)
+        }
+        let second = scaledLineHeight(Look.smallestSize, weight: .regular, relativeTo: .callout)
+        return max(rowMinHeight, title + rowSpacing + second + verticalPadding)
+    }
+
+    /// The line height of the system font the rows use, scaled the same way as the text.
+    @MainActor
+    private static func scaledLineHeight(
+        _ size: CGFloat,
+        weight: UIFont.Weight,
+        relativeTo style: UIFont.TextStyle
+    ) -> CGFloat {
+        let scaled = UIFontMetrics(forTextStyle: style).scaledValue(for: size)
+        return UIFont.systemFont(ofSize: scaled, weight: weight).lineHeight
+    }
+
+    /// The height the card wants for a number of single-line choices, before the room on
+    /// screen is known.
+    @MainActor
     static func preferredCardHeight(choiceCount: Int) -> CGFloat {
         let rows = max(1, choiceCount)
-        // A row with a second line is a little taller than the 56 point minimum.
-        let rowEstimate = rowMinHeight + 8
-        return min(maxCardHeight, CGFloat(rows) * rowEstimate + cardPadding * 2)
+        return min(maxCardHeight, CGFloat(rows) * rowHeight(hasSecondLine: false) + cardPadding * 2)
+    }
+
+    /// The height the card wants for the choices it shows: the rows' own heights plus the
+    /// card padding, before the room on screen is known.
+    @MainActor
+    static func preferredCardHeight(choices: [ChoiceMenuChoice]) -> CGFloat {
+        let rowsHeight: CGFloat
+        if choices.isEmpty {
+            rowsHeight = rowHeight(hasSecondLine: false)
+        } else {
+            rowsHeight = choices.reduce(0) { total, choice in
+                total + rowHeight(hasSecondLine: choice.secondLine != nil)
+            }
+        }
+        return min(maxCardHeight, rowsHeight + cardPadding * 2)
     }
 
     /// Where the white card goes for a field at `anchor`.
@@ -340,7 +382,7 @@ struct ChoiceMenuOverlay: View {
                 let fieldFrame = open.anchor.offsetBy(dx: -origin.x, dy: -origin.y)
                 let placement = ChoiceMenuLogic.placement(
                     anchor: fieldFrame,
-                    preferredHeight: ChoiceMenuLogic.preferredCardHeight(choiceCount: open.choices.count),
+                    preferredHeight: ChoiceMenuLogic.preferredCardHeight(choices: open.choices),
                     in: proxy.size
                 )
                 ZStack(alignment: .topLeading) {
@@ -435,7 +477,7 @@ struct ChoiceMenuCard: View {
             host.select(choice.id)
         } label: {
             HStack(alignment: .center, spacing: Look.listSpacing) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: ChoiceMenuLogic.rowSpacing) {
                     Text(choice.title)
                         .lookFont(.listName)
                         .foregroundStyle(choice.isEnabled ? Look.text : Look.secondText)

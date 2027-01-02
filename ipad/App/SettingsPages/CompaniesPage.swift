@@ -255,8 +255,7 @@ struct CompaniesPage: View {
         VStack(alignment: .leading, spacing: Look.fieldGroupSpacing) {
             field("Company name", text: $editName, focus: .name)
             field("Where to find them", text: $editWhere, focus: .whereToFind)
-            VStack(alignment: .leading) {
-                Text("Company phone").lookFont(.body)
+            SetupLabeledField("Company phone", focused: focused == .phone) {
                 TextField("", text: $editPhone)
                     .textInputAutocapitalization(.words)
                     .keyboardType(.numbersAndPunctuation)
@@ -284,8 +283,7 @@ struct CompaniesPage: View {
     }
 
     private func field(_ label: String, text: Binding<String>, focus: Field) -> some View {
-        VStack(alignment: .leading) {
-            Text(label).lookFont(.body)
+        SetupLabeledField(label, focused: focused == focus) {
             TextField("", text: text)
                 .textInputAutocapitalization(.words)
                 .focused($focused, equals: focus)

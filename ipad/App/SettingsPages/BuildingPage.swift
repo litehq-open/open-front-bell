@@ -131,7 +131,7 @@ struct BuildingPage: View {
                         focused = nil
                         saveTypedText(force: true)
                     }
-                    .buttonStyle(SetupSecondaryButtonStyle(fillsWidth: true))
+                    .buttonStyle(SetupPrimaryButtonStyle(theme: context.theme))
                     if let message = flow.message ?? localMessage {
                         Text(message).lookFont(.body).foregroundStyle(Look.secondText)
                             .fixedSize(horizontal: false, vertical: true)
@@ -215,8 +215,7 @@ struct BuildingPage: View {
     }
 
     private func field(_ label: String, text: Binding<String>, focus: Field) -> some View {
-        VStack(alignment: .leading) {
-            Text(label).lookFont(.body)
+        SetupLabeledField(label, focused: focused == focus) {
             TextField("", text: text)
                 .textInputAutocapitalization(.words)
                 .focused($focused, equals: focus)
