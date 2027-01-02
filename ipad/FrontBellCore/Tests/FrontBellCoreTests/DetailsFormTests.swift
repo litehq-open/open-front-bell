@@ -86,40 +86,73 @@ private func makeForm(
                     if email != .off { expected.append(.email) }
                     if message != .off { expected.append(.message) }
                     #expect(form.shownFields == expected)
+                    #expect(form.isNeeded(.name))
+                    #expect(form.isNeeded(.phone) == (phone == .required))
+                    #expect(form.isNeeded(.email) == (email == .required))
+                    #expect(form.isNeeded(.message) == (message == .required))
                 }
             }
         }
     }
+}
 
-    let ringing = makeForm(
+@Test @MainActor func detailsFormNeedsAMessageInEveryPlaceWhenSettingsSayRequired() async {
+    let clock = detailsClock()
+    let recorder = SaveRecorder()
+    // No answer keeps the whileRinging form, so these two contexts cover all
+    // three places: while the bell rings, on No answer and after hours.
+    for context in [DetailsForm.Context.whileRinging, .afterHours] {
+        for message: Ask in [.off, .optional, .required] {
+            let form = makeForm(
+                clock: clock,
+                ask: questions(phone: .off, email: .off, message: message),
+                context: context,
+                recorder: recorder
+            )
+            #expect(form.isShown(.message) == (message != .off))
+            #expect(form.isNeeded(.message) == (message == .required))
+            form.name = "Alex Reed"
+            if message == .required {
+                #expect(form.missing == [.message])
+                #expect(!form.canSend)
+                #expect(form.makeDetails() == nil)
+                form.message = "Here to visit"
+                #expect(form.missing.isEmpty)
+                #expect(form.canSend)
+                #expect(form.makeDetails()?.message == "Here to visit")
+            } else {
+                #expect(form.missing.isEmpty)
+                #expect(form.canSend)
+                form.message = "Here to visit"
+                #expect(form.makeDetails()?.message == (message == .off ? nil : "Here to visit"))
+            }
+        }
+    }
+}
+
+@Test @MainActor func detailsFormSendsTheMessageTypedWhileRinging() async throws {
+    let clock = detailsClock()
+    let recorder = SaveRecorder()
+    let ringID = UUID()
+    let form = makeForm(
         clock: clock,
         ask: questions(phone: .off, email: .off, message: .required),
         context: .whileRinging,
+        ringID: ringID,
         recorder: recorder
     )
-    #expect(ringing.isShown(.message))
-    #expect(!ringing.isNeeded(.message))
-    #expect(ringing.missing == [.name])
-    ringing.name = "Alex Reed"
-    #expect(ringing.canSend)
-    ringing.message = "Here to visit"
-    #expect(ringing.canSend)
-    #expect(ringing.makeDetails()?.message == "Here to visit")
-    await ringing.send()
-    let saved = await recorder.calls
-    #expect(saved.first?.message == "Here to visit")
-
-    let afterHours = makeForm(
-        clock: clock,
-        ask: questions(phone: .off, email: .off, message: .required),
-        context: .afterHours,
-        recorder: recorder
-    )
-    #expect(afterHours.isNeeded(.message))
-    #expect(afterHours.missing == [.name, .message])
-    afterHours.name = "Alex Reed"
-    #expect(afterHours.missing == [.message])
-    #expect(!afterHours.canSend)
+    form.name = "Alex Reed"
+    #expect(form.missing == [.message])
+    form.message = " Please call tomorrow. "
+    #expect(form.makeDetails()?.message == "Please call tomorrow.")
+    await form.send()
+    let calls = await recorder.calls
+    let details = try #require(calls.first)
+    #expect(details.companyID == testCompanyID)
+    #expect(details.ringID == ringID)
+    #expect(details.name == "Alex Reed")
+    #expect(details.message == "Please call tomorrow.")
+    #expect(form.phase == .sent)
 }
 
 @Test @MainActor func detailsFormAdvancesFocusInShownFieldOrder() {
@@ -170,14 +203,17 @@ private func makeForm(
 
     #expect(form.phase == .editing)
     #expect(form.shownFields == [.name, .phone, .email, .message])
-    #expect(form.missing == [.name, .phone])
+    #expect(form.missing == [.name, .phone, .message])
     #expect(!form.canSend)
     #expect(form.makeDetails() == nil)
 
     form.name = "  Alex Reed  "
-    #expect(form.missing == [.phone])
+    #expect(form.missing == [.phone, .message])
     form.phone = " 021 000 0000 "
     form.email = "alex@example.com"
+    #expect(form.missing == [.message])
+    #expect(!form.canSend)
+    form.message = " Here to visit "
     #expect(form.missing.isEmpty)
     #expect(form.canSend)
     let beforeSend = await recorder.calls
@@ -196,7 +232,7 @@ private func makeForm(
     #expect(details.name == "Alex Reed")
     #expect(details.phone == "021 000 0000")
     #expect(details.email == "alex@example.com")
-    #expect(details.message == nil)
+    #expect(details.message == "Here to visit")
     #expect(form.phase == .sent)
 }
 
@@ -205,7 +241,7 @@ private func makeForm(
     let recorder = SaveRecorder()
     let form = makeForm(
         clock: clock,
-        ask: questions(phone: .off, email: .optional),
+        ask: questions(phone: .off, email: .optional, message: .off),
         recorder: recorder
     )
     form.name = "Alex Reed"
@@ -229,6 +265,7 @@ private func makeForm(
     let waiting = makeForm(clock: clock, recorder: recorder)
     waiting.name = "Alex Reed"
     waiting.phone = "021 000 0000"
+    waiting.message = "Here to visit"
     await waiting.send()
     #expect(waiting.phase == .waiting)
 
@@ -236,10 +273,12 @@ private func makeForm(
     let failed = makeForm(clock: clock, recorder: recorder)
     failed.name = "Alex Reed"
     failed.phone = "021 000 0000"
+    failed.message = "Here to visit"
     await failed.send()
     #expect(failed.phase == .couldNotSave)
     #expect(failed.name == "Alex Reed")
     #expect(failed.phone == "021 000 0000")
+    #expect(failed.message == "Here to visit")
     #expect(failed.canSend)
 
     await recorder.setResults([.sent])
@@ -255,6 +294,7 @@ private func makeForm(
     let form = makeForm(clock: clock, recorder: recorder)
     form.name = "Alex Reed"
     form.phone = "021 000 0000"
+    form.message = "Here to visit"
 
     let first = Task { await form.send() }
     await settle()
@@ -278,6 +318,7 @@ private func makeForm(
     form.name = "Alex Reed"
     form.phone = "021 000 0000"
     form.email = "alex@example.com"
+    form.message = "Here to visit"
     await settle()
     clock.advance(by: 89)
     await settle()
@@ -288,6 +329,7 @@ private func makeForm(
     #expect(form.name == "")
     #expect(form.phone == "")
     #expect(form.email == "")
+    #expect(form.message == "")
     #expect(form.phase == .editing)
 }
 
@@ -317,6 +359,7 @@ private func makeForm(
     let form = makeForm(clock: clock, recorder: recorder)
     form.name = "Alex Reed"
     form.phone = "021 000 0000"
+    form.message = "Here to visit"
     await form.send()
     #expect(form.phase == .waiting)
 
@@ -353,10 +396,12 @@ private func makeForm(
     let form = makeForm(clock: clock, ringID: firstID, recorder: recorder)
     form.name = "Alex Reed"
     form.phone = "021 000 0000"
+    form.message = "Here to visit"
 
     let secondID = UUID()
     form.ringID = secondID
     #expect(form.name == "Alex Reed")
+    #expect(form.message == "Here to visit")
     await form.send()
     let calls = await recorder.calls
     #expect(calls.first?.ringID == secondID)
@@ -395,11 +440,13 @@ private func makeForm(
         form.name = "Alex Reed"
         form.phone = "021 000 0000"
         form.email = "alex@example.com"
+        form.message = "Here to visit"
         await form.send()
         #expect(form.phase == (result == .sent ? .sent : .waiting))
         #expect(form.name == "")
         #expect(form.phone == "")
         #expect(form.email == "")
+        #expect(form.message == "")
         #expect(await recorder.calls.count == 1)
     }
 }

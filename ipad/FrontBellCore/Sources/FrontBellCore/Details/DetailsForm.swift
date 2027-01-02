@@ -15,9 +15,11 @@ public enum DetailsSaveResult: Equatable, Sendable {
 /// so the screens only draw it and the tests can drive it without the app.
 @MainActor @Observable public final class DetailsForm {
     public enum Context: Equatable, Sendable {
-        /// The form asks for name, then phone, email and message when settings ask for them.
+        /// The form on the ringing screen, which stays on No answer too.
+        /// It asks for name, then phone, email and message when settings ask for them.
         case whileRinging
-        /// The form asks for name, then phone, email and message when settings ask for them.
+        /// The form after hours.
+        /// It asks for name, then phone, email and message when settings ask for them.
         case afterHours
     }
 
@@ -153,8 +155,9 @@ public enum DetailsSaveResult: Equatable, Sendable {
 
     /// The fields this form shows, in the order they appear on screen.
     ///
-    /// In both contexts, the form asks for name and, as settings say, phone,
-    /// email and message. Message is always last when shown.
+    /// In both contexts (while the bell rings, which stays on No answer, and
+    /// after hours), the form asks for name and, as settings say, phone, email
+    /// and message. Message is always last when shown.
     public var shownFields: [Field] {
         var fields: [Field] = [.name]
         if isAsked(ask.phone) { fields.append(.phone) }
@@ -174,14 +177,16 @@ public enum DetailsSaveResult: Equatable, Sendable {
         return shownFields.indices.contains(nextIndex) ? shownFields[nextIndex] : nil
     }
 
-    /// The name is always needed. Other fields are needed only when settings say required.
+    /// The name is always needed. Other fields are needed only when settings say
+    /// required, in every place they show: while the bell rings, on No answer and
+    /// after hours.
     public func isNeeded(_ field: Field) -> Bool {
         guard isShown(field) else { return false }
         switch field {
         case .name: return true
         case .phone: return ask.phone == .required
         case .email: return ask.email == .required
-        case .message: return context == .afterHours && ask.message == .required
+        case .message: return ask.message == .required
         }
     }
 
