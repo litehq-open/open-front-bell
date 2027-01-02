@@ -383,25 +383,19 @@ struct SearchField: View {
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(Look.secondText)
                 .accessibilityHidden(true)
-            ZStack(alignment: .leading) {
-                if text.isEmpty {
-                    Text("Find a company")
-                        .lookFont(.body)
-                        .foregroundStyle(Look.secondText)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-                TextField("", text: $text)
-                    .lookFont(.body)
-                    .foregroundStyle(Look.text)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textFieldStyle(.plain)
-                    .focused(focus)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .accessibilityLabel("Find a company")
-            }
+            TextField(
+                "",
+                text: $text,
+                prompt: Text("Find a company").foregroundStyle(Look.secondText)
+            )
+                .lookFont(.body)
+                .foregroundStyle(Look.text)
+                .textFieldStyle(.plain)
+                .focused(focus)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .accessibilityLabel("Find a company")
         }
         .padding(.horizontal, Look.cardPadding)
         .frame(maxWidth: .infinity, minHeight: Look.searchHeight, alignment: .leading)
